@@ -3117,12 +3117,16 @@ msgid "Нет работающего подключения к этому акк
 msgstr "No working connection to this Poster account."
 
 #: apps/integrations/poster/webhooks.py
-msgid "Этот онлайн-заказ или чек — не заказ Botera."
-msgstr "This online order or check is not a Botera order."
+msgid "Приложение Botera Shop удалено в Poster — заказы больше не уходят на кассу. Чтобы продолжить, подключите Poster снова."
+msgstr "Botera Shop was removed in Poster — orders no longer go to the register. To continue, connect Poster again."
 
 #: apps/integrations/poster/webhooks.py
 msgid "Этот вебхук Botera не нужен."
 msgstr "Botera does not need this webhook."
+
+#: apps/integrations/poster/webhooks.py
+msgid "Этот онлайн-заказ или чек — не заказ Botera."
+msgstr "This online order or check is not a Botera order."
 
 #: apps/menu/admin.py
 msgid "Гость видит перевод на своём языке; пусто — текст на основном языке. Языки — включённые для гостей в настройках бота, кроме основного. Персонал, экраны кухни и счета — на основном языке."

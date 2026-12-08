@@ -21,7 +21,11 @@ the work is a Celery task.
    (``menu_quiet``). An online order or a check (``incoming_order``,
    ``transaction``) of a Botera order queues ``poster.sync_order_state``
    (``statuses.py``, step 6); the cashier's own checks and other objects
-   (``client``…) are not ours.
+   (``client``…) are not ours. Botera Shop removed in Poster
+   (``application`` / ``removed``, marketplace step 8.3) — the account's
+   token is dead: every venue of the account, suspended or waiting for its
+   spot too, is disconnected as by «Отключить», with the reason on its
+   «Poster» page (``_app_removed``).
 
 Locks: the ``PosterWebhookEvent`` row → the account's ``PosterConnection``
 rows by id. An event is processed once: its status is checked under its lock.
@@ -44,6 +48,7 @@ from core.i18n import _
 
 MENU_OBJECTS = frozenset({"product", "dish", "category"})
 ORDER_OBJECTS = frozenset({"incoming_order", "transaction"})
+APPLICATION = "application"  # Botera Shop installed or removed in Poster
 MENU_QUIET_SECONDS = 60
 Status = PosterWebhookEvent.Status
 
@@ -155,6 +160,37 @@ def _connections_of(event: PosterWebhookEvent) -> list[PosterConnection]:
     )
 
 
+def _app_removed(event: PosterWebhookEvent) -> str:
+    """Botera Shop removed in the venue's Poster: its token is dead. Every
+    venue of the signed login that still has one is disconnected, as by
+    «Отключить» (``services.py:disconnect``); orders stay in Botera."""
+
+    connections = list(
+        PosterConnection.objects.select_for_update(of=("self",))
+        .filter(account=event.account).exclude(status=PosterConnection.Status.DISCONNECTED)
+        .order_by("pk")
+    )
+    if not connections:
+        return _finish(event, Status.IGNORED, _(
+            "Нет работающего подключения к этому аккаунту Poster."
+        ))
+    now = timezone.now()
+    for connection in connections:
+        connection.status = PosterConnection.Status.DISCONNECTED
+        connection.clear_access_token()
+        connection.last_error = _(
+            "Приложение Botera Shop удалено в Poster — заказы больше не уходят на кассу. "
+            "Чтобы продолжить, подключите Poster снова."
+        )
+        connection.last_error_at = now
+        connection.save(update_fields=[
+            "status", "access_token_encrypted", "token_expires_at", "last_error",
+            "last_error_at", "updated_at",
+        ])
+    event.partner_id = connections[0].partner_id if len(connections) == 1 else None
+    return _finish(event, Status.PROCESSED)
+
+
 def process(event_id) -> str:
     """Do what the event asks; "" when it was processed already."""
 
@@ -165,6 +201,10 @@ def process(event_id) -> str:
         event = PosterWebhookEvent.objects.select_for_update().filter(pk=event_id).first()
         if event is None or event.status != Status.RECEIVED:
             return ""
+        if event.entity == APPLICATION:
+            if event.action == "removed":
+                return _app_removed(event)
+            return _finish(event, Status.IGNORED, _("Этот вебхук Botera не нужен."))
         connections = _connections_of(event)
         if not connections:
             return _finish(event, Status.IGNORED, _(

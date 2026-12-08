@@ -56,7 +56,8 @@ paths:
   id → их `MenuItemVariant` по id (`no_key`, как у заказа), потом остальное
   меню; ссылки читаются после блокировки — вторая синхронизация видит первую.
   Вебхук Poster (`apps/integrations/poster/webhooks.py:process`): строка
-  `PosterWebhookEvent` → подключения аккаунта по id (`of=("self",)`);
+  `PosterWebhookEvent` → подключения аккаунта по id (`of=("self",)`; при
+  удалении приложения — все неотключённые, `_app_removed`);
   статус события перепроверяется под блокировкой. Повтор события — уникальный
   `dedupe_key`, без блокировки. Заказ на кассу
   (`apps/integrations/poster/orders.py`): только строка `PosterOrderPush` —

@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from apps.integrations.poster import menu_sync, tasks, webhooks
 from apps.integrations.poster.models import PosterConnection, PosterRef, PosterWebhookEvent
+from apps.integrations.poster.selectors import register_takes
 from apps.integrations.poster.tasks import sync_menu_after_changes_task
 from apps.partners.models import Partner
 from tests.apps.integrations.poster.test_menu_sync import connect, trial_menu
@@ -216,6 +217,64 @@ class WhatIsDoneTests(WebhookFixture):
         self.assertNotEqual(client.error,
                             PosterWebhookEvent.objects.get(entity="incoming_order").error)
         self.fetch_mock.assert_not_called()
+
+
+class AppRemovedTests(WebhookFixture):
+    """The venue removed Botera Shop in Poster (``application`` / ``removed``,
+    marketplace step 8.3): its token is dead — the venue is disconnected, as
+    by «Отключить», and the «Poster» page says why; orders stay in Botera."""
+
+    def removed(self, **kwargs):
+        return self.post(signed(object="application", object_id=4242, action="removed",
+                                data='{"user_id":1}', **kwargs))
+
+    def test_the_venue_is_disconnected(self):
+        self.assertEqual(self.removed().json(), {"status": "accept"})
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.status, PosterConnection.Status.DISCONNECTED)
+        self.assertEqual(self.connection.access_token_encrypted, "")
+        self.assertIn("удалено в Poster", self.connection.last_error)
+        self.assertIsNotNone(self.connection.last_error_at)
+        event = PosterWebhookEvent.objects.get()
+        self.assertEqual((event.status, event.partner), (Status.PROCESSED, self.partner))
+        self.assertFalse(register_takes(self.partner.id, "pickup"))
+        self.fetch_mock.assert_not_called()
+
+    def test_every_venue_of_the_account(self):
+        second = venue("poster-hook-second")
+        second_connection = connect(second, spot_id=2)
+        waiting = venue("poster-hook-waiting")
+        waiting_connection = connect(waiting, spot_id=3,
+                                     status=PosterConnection.Status.PENDING_SPOT)
+        suspended = venue("poster-hook-suspended", status=Partner.Status.SUSPENDED)
+        suspended_connection = connect(suspended, spot_id=4)
+        self.removed()
+        for connection in (self.connection, second_connection, waiting_connection,
+                           suspended_connection):
+            connection.refresh_from_db()
+            self.assertEqual(connection.status, PosterConnection.Status.DISCONNECTED)
+        self.assertIsNone(PosterWebhookEvent.objects.get().partner)  # several venues
+
+    def test_another_account_is_untouched(self):
+        self.removed(account="other")
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.status, PosterConnection.Status.ACTIVE)
+        self.assertEqual(PosterWebhookEvent.objects.get().status, Status.IGNORED)
+
+    def test_installing_is_not_needed_yet(self):
+        self.post(signed(object="application", object_id=4242, action="added",
+                         data='{"user_id":1,"access_token":"100200:placeholder"}'))
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.status, PosterConnection.Status.ACTIVE)
+        event = PosterWebhookEvent.objects.get()
+        self.assertEqual(event.status, Status.IGNORED)
+
+    def test_unsigned_removal_does_nothing(self):
+        body = signed(object="application", object_id=4242, action="removed")
+        body["verify"] = "0" * 32
+        self.post(body)
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.status, PosterConnection.Status.ACTIVE)
 
 
 @override_settings(POSTER_APPLICATION_SECRET=SECRET)
