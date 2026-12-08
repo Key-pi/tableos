@@ -2777,6 +2777,14 @@ msgid "Оплачено по чеку"
 msgstr "Paid on the check"
 
 #: apps/integrations/poster/models.py
+msgid "Округление наличных"
+msgstr "Cash rounding"
+
+#: apps/integrations/poster/models.py
+msgid "Сколько касса взяла сверх точной суммы (+) или меньше неё (−), округляя наличные. В Botera оплата — точной суммой."
+msgstr "How much the register took above (+) or below (−) the exact sum when rounding cash. In Botera the payment is the exact sum."
+
+#: apps/integrations/poster/models.py
 msgid "Статус онлайн-заказа"
 msgstr "Online order status"
 

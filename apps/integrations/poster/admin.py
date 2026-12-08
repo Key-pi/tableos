@@ -307,6 +307,7 @@ class PosterOrderPushAdmin(_ReadOnlyLog, ScopedAdminMixin):
         "pay_type",
         "poster_sum",
         "poster_payed_sum",
+        "poster_rounding",
         "attention",
         "last_error",
         "created_at",

@@ -14,12 +14,18 @@ from django.db import transaction
 from django.test import TransactionTestCase, override_settings
 
 from apps.billing.models import Bill, BillAdjustment, Payment, Refund
-from apps.billing.remote_orders import cancel_unpaid_remote_order, record_payment_on_receipt
+from apps.billing.remote_orders import (
+    cancel_unpaid_remote_order,
+    place_remote_order,
+    record_payment_on_receipt,
+)
 from apps.bonuses.models import BonusProgram, BonusTransaction
 from apps.integrations.poster import statuses, webhooks
 from apps.integrations.poster.models import PosterConnection, PosterOrderPush, PosterWebhookEvent
+from apps.menu.models import MenuItem
 from apps.notifications.models import StaffNotification
 from apps.orders.models import Order, OrderStatusHistory
+from tests.apps.billing.test_remote_orders import NOON, TG
 from tests.apps.integrations.poster.test_orders import CREATED, OrderFixture, OrderSetup
 from tests.apps.integrations.poster.test_webhooks import SECRET, signed
 
@@ -31,11 +37,14 @@ def online(status, transaction_id=12):
                                  "transaction_id": transaction_id, "spot_id": 1}
 
 
-def check(status, pay_type=0, total="40000", paid="0", reason=""):
-    return lambda params, body: [{
+def check(status, pay_type=0, total="40000", paid="0", reason="", rounding=None):
+    answer = {
         "transaction_id": "12", "status": str(status), "pay_type": str(pay_type),
         "sum": total, "payed_sum": paid, "reason": reason,
-    }]
+    }
+    if rounding is not None:
+        answer["round_sum"] = rounding
+    return lambda params, body: [answer]
 
 
 class PosterReadMixin:
@@ -257,6 +266,73 @@ class RegisterTookLessTests(StatusFixture):
         self.fresh()
         self.assertIn("без оплаты", self.push_.attention)
         self.assertEqual(len(self.attention_messages()), 1)
+
+
+class CashRoundingTests(StatusFixture):
+    """Cash is rounded at the register (NBU resolution No. 115 of 2025-09-08:
+    the 10-kopeck coin goes, 50 kopecks is the smallest): the check keeps its
+    sum, ``payed_sum`` is the money taken and ``round_sum`` the exact sum
+    minus it — 56.97 paid with 57.00 is -3 (trial account, 2026-12-08).
+    Botera keeps the exact sum, the rounding stays on the push (owner
+    2026-12-08, PQ-061). The bill here is 2 × 199.99."""
+
+    def place(self, *, quantity=2):
+        MenuItem.objects.filter(pk=self.item.pk).update(price=Decimal("199.99"))
+        self._cart(quantity)
+        with self.captureOnCommitCallbacks(execute=True):
+            return place_remote_order(
+                partner_id=self.partner.id, telegram_id=TG, slot="now", use_bonuses=False,
+                expected_total="399.98", expected_to_pay="399.98",
+                payment=Order.PaymentTiming.ON_RECEIPT, now=NOON,
+            )
+
+    def test_rounded_up_is_the_bill(self):
+        self.register(check_status=2, pay_type=1, total="39998", paid="40000", rounding="-2")
+        self.sync()
+        bill = self.bill()
+        self.assertEqual((bill.status, bill.total_amount), (Bill.Status.PAID, Decimal("399.98")))
+        self.assertEqual(Payment.objects.get(bill=bill).amount, Decimal("399.98"))
+        self.assertFalse(BillAdjustment.objects.filter(bill=bill).exists())
+        self.fresh()
+        self.assertEqual(
+            (self.push_.poster_payed_sum, self.push_.poster_rounding, self.push_.attention),
+            (Decimal("400.00"), Decimal("0.02"), ""),
+        )
+
+    def test_a_discount_rounded_up(self):
+        self.register(check_status=2, pay_type=1, total="39998", paid="36000", rounding="-2")
+        self.sync()
+        self.assertEqual(Payment.objects.get(bill=self.bill()).amount, Decimal("359.98"))
+        gap = BillAdjustment.objects.get(bill=self.bill())
+        self.assertEqual((gap.payload["register_paid"], gap.payload["difference"]),
+                         ("359.98", "40.00"))
+        self.assertEqual(self.fresh().status, Order.Status.COMPLETED)
+        self.assertEqual(self.push_.attention, "")
+
+    def test_a_discount_rounded_down(self):
+        self.register(check_status=2, pay_type=1, total="39998", paid="35900", rounding="20")
+        self.sync()
+        self.assertEqual(Payment.objects.get(bill=self.bill()).amount, Decimal("359.20"))
+        gap = BillAdjustment.objects.get(bill=self.bill())
+        self.assertEqual((gap.payload["register_paid"], gap.payload["difference"]),
+                         ("359.20", "40.78"))
+        self.fresh()
+        self.assertEqual(self.push_.poster_rounding, Decimal("-0.20"))
+
+    def test_card_is_not_rounded(self):
+        self.register(check_status=2, pay_type=2, total="39998", paid="39998", rounding="0")
+        self.sync()
+        self.assertEqual(Payment.objects.get(bill=self.bill()).amount, Decimal("399.98"))
+        self.fresh()
+        self.assertEqual((self.push_.poster_rounding, self.push_.attention), (Decimal("0.00"), ""))
+
+    def test_still_more_than_the_bill_is_marked(self):
+        # Something the cashier added, rounded: not this order.
+        self.register(check_status=2, pay_type=1, total="44998", paid="45000", rounding="-2")
+        self.sync()
+        self.assertEqual(Payment.objects.get(bill=self.bill()).amount, Decimal("399.98"))
+        self.fresh()
+        self.assertIn("449,98", self.push_.attention.replace(".", ","))
 
 
 class LeftToStaffTests(StatusFixture):

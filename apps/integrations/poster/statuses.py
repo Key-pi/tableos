@@ -18,7 +18,9 @@ what it means:
   counts the money (owner 2026-11-24, PQ-061): less money (``payed_sum``)
   than the bill — a Poster discount, promotion or bonuses — pays the bill,
   the gap is a «Разница с чеком кассы» record; more is marked for Admin and
-  the bill paid as it is; no money at all is left to staff;
+  the bill paid as it is; no money at all is left to staff. The money is
+  the exact sum: the register's cash rounding (``round_sum``, NBU No. 115)
+  is neither a gap nor a mark, it stays on the push (owner 2026-12-08);
 - rejected (online order 7, check 4) → the order canceled and its bill
   voided (``cancel_remote_order_by_register``); the guest gets the usual
   message;
@@ -103,9 +105,18 @@ class RegisterState:
     check: int | None
     pay_type: int | None
     total: Decimal | None
-    paid: Decimal | None
+    paid: Decimal | None  # the money taken, cash rounding included
     reason: str
     transaction_id: int | None
+    rounding: Decimal | None = None  # taken minus the exact sum (cash, NBU No. 115)
+
+    @property
+    def exact(self) -> Decimal | None:
+        """The money without the register's cash rounding: what Botera keeps."""
+
+        if self.paid is None or self.rounding is None:
+            return self.paid
+        return self.paid - self.rounding
 
 
 def _number(value) -> int | None:
@@ -156,6 +167,9 @@ def _read_state(token: str, push: PosterOrderPush) -> RegisterState:
                 check = answer[0]
             elif isinstance(answer, dict):
                 check = answer
+    # ``round_sum`` is the exact sum minus the money taken: -0.03 for 56.97
+    # paid with 57.00 in cash (trial account, 2026-12-08).
+    round_sum = _hryvnias(check.get("round_sum")) if check else None
     return RegisterState(
         online=_number(online.get("status")),
         check=_number(check.get("status")) if check else None,
@@ -164,6 +178,7 @@ def _read_state(token: str, push: PosterOrderPush) -> RegisterState:
         paid=_hryvnias(check.get("payed_sum")) if check else None,
         reason=str(check.get("reason") or ""),
         transaction_id=transaction_id,
+        rounding=None if round_sum is None else -round_sum,
     )
 
 
@@ -175,11 +190,12 @@ def _keep_state(push_id, state: RegisterState) -> None:
         push.pay_type = state.pay_type
         push.poster_sum = state.total
         push.poster_payed_sum = state.paid
+        push.poster_rounding = state.rounding
         if push.transaction_id is None and state.transaction_id:
             push.transaction_id = state.transaction_id
         push.save(update_fields=[
             "poster_status", "check_status", "pay_type", "poster_sum", "poster_payed_sum",
-            "transaction_id", "updated_at",
+            "poster_rounding", "transaction_id", "updated_at",
         ])
 
 
@@ -249,7 +265,7 @@ def _pay(push: PosterOrderPush, order: Order, state: RegisterState) -> str:
             order=order, method=method, provider_code=PROVIDER, reference=str(check_number),
             note=gettext_in(_language(order.partner_id), "Оплачен на кассе Poster, чек №{check}.",
                             check=check_number),
-            register_paid=state.paid,
+            register_paid=state.exact,
         )
     except RemoteOrderError as exc:
         return _mark(push.pk, order, Reason(
@@ -257,8 +273,9 @@ def _pay(push: PosterOrderPush, order: Order, state: RegisterState) -> str:
             {"check": check_number, "reason": str(exc).rstrip(".")},
         ))
     # Less than the bill follows the check (``register_paid``); more is not this order.
+    # Both without the cash rounding (owner 2026-12-08, PQ-061).
     bill_total = _bill_total(order)
-    took = state.paid if state.paid is not None else state.total
+    took = state.exact if state.exact is not None else state.total
     if took is not None and bill_total is not None and took > bill_total:
         return _mark(push.pk, order, Reason(
             N_("сумма чека Poster {check_sum} грн, счёт Botera {bill_sum} грн"),

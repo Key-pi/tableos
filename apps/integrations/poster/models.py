@@ -191,6 +191,14 @@ class PosterOrderPush(PartnerBoundModel):
         max_digits=12, decimal_places=2, null=True, blank=True,
         verbose_name=_lazy("Оплачено по чеку"),
     )
+    # Cash is rounded at the register (NBU No. 115, 2025): what it took above
+    # (+) or below (−) the exact sum; Botera's payment is the exact sum.
+    poster_rounding = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        verbose_name=_lazy("Округление наличных"),
+        help_text=_lazy("Сколько касса взяла сверх точной суммы (+) или меньше неё (−), "
+                        "округляя наличные. В Botera оплата — точной суммой."),
+    )
     last_error = models.TextField(blank=True, verbose_name=_lazy("Последняя ошибка"))
     # What the register said last (step 6): the online order 0 new / 1
     # accepted / 7 rejected; the check 0 open / 2 closed / 3 removed / 4
