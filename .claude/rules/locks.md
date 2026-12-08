@@ -70,6 +70,10 @@ paths:
   у перевода заранее «Принят» и закрытый чек — `Bill → Order`, как оплата
   (`confirm_transfer_by_register`); строка
   `PosterOrderPush` — отдельной короткой транзакцией, не вместе с ними.
+  Скидка гостя (v2.4, `apps/integrations/poster/loyalty.py:guest_discount`):
+  Poster спрашивается вне транзакции, затем `update_or_create` только своей
+  строки `PosterGuestDiscount`; две проверки разом — уникальность «заведение
+  + гость» (тест на PostgreSQL).
 - Остатки: строки `MenuItem`/`MenuItemVariant` — последними в транзакции,
   сначала позиции, затем варианты, каждые по id, `no_key=True`
   (`apps/menu/stock.py:_lock`).

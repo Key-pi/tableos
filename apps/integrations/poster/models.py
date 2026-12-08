@@ -136,6 +136,9 @@ class PosterRef(PartnerBoundModel):
     # What Poster said at the last sync (categories and items): only a change
     # there hides or shows the row, so Botera's stop list survives (step 3).
     hidden_in_poster = models.BooleanField(default=False, verbose_name=_lazy("Скрыто в Poster"))
+    # A product's «без скидки» in Poster (``nodiscount``): the register gives
+    # it no client discount, the bot neither (PQ-061, owner 2026-12-08).
+    no_discount = models.BooleanField(default=False, verbose_name=_lazy("Без скидки в Poster"))
 
     class Meta:
         verbose_name = _lazy("соответствие Poster")
@@ -155,6 +158,39 @@ class PosterRef(PartnerBoundModel):
     @staticmethod
     def variant_key(product_id, modificator_id) -> str:
         return f"{product_id}:{modificator_id}"
+
+
+class PosterGuestDiscount(PartnerBoundModel):
+    """The discount the venue's Poster gives a guest, found by the guest's
+    phone (PQ-061, owner 2026-12-08; ``loyalty.py``): kept so the bot does
+    not ask Poster at every step and, when Poster does not answer, gives the
+    last one found for a day."""
+
+    guest = models.ForeignKey(
+        "users.GuestProfile", on_delete=models.CASCADE, related_name="+",
+        verbose_name=_lazy("Гость"),
+    )
+    account = models.CharField(max_length=63, verbose_name=_lazy("Аккаунт Poster"))
+    phone = models.CharField(max_length=32, verbose_name=_lazy("Телефон, цифры"))
+    poster_client_id = models.PositiveBigIntegerField(
+        null=True, blank=True, verbose_name=_lazy("Клиент Poster"),
+    )
+    percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0, verbose_name=_lazy("Скидка, %"),
+    )
+    checked_at = models.DateTimeField(verbose_name=_lazy("Проверено"))
+
+    class Meta:
+        verbose_name = _lazy("скидка гостя в Poster")
+        verbose_name_plural = _lazy("Скидки гостей в Poster")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["partner", "guest"], name="poster_guest_discount_unique",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return venue_label(self, f"{self.percent} %")
 
 
 class PosterOrderPush(PartnerBoundModel):

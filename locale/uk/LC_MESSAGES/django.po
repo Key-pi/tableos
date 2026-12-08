@@ -156,7 +156,7 @@ msgstr "Джерела переходів"
 msgid "Источник"
 msgstr "Джерело"
 
-#: apps/analytics/models.py apps/billing/models.py apps/bonuses/models.py apps/notifications/models.py apps/orders/models.py apps/tables/models.py
+#: apps/analytics/models.py apps/billing/models.py apps/bonuses/models.py apps/integrations/poster/models.py apps/notifications/models.py apps/orders/models.py apps/tables/models.py
 msgid "Гость"
 msgstr "Гість"
 
@@ -2721,12 +2721,40 @@ msgid "Скрыто в Poster"
 msgstr "Приховано в Poster"
 
 #: apps/integrations/poster/models.py
+msgid "Без скидки в Poster"
+msgstr "Без знижки в Poster"
+
+#: apps/integrations/poster/models.py
 msgid "соответствие Poster"
 msgstr "відповідність Poster"
 
 #: apps/integrations/poster/models.py
 msgid "Соответствия Poster"
 msgstr "Відповідності Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Телефон, цифры"
+msgstr "Телефон, цифри"
+
+#: apps/integrations/poster/models.py
+msgid "Клиент Poster"
+msgstr "Клієнт Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Скидка, %"
+msgstr "Знижка, %"
+
+#: apps/integrations/poster/models.py
+msgid "Проверено"
+msgstr "Перевірено"
+
+#: apps/integrations/poster/models.py
+msgid "скидка гостя в Poster"
+msgstr "знижка гостя в Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Скидки гостей в Poster"
+msgstr "Знижки гостей у Poster"
 
 #: apps/integrations/poster/models.py
 msgid "Ждёт отправки"

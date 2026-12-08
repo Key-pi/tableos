@@ -156,7 +156,7 @@ msgstr "Traffic sources"
 msgid "Источник"
 msgstr "Source"
 
-#: apps/analytics/models.py apps/billing/models.py apps/bonuses/models.py apps/notifications/models.py apps/orders/models.py apps/tables/models.py
+#: apps/analytics/models.py apps/billing/models.py apps/bonuses/models.py apps/integrations/poster/models.py apps/notifications/models.py apps/orders/models.py apps/tables/models.py
 msgid "Гость"
 msgstr "Guest"
 
@@ -2721,12 +2721,40 @@ msgid "Скрыто в Poster"
 msgstr "Hidden in Poster"
 
 #: apps/integrations/poster/models.py
+msgid "Без скидки в Poster"
+msgstr "No discount in Poster"
+
+#: apps/integrations/poster/models.py
 msgid "соответствие Poster"
 msgstr "Poster mapping"
 
 #: apps/integrations/poster/models.py
 msgid "Соответствия Poster"
 msgstr "Poster mappings"
+
+#: apps/integrations/poster/models.py
+msgid "Телефон, цифры"
+msgstr "Phone, digits"
+
+#: apps/integrations/poster/models.py
+msgid "Клиент Poster"
+msgstr "Poster client"
+
+#: apps/integrations/poster/models.py
+msgid "Скидка, %"
+msgstr "Discount, %"
+
+#: apps/integrations/poster/models.py
+msgid "Проверено"
+msgstr "Checked"
+
+#: apps/integrations/poster/models.py
+msgid "скидка гостя в Poster"
+msgstr "guest's Poster discount"
+
+#: apps/integrations/poster/models.py
+msgid "Скидки гостей в Poster"
+msgstr "Guests' Poster discounts"
 
 #: apps/integrations/poster/models.py
 msgid "Ждёт отправки"

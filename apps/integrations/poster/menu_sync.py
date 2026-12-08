@@ -336,16 +336,16 @@ class _MenuWriter:
         ref = self.refs.get(key)
         return key, ref, (objects.get(ref.object_id) if ref is not None else None)
 
-    def _link(self, key, ref, obj, *, hidden: bool = False) -> None:
+    def _link(self, key, ref, obj, *, hidden: bool = False, no_discount: bool = False) -> None:
         if ref is None:
             self.refs[key] = PosterRef.objects.create(
                 partner_id=self.partner_id, kind=key[0], poster_id=key[1], object_id=obj.pk,
-                hidden_in_poster=hidden,
+                hidden_in_poster=hidden, no_discount=no_discount,
             )
             return
         changed = []
         for name, value in (("object_id", obj.pk), ("removed_in_poster", False),
-                            ("hidden_in_poster", hidden)):
+                            ("hidden_in_poster", hidden), ("no_discount", no_discount)):
             if getattr(ref, name) != value:
                 setattr(ref, name, value)
                 changed.append(name)
@@ -584,7 +584,8 @@ class _MenuWriter:
             category = self.target.get(category_id) or self._no_category()
             if self.hidden_branch.get(category_id):
                 shown = False
-            item = self._item(product_id, name, category, price, _photo(row), shown)
+            item = self._item(product_id, name, category, price, _photo(row), shown,
+                              no_discount=str(row.get("nodiscount") or "0") == "1")
             self._variants(item, variants)
             for entry in row.get("group_modifications") or []:
                 if not isinstance(entry, dict) or _int(entry.get("is_deleted")):
@@ -594,7 +595,7 @@ class _MenuWriter:
                     groups.setdefault(group_id, (entry, []))[1].append(item)
         self._groups(groups)
 
-    def _item(self, product_id, name, category, price, photo, visible):
+    def _item(self, product_id, name, category, price, photo, visible, *, no_discount=False):
         key, ref, obj = self._linked(Kind.PRODUCT, product_id, self.items)
         if obj is None:
             obj = MenuItem(
@@ -613,7 +614,7 @@ class _MenuWriter:
                 obj.is_available = shown
                 changed.append("is_available")
             self._save(obj, Kind.PRODUCT, changed)
-        self._link(key, ref, obj, hidden=not visible)
+        self._link(key, ref, obj, hidden=not visible, no_discount=no_discount)
         return obj
 
     def _variants(self, item, variants: list[_Variant]) -> None:

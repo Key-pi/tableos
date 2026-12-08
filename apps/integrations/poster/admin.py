@@ -322,7 +322,7 @@ class PosterRefAdmin(_ReadOnlyLog, ScopedAdminMixin):
     list_display = ("kind", "poster_id", "object_id", "removed_in_poster", "partner")
     list_filter = ("partner", "kind", "removed_in_poster")
     search_fields = ("poster_id",)
-    fields = ("partner", "kind", "poster_id", "object_id", "removed_in_poster",
+    fields = ("partner", "kind", "poster_id", "object_id", "removed_in_poster", "no_discount",
               "created_at", "updated_at")
     readonly_fields = fields
 

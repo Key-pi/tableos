@@ -15,6 +15,7 @@ from apps.integrations.poster import menu_sync
 from apps.integrations.poster.client import PosterError
 from apps.integrations.poster.menu_sync import PosterSyncError, sync_menu
 from apps.integrations.poster.models import PosterConnection, PosterRef
+from apps.integrations.poster.selectors import no_discount_items
 from apps.menu.models import MenuCategory, MenuItem, MenuItemVariant, Modifier, ModifierGroup
 from apps.partners.languages import main_language
 from apps.partners.models import Partner, PartnerBotSettings
@@ -36,13 +37,14 @@ def category(cid, name, parent=0, *, hidden="0", visible=1, spot=SPOT):
 
 
 def product(pid, name, category_id, price=None, *, type="3", hidden="0", visible="1",
-            photo="", variants=None, groups=None, spots=None):
+            photo="", variants=None, groups=None, spots=None, nodiscount="0"):
     """A product as ``menu.getProducts`` gives it: product and variant
-    prices in kopecks; ``spots`` — ``{spot_id: (price, visible)}``."""
+    prices in kopecks; ``spots`` — ``{spot_id: (price, visible)}``;
+    ``nodiscount`` — «без скидки» (discount check 2026-12-08)."""
 
     row = {
         "product_id": str(pid), "product_name": name, "menu_category_id": str(category_id),
-        "type": type, "hidden": hidden, "photo": photo,
+        "type": type, "hidden": hidden, "photo": photo, "nodiscount": nodiscount,
     }
     if variants:
         row["price"] = None
@@ -412,6 +414,42 @@ class NextSyncTests(SyncFixture):
         self.item(1).delete()
         self.sync()
         self.assertEqual(self.item(1).name, "Вода мінеральна")
+
+
+class NoDiscountTests(SyncFixture):
+    """«Без скидки» of a Poster product (``nodiscount``): the register gives
+    no client discount to it (discount check 2026-12-08), the bot neither
+    (PQ-061, owner 2026-12-08)."""
+
+    def capuccino(self, nodiscount):
+        self.replace_product(3, product(3, "Капучино 250 мл", 1, 3000, type="2",
+                                        nodiscount=nodiscount))
+
+    def test_a_marked_product(self):
+        self.capuccino("1")
+        self.sync()
+        self.assertTrue(ref(self.partner, Kind.PRODUCT, 3).no_discount)
+        self.assertFalse(ref(self.partner, Kind.PRODUCT, 1).no_discount)
+        water, capuccino = self.item(1), self.item(3)
+        self.assertEqual(no_discount_items(self.partner.id, [water.pk, capuccino.pk]),
+                         {capuccino.pk})
+
+    def test_marked_and_unmarked_later(self):
+        self.sync()
+        self.assertFalse(ref(self.partner, Kind.PRODUCT, 3).no_discount)
+        self.capuccino("1")
+        report = self.sync()
+        self.assertTrue(ref(self.partner, Kind.PRODUCT, 3).no_discount)
+        self.assertEqual(sum(report.updated.values()), 0)  # the item itself did not change
+        self.capuccino("0")
+        self.sync()
+        self.assertFalse(ref(self.partner, Kind.PRODUCT, 3).no_discount)
+
+    def test_another_venue_is_not_asked(self):
+        self.capuccino("1")
+        self.sync()
+        other = make_venue("Other")
+        self.assertEqual(no_discount_items(other.id, [self.item(3).pk]), set())
 
 
 class SyncRefusalTests(SyncFixture):

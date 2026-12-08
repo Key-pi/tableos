@@ -84,6 +84,16 @@ def linked_ids(partner_id, model, object_ids) -> set:
     ).values_list("object_id", flat=True))
 
 
+def no_discount_items(partner_id, item_ids) -> set:
+    """Which of these menu items are «без скидки» in the venue's Poster: the
+    register gives them no client discount (PQ-061, owner 2026-12-08)."""
+
+    return set(PosterRef.objects.filter(
+        partner_id=partner_id, kind=PosterRef.Kind.PRODUCT, object_id__in=list(item_ids),
+        no_discount=True,
+    ).values_list("object_id", flat=True))
+
+
 def only_linked(queryset):
     """The rows of the queryset that came from Poster."""
 
