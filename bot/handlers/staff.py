@@ -365,6 +365,9 @@ def _render_order_card(order: Order) -> str:
         )
         for item in order.items.all()
     )
+    if order.discount_amount:
+        lines.append(_("Скидка клиента Poster: −{discount} грн (сумма уже с ней)",
+                       discount=order.discount_amount))
     lines.append(
         _(
             "Сумма: <b>{total_amount} грн</b> · оплата: {payment}",

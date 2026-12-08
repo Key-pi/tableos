@@ -23,6 +23,7 @@ time while the cart is a delivery cart.
 
 from __future__ import annotations
 
+import asyncio
 from decimal import Decimal
 
 from aiogram import Bot, F, Router
@@ -56,6 +57,7 @@ from apps.billing.remote_orders import (
     save_guest_shipping_carrier,
     save_guest_shipping_destination,
 )
+from apps.integrations.poster import loyalty
 from apps.orders.models import Cart, Order
 from apps.orders.services import requested_time_label
 from apps.users.models import GuestProfile
@@ -182,6 +184,23 @@ def _guest(partner_id, telegram_id: int) -> GuestProfile | None:
 def _guest_phone(partner_id, telegram_id: int) -> str:
     guest = _guest(partner_id, telegram_id)
     return guest.phone if guest is not None else ""
+
+
+def _discount_lookup(partner_id, telegram_id: int, channel: str):
+    return loyalty.prepare(partner_id=partner_id, guest=_guest(partner_id, telegram_id),
+                           channel=channel)
+
+
+async def _check_client_discount(partner, telegram_id: int, channel: str) -> None:
+    """Ask the venue's Poster for the guest's discount before the summary
+    (PQ-061, owner 2026-12-08); the quote reads what it found. The request
+    runs off the thread the bot's database calls share: a slow Poster holds
+    only this guest (BOT_RUNTIME.md)."""
+
+    lookup = await sync_to_async(_discount_lookup)(partner.id, telegram_id, channel)
+    if isinstance(lookup, loyalty.Lookup):
+        answer = await asyncio.to_thread(loyalty.ask, lookup)
+        await sync_to_async(loyalty.keep)(lookup, answer)
 
 
 async def _main_keyboard(partner, content, telegram_id: int):
@@ -508,6 +527,8 @@ def _summary(
             )
     else:
         lines.append(_("Время: {time}", time=_(SLOT_LABELS[slot]).lower()))
+    if channel == Order.Channel.PICKUP and quote.client_discount:
+        lines.append(_("Позиции: {items_total} грн", items_total=quote.items_total))
     if channel == Order.Channel.DELIVERY:
         lines.append(
             _("Адрес: {delivery_address}", delivery_address=escape_html(quote.delivery_address))
@@ -518,6 +539,13 @@ def _summary(
             if quote.delivery_fee
             else _("Доставка: бесплатно")
         )
+    if quote.client_discount:
+        # The venue's register gives the same (Poster, PQ-061).
+        lines.append(_("Скидка клиента {percent} %: −{discount} грн",
+                       percent=quote.client_discount_percent, discount=quote.client_discount))
+    elif quote.client_discount_unchecked:
+        lines.append(_("Скидку клиента сейчас не удалось проверить — сумма без неё. Если она у "
+                       "вас есть, при оплате на кассе её сделают."))
     lines.append(_("Сумма заказа: {total} грн", total=quote.total))
     if quote.bonus_to_spend:
         lines.append(_("Бонусами: −{bonus_to_spend} грн", bonus_to_spend=quote.bonus_to_spend))
@@ -570,6 +598,7 @@ async def _send_summary(
 ) -> None:
     """The summary; with several payment options and none chosen, ask first."""
 
+    await _check_client_discount(partner, callback.from_user.id, channel)
     quote = await sync_to_async(_quote)(
         partner, callback.from_user.id, channel, slot, use_bonuses
     )

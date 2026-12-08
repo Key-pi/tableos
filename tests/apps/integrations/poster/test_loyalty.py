@@ -211,6 +211,16 @@ class NotAskedTests(DiscountFixture):
                 self.assertIsNone(self.discount())
         self.assertEqual(self.requests(), [])
 
+    def test_a_channel_the_register_does_not_take(self):
+        for channel in ("table", "shipping", "counter"):
+            with self.subTest(channel=channel):
+                self.assertIsNone(loyalty.guest_discount(
+                    partner_id=self.partner.id, guest=self.guest, channel=channel, now=NOW))
+        self.assertEqual(loyalty.guest_discount(
+            partner_id=self.partner.id, guest=self.guest, channel="pickup", now=NOW).percent,
+            Decimal("10.00"))
+        self.assertEqual(len(self.requests()), 1)
+
     def test_a_guest_of_another_venue(self):
         other = Partner.objects.create(name="Other", slug="poster-discount-other",
                                        status=Partner.Status.ACTIVE)
@@ -218,6 +228,33 @@ class NotAskedTests(DiscountFixture):
         self.assertIsNone(loyalty.guest_discount(partner_id=other.id, guest=self.guest, now=NOW))
         self.assertEqual(self.requests(), [])
         self.assertFalse(PosterGuestDiscount.objects.exists())
+
+
+class InPartsTests(DiscountFixture):
+    """The bot asks Poster off the thread its database calls share: the
+    parts, as it runs them."""
+
+    def test_prepare_ask_keep(self):
+        lookup = loyalty.prepare(partner_id=self.partner.id, guest=self.guest, now=NOW)
+        self.assertIsInstance(lookup, loyalty.Lookup)
+        self.assertNotIn(TOKEN, repr(lookup))
+        self.assertEqual(self.requests(), [])  # prepare does not ask
+        answer = loyalty.ask(lookup)
+        self.assertEqual(answer, (1, Decimal("10.00")))
+        self.assertFalse(PosterGuestDiscount.objects.exists())  # ask writes nothing
+        self.assertEqual(loyalty.keep(lookup, answer, now=NOW),
+                         loyalty.GuestDiscount(Decimal("10.00")))
+        self.assertEqual(self.kept().percent, Decimal("10.00"))
+        # Fresh now: nothing to ask.
+        self.assertEqual(loyalty.prepare(partner_id=self.partner.id, guest=self.guest, now=NOW),
+                         loyalty.GuestDiscount(Decimal("10.00")))
+
+    def test_no_answer_in_parts(self):
+        self.discount()
+        lookup = loyalty.prepare(partner_id=self.partner.id, guest=self.guest,
+                                 now=NOW + timedelta(hours=1))
+        self.assertEqual(lookup.known, Decimal("10.00"))
+        self.assertEqual(loyalty.keep(lookup, None), loyalty.GuestDiscount(Decimal("10.00")))
 
 
 @skipUnless(db_connection.vendor == "postgresql", "нужна уникальность под конкуренцией")

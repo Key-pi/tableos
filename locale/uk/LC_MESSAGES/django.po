@@ -1096,6 +1096,10 @@ msgstr "Рахунок перезібрано"
 msgid "Разница с чеком кассы"
 msgstr "Різниця з чеком каси"
 
+#: apps/billing/models.py
+msgid "Скидка клиента Poster"
+msgstr "Знижка клієнта Poster"
+
 #: apps/billing/models.py bot/keyboards/staff.py
 msgid "Ошибка ввода"
 msgstr "Помилка введення"
@@ -1465,8 +1469,16 @@ msgid "Оплачен бонусами полностью."
 msgstr "Повністю сплачено бонусами."
 
 #: apps/billing/remote_orders.py
+msgid "Скидка клиента Poster {percent} %: −{discount} грн."
+msgstr "Знижка клієнта Poster {percent} %: −{discount} грн."
+
+#: apps/billing/remote_orders.py
 msgid "Заказ уходит в Poster — принимайте его на кассе."
 msgstr "Замовлення йде в Poster — приймайте його на касі."
+
+#: apps/billing/remote_orders.py
+msgid "Скидка клиента Poster {percent} % по телефону гостя."
+msgstr "Знижка клієнта Poster {percent} % за телефоном гостя."
 
 #: apps/billing/remote_orders.py
 msgid "по тарифу перевозчика, платит получатель на почте"
@@ -4559,6 +4571,10 @@ msgid "Вид строки"
 msgstr "Вид рядка"
 
 #: apps/orders/models.py
+msgid "Скидка строки"
+msgstr "Знижка рядка"
+
+#: apps/orders/models.py
 msgid "строка заказа"
 msgstr "рядок замовлення"
 
@@ -7541,6 +7557,10 @@ msgid "• {item_name} × {quantity} — {line_total} грн"
 msgstr "• {item_name} × {quantity} — {line_total} грн"
 
 #: bot/handlers/profile.py
+msgid "Скидка клиента: −{discount} грн"
+msgstr "Знижка клієнта: −{discount} грн"
+
+#: bot/handlers/profile.py
 msgid "<b>Итого: {total_amount} грн</b>"
 msgstr "<b>Разом: {total_amount} грн</b>"
 
@@ -7771,6 +7791,14 @@ msgstr "Доставка: {delivery_fee} грн"
 #: bot/handlers/remote_checkout.py
 msgid "Доставка: бесплатно"
 msgstr "Доставка: безкоштовно"
+
+#: bot/handlers/remote_checkout.py
+msgid "Скидка клиента {percent} %: −{discount} грн"
+msgstr "Знижка клієнта {percent} %: −{discount} грн"
+
+#: bot/handlers/remote_checkout.py webapp/views.py
+msgid "Скидку клиента сейчас не удалось проверить — сумма без неё. Если она у вас есть, при оплате на кассе её сделают."
+msgstr "Знижку клієнта зараз не вдалося перевірити — сума без неї. Якщо вона у вас є, під час оплати на касі її зроблять."
 
 #: bot/handlers/remote_checkout.py
 msgid "Сумма заказа: {total} грн"
@@ -8099,6 +8127,10 @@ msgstr "Гість: {guest}"
 #: bot/handlers/staff.py
 msgid "• {item_name} × {quantity}"
 msgstr "• {item_name} × {quantity}"
+
+#: bot/handlers/staff.py
+msgid "Скидка клиента Poster: −{discount} грн (сумма уже с ней)"
+msgstr "Знижка клієнта Poster: −{discount} грн (сума вже з нею)"
 
 #: bot/handlers/staff.py
 msgid "Сумма: <b>{total_amount} грн</b> · оплата: {payment}"
@@ -10595,6 +10627,10 @@ msgstr "Статус замовлення прийде повідомлення�
 #: webapp/views.py
 msgid "Выберите заведение ещё раз."
 msgstr "Оберіть заклад ще раз."
+
+#: webapp/views.py
+msgid "Скидка клиента {percent} %"
+msgstr "Знижка клієнта {percent} %"
 
 #: webapp/views.py
 msgid "Заказ #{public_id} принят: {total} грн. Статус — «{status}»."

@@ -1096,6 +1096,10 @@ msgstr "Bill laid out again"
 msgid "Разница с чеком кассы"
 msgstr "Difference with the register check"
 
+#: apps/billing/models.py
+msgid "Скидка клиента Poster"
+msgstr "Poster client discount"
+
 #: apps/billing/models.py bot/keyboards/staff.py
 msgid "Ошибка ввода"
 msgstr "Input error"
@@ -1465,8 +1469,16 @@ msgid "Оплачен бонусами полностью."
 msgstr "Paid fully with bonuses."
 
 #: apps/billing/remote_orders.py
+msgid "Скидка клиента Poster {percent} %: −{discount} грн."
+msgstr "Poster client discount {percent} %: −{discount} UAH."
+
+#: apps/billing/remote_orders.py
 msgid "Заказ уходит в Poster — принимайте его на кассе."
 msgstr "The order goes to Poster — accept it at the register."
+
+#: apps/billing/remote_orders.py
+msgid "Скидка клиента Poster {percent} % по телефону гостя."
+msgstr "Poster client discount {percent} % by the guest's phone."
 
 #: apps/billing/remote_orders.py
 msgid "по тарифу перевозчика, платит получатель на почте"
@@ -4559,6 +4571,10 @@ msgid "Вид строки"
 msgstr "Line type"
 
 #: apps/orders/models.py
+msgid "Скидка строки"
+msgstr "Line discount"
+
+#: apps/orders/models.py
 msgid "строка заказа"
 msgstr "order line"
 
@@ -7541,6 +7557,10 @@ msgid "• {item_name} × {quantity} — {line_total} грн"
 msgstr "• {item_name} × {quantity} — {line_total} UAH"
 
 #: bot/handlers/profile.py
+msgid "Скидка клиента: −{discount} грн"
+msgstr "Client discount: −{discount} UAH"
+
+#: bot/handlers/profile.py
 msgid "<b>Итого: {total_amount} грн</b>"
 msgstr "<b>Total: {total_amount} UAH</b>"
 
@@ -7771,6 +7791,14 @@ msgstr "Delivery: {delivery_fee} UAH"
 #: bot/handlers/remote_checkout.py
 msgid "Доставка: бесплатно"
 msgstr "Delivery: free"
+
+#: bot/handlers/remote_checkout.py
+msgid "Скидка клиента {percent} %: −{discount} грн"
+msgstr "Client discount {percent} %: −{discount} UAH"
+
+#: bot/handlers/remote_checkout.py webapp/views.py
+msgid "Скидку клиента сейчас не удалось проверить — сумма без неё. Если она у вас есть, при оплате на кассе её сделают."
+msgstr "We could not check your client discount right now — the sum is without it. If you have one, it is given when you pay at the register."
 
 #: bot/handlers/remote_checkout.py
 msgid "Сумма заказа: {total} грн"
@@ -8099,6 +8127,10 @@ msgstr "Guest: {guest}"
 #: bot/handlers/staff.py
 msgid "• {item_name} × {quantity}"
 msgstr "• {item_name} × {quantity}"
+
+#: bot/handlers/staff.py
+msgid "Скидка клиента Poster: −{discount} грн (сумма уже с ней)"
+msgstr "Poster client discount: −{discount} UAH (already in the sum)"
 
 #: bot/handlers/staff.py
 msgid "Сумма: <b>{total_amount} грн</b> · оплата: {payment}"
@@ -10595,6 +10627,10 @@ msgstr "The order status will come as a message in the bot chat."
 #: webapp/views.py
 msgid "Выберите заведение ещё раз."
 msgstr "Choose the venue again."
+
+#: webapp/views.py
+msgid "Скидка клиента {percent} %"
+msgstr "Client discount {percent} %"
 
 #: webapp/views.py
 msgid "Заказ #{public_id} принят: {total} грн. Статус — «{status}»."

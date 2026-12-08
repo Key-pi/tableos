@@ -204,6 +204,7 @@ class StaffOrderRenderingTests(SimpleTestCase):
                 "assigned_employee": assigned_employee,
                 "status": Order.Status.NEW,
                 "total_amount": "200.00",
+                "discount_amount": 0,
                 "comment": "",
                 "table": table,
                 "table_id": table_id,

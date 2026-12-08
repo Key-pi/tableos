@@ -40,6 +40,7 @@ from apps.billing.remote_orders import (
 from apps.billing.services import BillingServiceError
 from apps.bonuses.selectors import bonuses_work_at
 from apps.bonuses.services import bonus_balance
+from apps.integrations.poster import loyalty
 from apps.menu.catalog import (
     badges_of,
     catalog_tree,
@@ -498,6 +499,9 @@ def checkout_view(request, guest: GuestRequest, body: dict) -> dict:
     cart = _cart_json(guest)
     if channel == Order.Channel.TABLE:
         return {"channel": channel, "cart": cart, "total": cart["total"]}
+    # The guest's discount at the venue's Poster (PQ-061, owner 2026-12-08):
+    # asked here, outside any transaction; the quote reads what was found.
+    loyalty.guest_discount(partner_id=partner.id, guest=_profile(guest), channel=channel)
     quote = get_remote_quote(
         partner_id=partner.id,
         telegram_id=guest.telegram_id,
@@ -516,6 +520,14 @@ def checkout_view(request, guest: GuestRequest, body: dict) -> dict:
         "delivery_fee": _money(quote.delivery_fee),
         "bonus_available": _money(quote.bonus_available),
         "bonus_to_spend": _money(quote.bonus_to_spend),
+        "client_discount": _money(quote.client_discount),
+        "client_discount_label": _(
+            "Скидка клиента {percent} %", percent=quote.client_discount_percent,
+        ) if quote.client_discount else "",
+        "client_discount_note": _(
+            "Скидку клиента сейчас не удалось проверить — сумма без неё. Если она у вас есть, "
+            "при оплате на кассе её сделают."
+        ) if quote.client_discount_unchecked and not quote.client_discount else "",
         "to_pay": _money(quote.to_pay),
         "payment_details": quote.payment_details,
         "payment_modes": [

@@ -19,30 +19,38 @@ phone (``clients.getClients`` with ``phone``) and keeps what it found in
   ``LAST_KNOWN``, otherwise none and ``checked`` is False — the bot says it
   could not check (owner 2026-12-08).
 
-Network: call it outside any transaction, before the checkout's own work.
-Which items get the discount — ``selectors.py:no_discount_items`` (Poster's
-«без скидки»).
+Network: call it outside any transaction, before the checkout's own work —
+which then reads what was found (``selectors.py:client_discount``: the same
+day rule, and Poster's «без скидки» items). The bot runs the three parts
+itself — ``prepare`` and ``keep`` with the database, ``ask`` (the request
+only) off the thread its database calls share — so a slow Poster does not
+hold every bot of the process (BOT_RUNTIME.md).
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from django.utils import timezone
 
 from apps.integrations.poster.client import PosterClient, PosterError
 from apps.integrations.poster.models import PosterConnection, PosterGuestDiscount
+from apps.integrations.poster.selectors import (
+    LAST_KNOWN,
+    MATCH_DIGITS,
+    phone_digits,
+    register_takes,
+)
 
 logger = logging.getLogger(__name__)
 
 FRESH = timedelta(minutes=5)  # the guest goes through checkout: one question to Poster
-LAST_KNOWN = timedelta(days=1)  # owner 2026-12-08: Poster did not answer
-LOOKUP_TIMEOUT = 5.0  # seconds: the guest waits for the bot's answer
+LOOKUP_TIMEOUT = 3.0  # seconds: the guest waits for the bot's answer
 LOOKUP_LIMIT = 100
-MATCH_DIGITS = 9  # «0XX XXX XX XX» and «+380 XX XXX XX XX» are one number
 DISCOUNT_GROUP = "2"  # ``loyalty_type``: 1 — bonuses, 2 — a discount
 NONE = Decimal("0.00")
 HUNDRED = Decimal("100.00")
@@ -54,13 +62,24 @@ class GuestDiscount:
     checked: bool = True  # False: Poster did not answer and nothing is known for a day
 
 
-def _digits(value) -> str:
-    return "".join(ch for ch in str(value or "") if ch.isdigit())
+@dataclass(frozen=True)
+class Lookup:
+    """What to ask Poster about one guest; the token stays out of any log."""
+
+    partner_id: Any
+    guest_id: Any
+    account: str
+    phone: str
+    known: Decimal | None  # what Poster said within a day, for when it does not answer
+    token: str = field(repr=False)
+
+
+_digits = phone_digits
 
 
 def _same_phone(card: dict, phone: str) -> bool:
-    for field in ("phone", "phone_number"):
-        digits = _digits(card.get(field))
+    for name in ("phone", "phone_number"):
+        digits = _digits(card.get(name))
         if len(digits) >= MATCH_DIGITS and digits[-MATCH_DIGITS:] == phone[-MATCH_DIGITS:]:
             return True
     return False
@@ -119,12 +138,15 @@ def _remember(*, partner_id, guest_id, account: str, phone: str, client_id: int 
     )
 
 
-def guest_discount(*, partner_id, guest, now=None) -> GuestDiscount | None:
-    """The discount the venue's register will give this guest; None when the
-    venue is not on Poster or the guest has no phone. Outside transactions."""
+def prepare(*, partner_id, guest, channel=None, now=None) -> GuestDiscount | Lookup | None:
+    """Database only. None — nothing to ask: the venue is not on Poster (for
+    this ``channel``) or the guest has no phone; ``GuestDiscount`` — Poster
+    answered less than ``FRESH`` ago; ``Lookup`` — ask it."""
 
     now = now or timezone.now()
     if guest is None or guest.partner_id != partner_id:
+        return None
+    if channel is not None and not register_takes(partner_id, channel):
         return None
     phone = _digits(guest.phone)
     connection = PosterConnection.objects.filter(
@@ -138,13 +160,45 @@ def guest_discount(*, partner_id, guest, now=None) -> GuestDiscount | None:
     ).first()
     if known is not None and now - known.checked_at < FRESH:
         return GuestDiscount(known.percent)
+    recent = known is not None and now - known.checked_at < LAST_KNOWN
+    return Lookup(partner_id=partner_id, guest_id=guest.pk, account=connection.account,
+                  phone=phone, known=known.percent if recent else None, token=token)
+
+
+def ask(lookup: Lookup) -> tuple[int | None, Decimal] | None:
+    """The request only — no database: the guest's card and its discount;
+    None when Poster did not answer."""
+
     try:
-        client_id, percent = _lookup(token, phone)
+        return _lookup(lookup.token, lookup.phone)
     except PosterError as exc:
-        logger.warning("Poster client lookup failed for partner %s: %s", partner_id, exc.message)
-        if known is not None and now - known.checked_at < LAST_KNOWN:
-            return GuestDiscount(known.percent)
+        logger.warning("Poster client lookup failed for partner %s: %s", lookup.partner_id,
+                       exc.message)
+        return None
+
+
+def keep(lookup: Lookup, answer: tuple[int | None, Decimal] | None, *,
+         now=None) -> GuestDiscount:
+    """Database only: keep Poster's answer; without one — the last found
+    within a day, or none and not checked (owner 2026-12-08)."""
+
+    if answer is None:
+        if lookup.known is not None:
+            return GuestDiscount(lookup.known)
         return GuestDiscount(NONE, checked=False)
-    _remember(partner_id=partner_id, guest_id=guest.pk, account=connection.account, phone=phone,
-              client_id=client_id, percent=percent, now=now)
+    client_id, percent = answer
+    _remember(partner_id=lookup.partner_id, guest_id=lookup.guest_id, account=lookup.account,
+              phone=lookup.phone, client_id=client_id, percent=percent,
+              now=now or timezone.now())
     return GuestDiscount(percent)
+
+
+def guest_discount(*, partner_id, guest, channel=None, now=None) -> GuestDiscount | None:
+    """The discount the venue's register will give this guest, asking Poster
+    when needed; None when there is nothing to ask. Outside transactions;
+    the bot runs the parts itself (module docstring)."""
+
+    prepared = prepare(partner_id=partner_id, guest=guest, channel=channel, now=now)
+    if not isinstance(prepared, Lookup):
+        return prepared
+    return keep(prepared, ask(prepared), now=now)

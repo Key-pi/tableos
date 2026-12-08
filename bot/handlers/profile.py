@@ -389,6 +389,8 @@ def _render_my_order(order: Order) -> str:
                 line_total=item.unit_price * item.quantity,
             )
         )
+    if order.discount_amount:
+        lines.append(_("Скидка клиента: −{discount} грн", discount=order.discount_amount))
     lines.append(_("<b>Итого: {total_amount} грн</b>", total_amount=order.total_amount))
     if order.bonus_spent:
         lines.append(_("Оплачено бонусами: {bonus_spent}", bonus_spent=order.bonus_spent))

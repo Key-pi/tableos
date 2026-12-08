@@ -22,10 +22,19 @@ Poster, nothing of billing's or orders' services is imported.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
 
 from django.db.models import Exists, OuterRef
+from django.utils import timezone
 
-from apps.integrations.poster.models import PosterConnection, PosterOrderPush, PosterRef
+from apps.integrations.poster.models import (
+    PosterConnection,
+    PosterGuestDiscount,
+    PosterOrderPush,
+    PosterRef,
+)
 
 POSTER_FIELDS = {
     "menu.menucategory": ("name", "parent"),
@@ -46,6 +55,11 @@ _CACHE = "_poster_fields"
 # What goes to the register in v1 (owner 2026-11-20): pickup and delivery,
 # ``orders.py:SERVICE_MODES``.
 REGISTER_CHANNELS = frozenset({"pickup", "delivery"})
+# The guest's Poster discount (PQ-061, owner 2026-12-08; ``loyalty.py``): a
+# phone is the same by its last nine digits («0…» and «+380…»); when Poster
+# does not answer, what it said within a day still counts.
+MATCH_DIGITS = 9
+LAST_KNOWN = timedelta(days=1)
 
 
 def _working(partner_id):
@@ -135,23 +149,71 @@ def goes_to_register(order) -> bool:
     every line, variant and add-on came from Poster (what ``orders.py``
     sends; bonuses are not offered there since step 7)."""
 
-    if not register_takes(order.partner_id, order.channel):
+    return lines_go_to_register(order.partner_id, order.channel, order.items.all())
+
+
+def lines_go_to_register(partner_id, channel, lines) -> bool:
+    """``goes_to_register`` for lines not ordered yet — the cart's (anything
+    with ``menu_item_id``, ``variant_id`` and ``modifiers``); a delivery fee
+    line is not a product."""
+
+    if not register_takes(partner_id, channel):
         return False
     from apps.menu.models import MenuItem, MenuItemVariant, Modifier
     from apps.orders.models import OrderItem
 
-    lines = [line for line in order.items.all() if line.kind != OrderItem.Kind.DELIVERY_FEE]
+    lines = [line for line in lines
+             if getattr(line, "kind", OrderItem.Kind.ITEM) != OrderItem.Kind.DELIVERY_FEE]
     if not lines:
         return False
     items = {line.menu_item_id for line in lines}
     variants = {line.variant_id for line in lines if line.variant_id}
     modifiers = {_hex(row.get("id")) for line in lines for row in line.modifiers or []}
     return (
-        linked_ids(order.partner_id, MenuItem, items) == items
-        and linked_ids(order.partner_id, MenuItemVariant, variants) == variants
-        and {value.hex for value in linked_ids(order.partner_id, Modifier, modifiers - {""})}
+        linked_ids(partner_id, MenuItem, items) == items
+        and linked_ids(partner_id, MenuItemVariant, variants) == variants
+        and {value.hex for value in linked_ids(partner_id, Modifier, modifiers - {""})}
         == modifiers
     )
+
+
+def phone_digits(value) -> str:
+    return "".join(ch for ch in str(value or "") if ch.isdigit())
+
+
+@dataclass(frozen=True)
+class ClientDiscount:
+    """What the register will give the guest (PQ-061, owner 2026-12-08)."""
+
+    percent: Decimal
+    checked: bool  # False: nothing known for a day — the guest is told
+    no_discount: frozenset  # menu items «без скидки» in Poster
+    client_id: int | None = None  # the guest's Poster card
+
+
+def client_discount(*, partner_id, channel, guest, lines, now=None) -> ClientDiscount | None:
+    """The guest's Poster discount for an order of these lines, as
+    ``loyalty.py`` last found it; None when the order will not go to the
+    register (channel, Poster off, Botera's own items) or the guest has no
+    phone. Only Poster's tables: ``loyalty.py`` asks Poster before."""
+
+    now = now or timezone.now()
+    lines = list(lines)
+    phone = phone_digits(getattr(guest, "phone", ""))
+    if (guest is None or guest.partner_id != partner_id or len(phone) < MATCH_DIGITS
+            or not lines_go_to_register(partner_id, channel, lines)):
+        return None
+    no_discount = frozenset(no_discount_items(
+        partner_id, {line.menu_item_id for line in lines if line.menu_item_id},
+    ))
+    known = PosterGuestDiscount.objects.filter(
+        partner_id=partner_id, guest_id=guest.pk, phone=phone,
+        account__in=_working(partner_id).values("account"),
+        checked_at__gt=now - LAST_KNOWN,
+    ).first()
+    if known is None:
+        return ClientDiscount(Decimal("0.00"), False, no_discount)
+    return ClientDiscount(known.percent, True, no_discount, known.poster_client_id)
 
 
 def _hex(value) -> str:

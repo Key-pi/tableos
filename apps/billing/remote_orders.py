@@ -52,7 +52,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -70,10 +70,15 @@ from apps.billing.services import (
 )
 from apps.billing.signals import announce_remote_order
 from apps.bonuses.services import get_redeemable_bonus_amount
-from apps.integrations.poster.selectors import goes_to_register, register_holds, register_takes
+from apps.integrations.poster.selectors import (
+    client_discount,
+    goes_to_register,
+    register_holds,
+    register_takes,
+)
 from apps.menu.catalog import first_not_on_sale, not_sold_in
 from apps.menu.translations import line_names_in
-from apps.orders.models import Cart, Order
+from apps.orders.models import Cart, Order, OrderItem
 from apps.orders.services import (
     CHANNEL_OFF_MESSAGES,
     REGISTER_HOLDS_MESSAGE,
@@ -181,10 +186,54 @@ class RemoteQuote:
     shipping_destination: str = ""
     shipping_cost: str = ""
     shipping_cost_options: tuple[str, ...] = ()
+    # The register's client discount (Poster, PQ-061, owner 2026-12-08): in
+    # ``total`` already; unchecked — Poster did not answer and nothing is
+    # known for a day, the guest is told.
+    client_discount: Decimal = Decimal("0.00")
+    client_discount_percent: Decimal = Decimal("0.00")
+    client_discount_unchecked: bool = False
 
 
 def _money(value) -> Decimal:
     return Decimal(value).quantize(Decimal("0.01"))
+
+
+@dataclass(frozen=True)
+class RegisterDiscount:
+    """The guest's discount at the venue's register, per line as given."""
+
+    percent: Decimal = Decimal("0.00")
+    amount: Decimal = Decimal("0.00")
+    lines: tuple[Decimal, ...] = ()
+    unchecked: bool = False
+    client_id: int | None = None
+
+
+def _register_discount(partner_id, channel: str, guest: GuestProfile, lines,
+                       now: datetime | None = None) -> RegisterDiscount:
+    """What the register will take off these lines (cart or order lines,
+    without the delivery fee) for this guest: as the register counts it
+    (discount check 2026-12-08) — each line to the kopeck, half up; «без
+    скидки» items and delivery untouched. What the guest's card gives —
+    ``selectors.py:client_discount`` (Poster asked before, ``loyalty.py``)."""
+
+    lines = list(lines)
+    known = client_discount(partner_id=partner_id, channel=channel, guest=guest, lines=lines,
+                            now=now)
+    if known is None:
+        return RegisterDiscount()
+    if not known.checked:
+        return RegisterDiscount(unchecked=True)
+    if known.percent <= 0:
+        return RegisterDiscount()
+    per_line = tuple(
+        Decimal("0.00") if line.menu_item_id in known.no_discount
+        else (Decimal(line.unit_price) * line.quantity * known.percent / 100).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
+        for line in lines
+    )
+    return RegisterDiscount(percent=known.percent, amount=_money(sum(per_line, Decimal("0"))),
+                            lines=per_line, client_id=known.client_id)
 
 
 def _check_channel(channel: str) -> None:
@@ -514,7 +563,8 @@ def get_remote_quote(
     if is_shipping and shipping_cost not in cost_options:
         shipping_cost = cost_options[0] if cost_options else ""
     fee = _channel_fee(settings, channel, items_total, shipping_cost)
-    total = _money(items_total + fee)
+    discount = _register_discount(partner_id, channel, guest, cart.items.all(), timezone.now())
+    total = _money(items_total + fee - discount.amount)
     bonus_available = (
         Decimal("0.00") if register_takes(partner_id, channel)
         else get_redeemable_bonus_amount(partner_id=partner_id, guest=guest, purchase_total=total)
@@ -538,6 +588,9 @@ def get_remote_quote(
         shipping_destination=guest.shipping_destination if is_shipping else "",
         shipping_cost=shipping_cost,
         shipping_cost_options=cost_options,
+        client_discount=discount.amount,
+        client_discount_percent=discount.percent,
+        client_discount_unchecked=discount.unchecked,
     )
 
 
@@ -698,7 +751,8 @@ def place_remote_order(
         sum((item.unit_price * item.quantity for item in cart_items), Decimal("0"))
     )
     fee = _channel_fee(settings, channel, items_total, shipping_cost)
-    total = _money(items_total + fee)
+    discount = _register_discount(partner_id, channel, guest, cart_items, now)
+    total = _money(items_total + fee - discount.amount)
     if total != _money(expected_total):
         raise StaleQuoteError(_("Корзина изменилась — проверьте новую сумму."))
 
@@ -736,6 +790,8 @@ def place_remote_order(
     cart.status = Cart.Status.CHECKED_OUT
     cart.checked_out_at = now
     cart.save(update_fields=["status", "checked_out_at", "updated_at"])
+    if discount.amount > 0:
+        discount = _keep_client_discount_lines(order, guest, discount, now)
 
     bill = create_bill_from_orders(
         partner_id=partner_id,
@@ -744,6 +800,8 @@ def place_remote_order(
         label=f"{_(CHANNEL_TITLES[channel]).capitalize()} #{order.public_id}",
     )
     bill = issue_bill(bill)
+    if discount.amount > 0:
+        bill = _keep_client_discount(bill=bill, order=order, discount=discount)
     if use_bonuses:
         try:
             result = pay_bill_with_bonuses(bill=bill)
@@ -830,6 +888,9 @@ def place_remote_order(
             )
         else:
             lines.append(_("Оплачен бонусами полностью."))
+        if discount.amount > 0:
+            lines.append(_("Скидка клиента Poster {percent} %: −{discount} грн.",
+                           percent=discount.percent, discount=discount.amount))
         if in_register:
             lines.append(_("Заказ уходит в Poster — принимайте его на кассе."))
         return "\n".join(lines)
@@ -840,6 +901,52 @@ def place_remote_order(
     order_id = order.id
     transaction.on_commit(lambda: announce_remote_order(order_id))
     return Order.objects.select_related("partner").get(id=order.id)
+
+
+def _keep_client_discount_lines(order: Order, guest: GuestProfile, cart_discount: RegisterDiscount,
+                                now: datetime) -> RegisterDiscount:
+    """The discount counted again on the order's own lines and kept on each;
+    the order's sum is less by it. It is the cart's, line for line."""
+
+    lines = [line for line in order.items.all() if line.kind == OrderItem.Kind.ITEM]
+    discount = _register_discount(order.partner_id, order.channel, guest, lines, now)
+    if discount.amount != cart_discount.amount:
+        raise StaleQuoteError(_("Корзина изменилась — проверьте новую сумму."))
+    for line, amount in zip(lines, discount.lines, strict=True):
+        if amount:
+            line.discount_amount = amount
+            line.save(update_fields=["discount_amount", "updated_at"])
+    order.discount_amount = discount.amount
+    order.total_amount = _money(order.subtotal_amount - discount.amount)
+    order.save(update_fields=["discount_amount", "total_amount", "updated_at"])
+    return discount
+
+
+def _keep_client_discount(*, bill: Bill, order: Order, discount: RegisterDiscount) -> Bill:
+    """The register's client discount on the new bill: the bill's discount
+    and an append-only record of it, without a person."""
+
+    total_before = _money(bill.total_amount)
+    bill.discount_amount = _money(bill.discount_amount + discount.amount)
+    recalculate_bill_totals(bill)
+    BillAdjustment.objects.create(
+        partner_id=bill.partner_id,
+        bill=bill,
+        kind=BillAdjustment.Kind.CLIENT_DISCOUNT,
+        actor=None,
+        reason_code=BillAdjustment.ReasonCode.OTHER,
+        reason_text=_("Скидка клиента Poster {percent} % по телефону гостя.",
+                      percent=discount.percent)[:255],
+        total_before=total_before,
+        total_after=bill.total_amount,
+        payload={
+            "percent": str(discount.percent),
+            "discount": str(discount.amount),
+            "poster_client_id": discount.client_id,
+            "order": str(order.public_id),
+        },
+    )
+    return bill
 
 
 def _shipping_cost_label(cost: str, fee: Decimal) -> str:

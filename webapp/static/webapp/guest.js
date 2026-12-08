@@ -853,6 +853,14 @@
         el("span", { text: data.channel === "shipping" ? T.shipping_cost : T.delivery_fee }),
         el("span", { text: money(data.delivery_fee) })));
     }
+    if (Number(data.client_discount) > 0) {
+      // The venue's register gives the same (Poster, PQ-061).
+      summary.appendChild(el("div", { class: "sum" }, el("span", { text: data.client_discount_label }),
+                             el("span", { text: "− " + money(data.client_discount) })));
+    }
+    if (data.client_discount_note) {
+      summary.appendChild(el("div", { class: "notice", text: data.client_discount_note }));
+    }
     if (Number(data.bonus_to_spend) > 0) {
       summary.appendChild(el("div", { class: "sum" }, el("span", { text: T.bonuses }),
                              el("span", { text: "− " + money(data.bonus_to_spend) })));

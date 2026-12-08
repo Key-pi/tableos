@@ -152,6 +152,12 @@ staff_refunds → staff_invites → staff_admin_login → staff_bill_split → s
   Действия персонала `stafftxok`, `stafftxno` (сначала переспрашивает) и
   `stafftxnoy` заново загружают заказ в пределах партнёра сотрудника;
   сервис проверяет роль (владелец, менеджер, кассир).
+  Скидка клиента Poster (PQ-061, v2.4): перед итогом
+  `remote_checkout.py:_check_client_discount` спрашивает кассу заведения —
+  чтение и запись через `sync_to_async`
+  (`apps/integrations/poster/loyalty.py:prepare`, `keep`), сам запрос
+  (`loyalty.py:ask`, до 3 с) — `asyncio.to_thread`, вне общего потока базы:
+  медленный Poster задерживает только этого гостя, а не все боты процесса.
 - Бот сети (PQ-047, [NETWORKS.md](NETWORKS.md)). `PartnerRuntimeMiddleware`
   для бота сети (`Network.bot`) сначала выбирает точку обновления
   (`bot/services/network.py`). Без точки он спрашивает «📍 В какое

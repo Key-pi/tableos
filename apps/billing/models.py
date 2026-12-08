@@ -451,6 +451,9 @@ class BillAdjustment(PartnerBoundModel):
         # The venue's register (Poster) took less than the bill: the gap is the
         # bill's discount, without a person (PQ-061, owner 2026-11-24).
         REGISTER_DIFFERENCE = "register_difference", _lazy("Разница с чеком кассы")
+        # The guest's discount of the venue's register (Poster), in the order
+        # as the guest saw it (PQ-061, owner 2026-12-08).
+        CLIENT_DISCOUNT = "client_discount", _lazy("Скидка клиента Poster")
 
     class ReasonCode(models.TextChoices):
         INPUT_ERROR = "input_error", _lazy("Ошибка ввода")

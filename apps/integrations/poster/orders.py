@@ -217,8 +217,17 @@ def _lines(order: Order, lines: list[OrderItem], *,
         if product is None:
             raise _refuse(N_("«{name}» нет в меню Poster"), name=line.item_name)
         entry = {"product_id": product.poster_id, "count": line.quantity}
+        split = None
         if own_prices:
-            entry["price"] = _kopecks(line.unit_price)
+            # The guest's client discount (v2.4) is in the line already: the
+            # check is the transfer. A sum that does not divide by the count
+            # goes as two lines a kopeck apart.
+            line_sum = _kopecks(line.unit_price * line.quantity - line.discount_amount)
+            price, rest = divmod(line_sum, line.quantity)
+            entry["price"] = price
+            if rest:
+                entry["count"] = line.quantity - rest
+                split = rest, price + 1
         if line.variant_id:
             variant = refs.get((Kind.VARIANT, line.variant_id))
             product_id, _sep, modificator_id = (variant.poster_id if variant else "").partition(":")
@@ -236,6 +245,8 @@ def _lines(order: Order, lines: list[OrderItem], *,
         if modifications:
             entry["modification"] = json.dumps(modifications)  # a JSON string, as Poster takes
         products.append(entry)
+        if split is not None:
+            products.append({**entry, "count": split[0], "price": split[1]})
     if not products:
         raise _refuse(N_("в заказе нет позиций"))
     return products, fee
@@ -256,9 +267,11 @@ def build_order(order: Order, connection: PosterConnection, language: str) -> di
     lines = list(order.items.all())
     prepaid_in_advance = order.payment_timing == Order.PaymentTiming.PREPAID
     products, fee = _lines(order, lines, own_prices=prepaid_in_advance)
-    # The transfer is the whole check: the products at Botera's prices and the delivery.
+    # The transfer is the whole check: the products at Botera's prices (less
+    # the guest's client discount, v2.4) and the delivery.
     prepaid = (
-        sum((line.unit_price * line.quantity for line in lines), Decimal("0.00"))
+        sum((line.unit_price * line.quantity - line.discount_amount for line in lines),
+            Decimal("0.00"))
         if prepaid_in_advance else None
     )
     with texts(language):

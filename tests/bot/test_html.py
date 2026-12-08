@@ -81,6 +81,7 @@ class GuestAndStaffRenderingTests(SimpleTestCase):
             paid_at=None,
             received_at=None,
             total_amount=Decimal("10.00"),
+            discount_amount=Decimal("0.00"),
             comment="No ice <please> & fast",
             items=SimpleNamespace(
                 all=lambda: [SimpleNamespace(item_name="Tea & <Milk>", quantity=1)]

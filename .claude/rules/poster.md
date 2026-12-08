@@ -57,7 +57,14 @@ paths:
   (2026-12-08): `loyalty.py:guest_discount` (сеть — до транзакции; хранит
   `PosterGuestDiscount`, снова спрашивает через 5 минут; несколько карточек —
   меньшая скидка), «без скидки» — `PosterRef.no_discount` из меню,
-  `selectors.py:no_discount_items`.
+  `selectors.py:no_discount_items`. Часть 2 (2026-12-08): бот и Mini App
+  спрашивают Poster перед итогом (бот — `loyalty.ask` через
+  `asyncio.to_thread`, не в общем потоке базы), расчёт и заказ читают
+  `selectors.py:client_discount` (только заказ, который уйдёт на кассу) и
+  считают `billing/remote_orders.py:_register_discount`; заказ —
+  `OrderItem.discount_amount`, `Order.discount_amount`, `total_amount` с
+  ней; счёт — скидкой и `BillAdjustment` «Скидка клиента Poster»; на кассу
+  при переводе — цены со скидкой (несчётная строка — две строки).
 - Оформление (шаг 7, владелец 2026-11-21): что берёт касса, меню и оформление
   читают из `selectors.py` (`register_takes`, `own_menu_hidden`) — только
   таблицы Poster, без запросов и без импорта billing и orders. Самовывоз и

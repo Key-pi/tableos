@@ -375,6 +375,12 @@ class OrderItem(PartnerBoundModel):
         related_name="order_items", verbose_name=_lazy("Вариант"),
     )
     modifiers = models.JSONField(default=list, blank=True, verbose_name=_lazy("Добавки"))
+    # The register's client discount on the whole line (Poster, PQ-061, owner
+    # 2026-12-08): the order's ``discount_amount`` is their sum; paid in
+    # advance, the line goes to the register at its price less this.
+    discount_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, verbose_name=_lazy("Скидка строки"),
+    )
 
     class Meta:
         verbose_name = _lazy("строка заказа")
