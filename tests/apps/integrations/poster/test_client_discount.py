@@ -19,7 +19,13 @@ from apps.billing.remote_orders import (
     record_register_payment,
     save_guest_delivery_address,
 )
-from apps.integrations.poster.models import PosterConnection, PosterGuestDiscount, PosterRef
+from apps.integrations.poster import orders
+from apps.integrations.poster.models import (
+    PosterConnection,
+    PosterGuestDiscount,
+    PosterOrderPush,
+    PosterRef,
+)
 from apps.menu.models import MenuItem
 from apps.orders.models import Order, OrderItem
 from apps.orders.repositories import OrderRepository
@@ -134,10 +140,14 @@ class QuoteTests(DiscountFixture):
                          (Decimal("400.00"), Decimal("50.00"), Decimal("40.00"), Decimal("410.00")))
 
     def test_per_line_to_the_kopeck(self):
-        # As the register: 3 × 12.20 at 7 % — 2.562 → 2.56 for the line (per unit
-        # it would be 3 × 0.85 = 2.55); 12.25 at 10 % — 1.225 → 1.23.
-        for price, quantity, percent, expected in (("12.20", 3, "7.00", "2.56"),
-                                                   ("12.25", 1, "10.00", "1.23")):
+        # As the register, per line, half up: 12.25 at 10 % — 1.225 → 1.23; 3 × 12.20
+        # at 7 % — 2.562 → 2.56, but a line's discount divides by its count (Poster
+        # takes a product once in an order, at one price — trial account 2026-12-09):
+        # 2.55, the kopeck that does not divide stays with the price.
+        for price, quantity, percent, expected in (("12.25", 1, "10.00", "1.23"),
+                                                   ("12.20", 3, "7.00", "2.55"),
+                                                   ("19.95", 2, "10.00", "3.98"),
+                                                   ("19.99", 3, "10.00", "6.00")):
             with self.subTest(price=price):
                 MenuItem.objects.filter(pk=self.item.pk).update(price=price)
                 self.only(self.item, quantity)
@@ -250,18 +260,28 @@ class SentWithTheDiscountTests(DiscountFixture):
         self.assertEqual(body["payment"], {"type": 1, "sum": 36000, "currency": "UAH"})
         self.assertIn("Оплачено переводом: 360.00 грн", body["comment"])
 
-    def test_a_line_that_does_not_divide_is_split(self):
-        # 2 × 19.95 at 10 %: 39.90 − 3.99 = 35.91 — 17.95 and 17.96, the check is the transfer.
+    def test_a_line_that_would_not_divide(self):
+        # 2 × 19.95 at 10 %: the register's 3.99 does not divide by 2; Poster refuses a
+        # product twice in an order («products cannot be duplicated», 2026-12-09), so
+        # the discount is 3.98 and the line goes at 17.96 — the check is the transfer.
         MenuItem.objects.filter(pk=self.item.pk).update(price="19.95")
         self.only(self.item, 2)
         self.know("10.00")
-        self.checkout(payment=PREPAID, total="35.91", to_pay="35.91")
+        self.checkout(payment=PREPAID, total="35.92", to_pay="35.92")
         body = self.poster.created()[0]
-        self.assertEqual(body["products"], [
-            {"product_id": "1", "count": 1, "price": 1795},
-            {"product_id": "1", "count": 1, "price": 1796},
-        ])
-        self.assertEqual(body["payment"]["sum"], 3591)
+        self.assertEqual(body["products"], [{"product_id": "1", "count": 2, "price": 1796}])
+        self.assertEqual(body["payment"]["sum"], 3592)
+
+    def test_a_discount_that_does_not_divide_is_not_sent(self):
+        # Never made by checkout (``_line_discount``); kept from Poster's refusal.
+        order = self.order(payment=PREPAID, lines=[{"quantity": 2}])
+        OrderItem.objects.filter(order=order).update(discount_amount="0.01")
+        with self.captureOnCommitCallbacks(execute=True):
+            orders.queue_order(order.pk)
+        push = PosterOrderPush.objects.get(order=order)
+        self.assertEqual(push.status, PosterOrderPush.Status.FAILED)
+        self.assertIn("не делится на количество", push.last_error)
+        self.assertEqual(self.poster.created(), [])
 
     def test_on_receipt_the_register_gives_it_itself(self):
         self.know("10.00")

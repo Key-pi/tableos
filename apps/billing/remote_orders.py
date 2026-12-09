@@ -214,8 +214,13 @@ def _register_discount(partner_id, channel: str, guest: GuestProfile, lines,
     """What the register will take off these lines (cart or order lines,
     without the delivery fee) for this guest: as the register counts it
     (discount check 2026-12-08) — each line to the kopeck, half up; «без
-    скидки» items and delivery untouched. What the guest's card gives —
-    ``selectors.py:client_discount`` (Poster asked before, ``loyalty.py``)."""
+    скидки» items and delivery untouched. A line's discount divides by its
+    count: paid in advance the line goes to the register at one price, and
+    Poster takes a product once in an order (2026-12-09); the kopecks that
+    do not divide stay with the price (on receipt the register may then take
+    them off — a «Разница с чеком кассы» of a few kopecks). What the guest's
+    card gives — ``selectors.py:client_discount`` (Poster asked before,
+    ``loyalty.py``)."""
 
     lines = list(lines)
     known = client_discount(partner_id=partner_id, channel=channel, guest=guest, lines=lines,
@@ -228,12 +233,18 @@ def _register_discount(partner_id, channel: str, guest: GuestProfile, lines,
         return RegisterDiscount()
     per_line = tuple(
         Decimal("0.00") if line.menu_item_id in known.no_discount
-        else (Decimal(line.unit_price) * line.quantity * known.percent / 100).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else _line_discount(Decimal(line.unit_price), line.quantity, known.percent)
         for line in lines
     )
     return RegisterDiscount(percent=known.percent, amount=_money(sum(per_line, Decimal("0"))),
                             lines=per_line, client_id=known.client_id)
+
+
+def _line_discount(unit_price: Decimal, quantity: int, percent: Decimal) -> Decimal:
+    register = (unit_price * quantity * percent / 100).quantize(Decimal("0.01"),
+                                                               rounding=ROUND_HALF_UP)
+    kopecks = int(register * 100)
+    return Decimal(kopecks - kopecks % quantity) / 100 if quantity > 0 else register
 
 
 def _check_channel(channel: str) -> None:

@@ -2913,6 +2913,10 @@ msgid "«{name}» нет в меню Poster"
 msgstr "«{name}» is not in the Poster menu"
 
 #: apps/integrations/poster/orders.py
+msgid "цена строки со скидкой не делится на количество"
+msgstr "the discounted line price does not divide by the quantity"
+
+#: apps/integrations/poster/orders.py
 msgid "вариант «{name}» не из Poster"
 msgstr "the variant of «{name}» is not from Poster"
 

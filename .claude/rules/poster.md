@@ -64,7 +64,8 @@ paths:
   считают `billing/remote_orders.py:_register_discount`; заказ —
   `OrderItem.discount_amount`, `Order.discount_amount`, `total_amount` с
   ней; счёт — скидкой и `BillAdjustment` «Скидка клиента Poster»; на кассу
-  при переводе — цены со скидкой (несчётная строка — две строки).
+  при переводе — цены со скидкой: скидка строки делится на её количество
+  (`_line_discount`) — Poster не берёт позицию в заказе дважды.
 - Оформление (шаг 7, владелец 2026-11-21): что берёт касса, меню и оформление
   читают из `selectors.py` (`register_takes`, `own_menu_hidden`) — только
   таблицы Poster, без запросов и без импорта billing и orders. Самовывоз и
