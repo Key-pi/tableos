@@ -161,12 +161,17 @@ class PosterInstallation(TimeStampedModel):
     lives briefly); the token waits here, encrypted, until the owner of a
     venue in Botera links it from the browser of the installation
     (``services.py:link_installation``) — then it moves to the venue's
-    ``PosterConnection`` and is gone from here."""
+    ``PosterConnection`` and is gone from here. Without a venue in Botera
+    (8.3в) the browser leaves a request (``request_installation``): the
+    platform sees «Заявки из Poster», makes the venue and links it."""
 
     class Status(models.TextChoices):
         PENDING = "pending", _lazy("Ждёт заведение")
+        REQUESTED = "requested", _lazy("Заявка")
         LINKED = "linked", _lazy("Связана с заведением")
         REMOVED = "removed", _lazy("Удалена в Poster")
+
+    WAITING = (Status.PENDING, Status.REQUESTED)
 
     account = models.CharField(
         max_length=63, validators=[poster_account_validator], verbose_name=_lazy("Аккаунт Poster"),
@@ -191,9 +196,17 @@ class PosterInstallation(TimeStampedModel):
     poster_user_name = models.CharField(
         max_length=120, blank=True, verbose_name=_lazy("Установил в Poster"),
     )
+    # The request of a venue without Botera (8.3в).
+    contact_name = models.CharField(max_length=120, blank=True, verbose_name=_lazy("Имя"))
+    contact_phone = models.CharField(max_length=32, blank=True, verbose_name=_lazy("Телефон"))
+    venue_name = models.CharField(max_length=255, blank=True,
+                                  verbose_name=_lazy("Название заведения"))
+    comment = models.TextField(blank=True, verbose_name=_lazy("Комментарий"))
+    requested_at = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Заявка"))
     partner = models.ForeignKey(
         "partners.Partner", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="+", verbose_name=_lazy("Заведение"),
+        help_text=_lazy("Пока заявка не связана — заведение, к которому платформа её подключит."),
     )
     linked_by = models.ForeignKey(
         "users.User", null=True, blank=True, on_delete=models.SET_NULL,

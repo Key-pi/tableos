@@ -976,7 +976,7 @@ msgstr "Кількість"
 msgid "Сумма строки"
 msgstr "Сума рядка"
 
-#: apps/billing/models.py apps/bonuses/models.py apps/orders/models.py apps/tables/models.py bot/keyboards/staff.py webapp/staff_views.py
+#: apps/billing/models.py apps/bonuses/models.py apps/integrations/poster/models.py apps/orders/models.py apps/tables/models.py bot/keyboards/staff.py templates/poster/install.html webapp/staff_views.py
 msgid "Комментарий"
 msgstr "Коментар"
 
@@ -2632,6 +2632,18 @@ msgstr "Poster відключено."
 msgid "Заведение работает с точкой Poster «{spot}»."
 msgstr "Заклад працює з точкою Poster «{spot}»."
 
+#: apps/integrations/poster/admin.py
+msgid "Подключить к заведению «{venue}»"
+msgstr "Підключити до закладу «{venue}»"
+
+#: apps/integrations/poster/admin.py
+msgid "Заказы заведения пойдут на кассу этого Poster. Подключить?"
+msgstr "Замовлення закладу підуть на касу цього Poster. Підключити?"
+
+#: apps/integrations/poster/admin.py
+msgid "Poster подключён к заведению «{venue}»."
+msgstr "Poster підключено до закладу «{venue}»."
+
 #: apps/integrations/poster/apps.py
 msgid "Интеграция с Poster"
 msgstr "Інтеграція з Poster"
@@ -2817,6 +2829,10 @@ msgid "Ждёт заведение"
 msgstr "Чекає на заклад"
 
 #: apps/integrations/poster/models.py
+msgid "Заявка"
+msgstr "Заявка"
+
+#: apps/integrations/poster/models.py
 msgid "Связана с заведением"
 msgstr "Пов’язана із закладом"
 
@@ -2832,9 +2848,25 @@ msgstr "Встановив у Poster (ID працівника)"
 msgid "Установил в Poster"
 msgstr "Встановив у Poster"
 
+#: apps/integrations/poster/models.py apps/tables/models.py apps/users/models.py webapp/staff_views.py
+msgid "Имя"
+msgstr "Ім'я"
+
+#: apps/integrations/poster/models.py apps/tables/models.py apps/users/models.py templates/poster/install.html webapp/staff_views.py webapp/texts.py
+msgid "Телефон"
+msgstr "Телефон"
+
+#: apps/integrations/poster/models.py apps/partners/models.py templates/poster/install.html
+msgid "Название заведения"
+msgstr "Назва закладу"
+
 #: apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
 msgid "Заведение"
 msgstr "Заклад"
+
+#: apps/integrations/poster/models.py
+msgid "Пока заявка не связана — заведение, к которому платформа её подключит."
+msgstr "Поки заявку не пов’язано — заклад, до якого платформа її підключить."
 
 #: apps/integrations/poster/models.py
 msgid "Связал"
@@ -3183,6 +3215,14 @@ msgstr "Poster не підтвердив вхід: {reason}"
 #: apps/integrations/poster/services.py
 msgid "В аккаунте Poster нет ни одной точки."
 msgstr "В акаунті Poster немає жодної точки."
+
+#: apps/integrations/poster/services.py
+msgid "Укажите своё имя и название заведения."
+msgstr "Вкажіть своє ім’я та назву закладу."
+
+#: apps/integrations/poster/services.py
+msgid "Укажите телефон, по которому с вами связаться."
+msgstr "Вкажіть телефон, за яким з вами зв’язатися."
 
 #: apps/integrations/poster/services.py
 msgid "Эта установка уже связана с заведением или удалена в Poster."
@@ -5537,10 +5577,6 @@ msgid "Приостановлен"
 msgstr "Призупинено"
 
 #: apps/partners/models.py
-msgid "Название заведения"
-msgstr "Назва закладу"
-
-#: apps/partners/models.py
 msgid "Код (slug)"
 msgstr "Код (slug)"
 
@@ -6672,14 +6708,6 @@ msgstr "До"
 msgid "Гостей"
 msgstr "Гостей"
 
-#: apps/tables/models.py apps/users/models.py webapp/staff_views.py
-msgid "Имя"
-msgstr "Ім'я"
-
-#: apps/tables/models.py apps/users/models.py webapp/staff_views.py webapp/texts.py
-msgid "Телефон"
-msgstr "Телефон"
-
 #: apps/tables/models.py
 msgid "Напомнили гостю"
 msgstr "Нагадали гостю"
@@ -7211,6 +7239,10 @@ msgstr "Poster"
 #: apps/users/admin_navigation.py
 msgid "Платформа"
 msgstr "Платформа"
+
+#: apps/users/admin_navigation.py
+msgid "Заявки из Poster"
+msgstr "Заявки з Poster"
 
 #: apps/users/admin_navigation.py
 msgid "Визиты"
@@ -10175,6 +10207,26 @@ msgstr "Підключити"
 #: templates/poster/install.html
 msgid "Подключить Poster может владелец заведения или сети. Войдите как владелец."
 msgstr "Підключити Poster може власник закладу або мережі. Увійдіть як власник."
+
+#: templates/poster/install.html
+msgid "Заявка отправлена: мы свяжемся с вами по телефону {phone} и подключим заведение."
+msgstr "Заявку надіслано: ми зв’яжемося з вами за телефоном {phone} і підключимо заклад."
+
+#: templates/poster/install.html
+msgid "Заведения в Botera ещё нет? Оставьте заявку — мы создадим его и подключим Poster за вас."
+msgstr "Закладу в Botera ще немає? Залиште заявку — ми створимо його й підключимо Poster за вас."
+
+#: templates/poster/install.html
+msgid "Ваше имя"
+msgstr "Ваше ім’я"
+
+#: templates/poster/install.html
+msgid "Исправить заявку"
+msgstr "Виправити заявку"
+
+#: templates/poster/install.html
+msgid "Оставить заявку"
+msgstr "Залишити заявку"
 
 #: templates/unfold/helpers/app_list.html
 msgid "Добавить: {name}"

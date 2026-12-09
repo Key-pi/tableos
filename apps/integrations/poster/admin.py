@@ -8,6 +8,10 @@ the spot and «Отключить Poster» are POST buttons that call
 the menu now (``menu_sync.sync_menu``, step 3), as the choice of the spot
 does. With tables on, the table's buttons (v3.2): how its orders come to the
 register and the waiter of them. The access token is on no page.
+
+The platform's «Заявки из Poster» (8.3в): installations from Poster's catalog
+that wait for a venue; the platform chooses the venue it made and links the
+installation by a button (``services.link_installation``).
 """
 
 from django.contrib import admin, messages
@@ -18,6 +22,7 @@ from apps.integrations.poster.floor_sync import tables_on
 from apps.integrations.poster.menu_sync import PosterSyncError, sync_menu
 from apps.integrations.poster.models import (
     PosterConnection,
+    PosterInstallation,
     PosterOrderPush,
     PosterRef,
     PosterWebhookEvent,
@@ -28,6 +33,7 @@ from apps.integrations.poster.services import (
     choose_spot,
     choose_waiter,
     disconnect,
+    link_installation,
     may_manage_poster,
     poster_configured,
     refresh_waiters,
@@ -417,3 +423,55 @@ class PosterWebhookEventAdmin(_ReadOnlyLog, ScopedAdminMixin):
     fields = ("partner", "account", "entity", "entity_id", "action", "event_time", "status",
               "processed_at", "error", "payload", "dedupe_key", "created_at", "updated_at")
     readonly_fields = fields
+
+
+@admin.register(PosterInstallation)
+class PosterInstallationAdmin(ObjectActionsMixin, ScopedAdminMixin):
+    """«Заявки из Poster» (8.3в): the platform's. Only the venue to link is
+    chosen in the form, and only while the installation waits; «Подключить»
+    links it through the service, as the owner's page does."""
+
+    platform_only = True
+    scope_partner_field = None
+    allow_partner_add = False
+    object_action_errors = (PosterConnectError,)
+    list_display = ("created_at", "account", "venue_name", "contact_name", "contact_phone",
+                    "status", "partner")
+    list_filter = ("status",)
+    search_fields = ("account", "venue_name", "contact_name", "contact_phone")
+    fields = (
+        "status", "account", "account_number", "spots_label", "poster_user_name",
+        "venue_name", "contact_name", "contact_phone", "comment", "requested_at",
+        "partner", "linked_by", "linked_at", "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = [name for name in self.fields if name != "partner"]
+        if obj is None or obj.status not in PosterInstallation.WAITING:
+            readonly.append("partner")
+        return readonly
+
+    @admin.display(description=_lazy("Точки аккаунта"))
+    def spots_label(self, obj):
+        return ", ".join(spot.get("name", "") for spot in obj.available_spots or [])
+
+    def get_object_actions(self, request, obj):
+        if obj.status not in PosterInstallation.WAITING or obj.partner_id is None:
+            return []
+        return [ObjectAction(
+            code="link",
+            label=_("Подключить к заведению «{venue}»", venue=obj.partner.name),
+            icon="link",
+            style="primary",
+            confirm=_("Заказы заведения пойдут на кассу этого Poster. Подключить?"),
+        )]
+
+    def run_object_action(self, request, obj, code, data):
+        connection = link_installation(installation_id=obj.pk, user=request.user,
+                                       partner_id=obj.partner_id)
+        if connection.status == PosterConnection.Status.ACTIVE:
+            bring_menu(request, connection)
+        return _("Poster подключён к заведению «{venue}».", venue=obj.partner.name)

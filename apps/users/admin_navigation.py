@@ -107,6 +107,9 @@ GROUPS = (
 
 # Seen by the platform only: tables that belong to other pages.
 PLATFORM_GROUP = (_lazy("Платформа"), (
+    # Venues without Botera that installed it in Poster (8.3в, PQ-062).
+    Page("poster.posterinstallation", "add_business", title=_lazy("Заявки из Poster"),
+         badge="apps.users.admin_navigation.poster_requests"),
     Page("analytics.systemsnapshot", "monitor_heart", title=_lazy("Нагрузка")),
     Page("users.telegramaccount", "alternate_email"),
     Page("auth.group", "groups"),
@@ -375,6 +378,16 @@ def new_orders(request):
         return ""
     order = apps.get_model("orders", "Order")
     count = order.objects.filter(partner_id=partner_id, status=order.Status.NEW).count()
+    return count or ""
+
+
+def poster_requests(request):
+    """Requests from Poster's catalog the platform has not linked (8.3в)."""
+
+    if not request.user.is_superuser:
+        return ""
+    installation = apps.get_model("poster", "PosterInstallation")
+    count = installation.objects.filter(status=installation.Status.REQUESTED).count()
     return count or ""
 
 

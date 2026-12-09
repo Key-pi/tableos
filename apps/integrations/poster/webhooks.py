@@ -173,7 +173,7 @@ def _app_removed(event: PosterWebhookEvent) -> str:
 
     installations = list(
         PosterInstallation.objects.select_for_update()
-        .filter(account=event.account, status=PosterInstallation.Status.PENDING).order_by("pk")
+        .filter(account=event.account, status__in=PosterInstallation.WAITING).order_by("pk")
     )
     for installation in installations:
         installation.status = PosterInstallation.Status.REMOVED

@@ -109,6 +109,18 @@ def install(request: HttpRequest) -> HttpResponse:
             "Установка не найдена или устарела. Установите Botera Shop в Poster ещё раз."
         )}, status=410)
     staff = request.user.is_authenticated and request.user.is_staff
+    if request.method == "POST" and request.POST.get("action") == "request":
+        try:
+            installation = services.request_installation(
+                installation_id=installation.pk, name=request.POST.get("name", ""),
+                phone=request.POST.get("phone", ""), venue_name=request.POST.get("venue", ""),
+                comment=request.POST.get("comment", ""),
+            )
+        except services.PosterConnectError as exc:
+            context = _install_context(request, installation, str(exc))
+            context["form"] = request.POST
+            return _install_page(request, context, status=400)
+        return _install_page(request, _install_context(request, installation))
     if request.method == "POST":
         if not staff:
             return redirect_to_login(reverse("poster:install"),
@@ -155,6 +167,9 @@ def _install_context(request: HttpRequest, installation, error: str = "") -> dic
             for venue in venues
         ],
         "error": error,
+        "requested": installation.status == installation.Status.REQUESTED,
+        "form": {"venue": installation.venue_name, "name": installation.contact_name,
+                 "phone": installation.contact_phone, "comment": installation.comment},
     }
 
 

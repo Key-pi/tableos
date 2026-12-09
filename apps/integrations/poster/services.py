@@ -340,16 +340,44 @@ def receive_installation(*, session, account: str, code: str) -> PosterInstallat
 
 
 def session_installation(session) -> PosterInstallation | None:
-    """The installation this browser made, still waiting for its venue and
-    not older than a day."""
+    """The installation this browser made, still waiting for its venue (a
+    request too) and not older than a day."""
 
     entry = session.get(INSTALL_SESSION_KEY)
     if not isinstance(entry, dict) or not entry.get("id"):
         return None
     return PosterInstallation.objects.filter(
-        pk=entry["id"], status=PosterInstallation.Status.PENDING,
+        pk=entry["id"], status__in=PosterInstallation.WAITING,
         created_at__gt=timezone.now() - INSTALL_LIFETIME,
     ).first()
+
+
+def request_installation(*, installation_id, name: str, phone: str, venue_name: str,
+                         comment: str) -> PosterInstallation:
+    """No venue in Botera (8.3в): the request the platform connects by —
+    name, phone, the venue's name, a comment; sent again, it is corrected.
+    Lock: ``PosterInstallation`` — a link meanwhile wins."""
+
+    name, venue_name = (name or "").strip()[:120], (venue_name or "").strip()[:255]
+    phone, comment = (phone or "").strip()[:32], (comment or "").strip()[:1000]
+    if not name or not venue_name:
+        raise PosterConnectError(_("Укажите своё имя и название заведения."))
+    if not 9 <= sum(ch.isdigit() for ch in phone) <= 15:
+        raise PosterConnectError(_("Укажите телефон, по которому с вами связаться."))
+    with transaction.atomic():
+        installation = PosterInstallation.objects.select_for_update().filter(
+            pk=installation_id,
+        ).first()
+        if installation is None or installation.status not in PosterInstallation.WAITING:
+            raise PosterConnectError(_(
+                "Эта установка уже связана с заведением или удалена в Poster."
+            ))
+        installation.contact_name, installation.contact_phone = name, phone
+        installation.venue_name, installation.comment = venue_name, comment
+        installation.status = PosterInstallation.Status.REQUESTED
+        installation.requested_at = timezone.now()
+        installation.save()
+    return installation
 
 
 def owned_venues(user) -> list:
@@ -370,7 +398,7 @@ def link_installation(*, installation_id, user, partner_id) -> PosterConnection:
 
     _require_manager(user, partner_id)
     installation = PosterInstallation.objects.filter(pk=installation_id).first()
-    if installation is None or installation.status != PosterInstallation.Status.PENDING:
+    if installation is None or installation.status not in PosterInstallation.WAITING:
         raise PosterConnectError(_("Эта установка уже связана с заведением или удалена в Poster."))
     token = installation.get_access_token()
     # Network first: the token is alive and the spots are today's.
@@ -386,7 +414,7 @@ def link_installation(*, installation_id, user, partner_id) -> PosterConnection:
     try:
         with transaction.atomic():
             installation = PosterInstallation.objects.select_for_update().get(pk=installation.pk)
-            if installation.status != PosterInstallation.Status.PENDING:
+            if installation.status not in PosterInstallation.WAITING:
                 raise PosterConnectError(_(
                     "Эта установка уже связана с заведением или удалена в Poster."
                 ))
