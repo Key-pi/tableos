@@ -43,6 +43,10 @@ POSTER_FIELDS = {
     "menu.modifiergroup": ("name", "min_choices", "max_choices", "is_active", "items",
                            "categories"),
     "menu.modifier": ("name", "price", "is_available"),
+    # Halls and tables from Poster (v3.1, ``floor_sync``): the plan is Poster's,
+    # the number (the key of the QR code), seats and QR are Botera's.
+    "tables.hall": ("name", "sort_order", "width", "height"),
+    "tables.table": ("name", "hall", "plan_x", "plan_y", "plan_w", "plan_h", "shape"),
 }
 KINDS = {
     "menu.menucategory": PosterRef.Kind.CATEGORY,
@@ -50,6 +54,8 @@ KINDS = {
     "menu.menuitemvariant": PosterRef.Kind.VARIANT,
     "menu.modifiergroup": PosterRef.Kind.MODIFIER_GROUP,
     "menu.modifier": PosterRef.Kind.MODIFIER,
+    "tables.hall": PosterRef.Kind.HALL,
+    "tables.table": PosterRef.Kind.TABLE,
 }
 _CACHE = "_poster_fields"
 # What goes to the register in v1 (owner 2026-11-20): pickup and delivery,
@@ -118,8 +124,8 @@ def only_linked(queryset):
 
 
 def poster_fields(obj) -> tuple[str, ...]:
-    """The fields of this catalog row that Poster owns now (none for a new
-    row, a row of Botera's own or a venue without Poster)."""
+    """The fields of this catalog row (or hall, or table) that Poster owns now
+    (none for a new row, a row of Botera's own or a venue without Poster)."""
 
     if obj is None or getattr(obj, "pk", None) is None:
         return ()
@@ -132,6 +138,21 @@ def poster_fields(obj) -> tuple[str, ...]:
         ).exists()
         obj.__dict__[_CACHE] = POSTER_FIELDS[label] if linked else ()
     return obj.__dict__[_CACHE]
+
+
+def poster_floor(partner_id) -> tuple[set, set]:
+    """The ids of the venue's halls and tables that come from its Poster now
+    (v3.1): their plan is arranged in Poster, not in Botera."""
+
+    if not poster_menu_on(partner_id):
+        return set(), set()
+    refs = PosterRef.objects.filter(
+        partner_id=partner_id, kind__in=PosterRef.FLOOR_KINDS, removed_in_poster=False,
+    ).values_list("kind", "object_id")
+    halls, tables = set(), set()
+    for kind, object_id in refs:
+        (halls if kind == PosterRef.Kind.HALL else tables).add(object_id)
+    return halls, tables
 
 
 def with_poster_mark(queryset):

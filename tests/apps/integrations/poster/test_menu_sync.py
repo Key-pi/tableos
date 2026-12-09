@@ -11,7 +11,7 @@ from django.db import connection as db_connection
 from django.db import transaction
 from django.test import TestCase, TransactionTestCase
 
-from apps.integrations.poster import menu_sync
+from apps.integrations.poster import floor_sync, menu_sync
 from apps.integrations.poster.client import PosterError
 from apps.integrations.poster.menu_sync import PosterSyncError, sync_menu
 from apps.integrations.poster.models import PosterConnection, PosterRef
@@ -134,6 +134,10 @@ class SyncFixture(TestCase):
         ))
         self.fetch_mock = self.fetch.start()
         self.addCleanup(self.fetch.stop)
+        # Halls and tables come after the menu (v3.1): Poster has none here.
+        floor = mock.patch.object(floor_sync, "fetch_floor", return_value=([], []))
+        floor.start()
+        self.addCleanup(floor.stop)
 
     def sync(self, **kwargs):
         return sync_menu(connection_id=self.connection.pk, **kwargs)

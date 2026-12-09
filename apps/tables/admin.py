@@ -2,6 +2,7 @@ import json
 
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.template.response import TemplateResponse
@@ -16,6 +17,7 @@ from apps.billing.table_bills import (
     create_personal_bills_for_table,
     create_shared_bill_for_table,
 )
+from apps.integrations.poster.selectors import poster_fields, poster_floor
 from apps.orders.models import Order
 from apps.partners.networks import bot_for_partner
 from apps.tables.floor_plan import FloorPlanError, floor_plan, save_hall_layout
@@ -37,9 +39,34 @@ from core.admin_mixins import ObjectAction, ObjectActionsMixin, ScopedAdminMixin
 from core.i18n import _
 from core.i18n import gettext_lazy as _lazy
 
+POSTER_FLOOR_NOTE = _lazy(
+    "Зал, место и размер на схеме и название приходят из Poster — меняйте их в Poster. "
+    "Здесь — номер (по нему работает QR-код), места и QR."
+)
+
+
+class PosterFloorMixin:
+    """While the venue works with Poster, what Poster owns of a hall or a
+    table that came from it is read only, and the row is not deleted here
+    (v3.1, ``apps/integrations/poster/floor_sync.py``)."""
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = list(super().get_readonly_fields(request, obj))
+        return [*fields, *(name for name in poster_fields(obj) if name not in fields)]
+
+    def has_delete_permission(self, request, obj=None):
+        return not poster_fields(obj) and super().has_delete_permission(request, obj)
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        if object_id and request.method == "GET":
+            obj = self.get_object(request, unquote(object_id))
+            if poster_fields(obj):
+                messages.info(request, POSTER_FLOOR_NOTE)
+        return super().changeform_view(request, object_id, form_url, extra_context)
+
 
 @admin.register(Table)
-class TableAdmin(ScopedAdminMixin):
+class TableAdmin(PosterFloorMixin, ScopedAdminMixin):
     admin_section = AdminSection.TABLES
     list_display = (
         "number",
@@ -446,7 +473,7 @@ class TableVisitAdmin(ScopedAdminMixin):
 
 
 @admin.register(Hall)
-class HallAdmin(ScopedAdminMixin):
+class HallAdmin(PosterFloorMixin, ScopedAdminMixin):
     """«Схема зала» (PQ-052): the list of halls is the plan itself — halls as
     tabs, tables on a grid. Everyone with the tables page sees the state of
     each table; who may change tables (the owner, a manager) arranges them.
@@ -472,9 +499,27 @@ class HallAdmin(ScopedAdminMixin):
             raise Http404
         return self.get_partner_scope_id(request)
 
+    @staticmethod
+    def _plan(partner_id) -> dict:
+        """The plan; halls and tables from Poster are marked ``poster``: they
+        are arranged in Poster (v3.1)."""
+
+        if not partner_id:
+            return {"halls": [], "unplaced": []}
+        plan = floor_plan(partner_id)
+        halls, tables = poster_floor(partner_id)
+        halls, tables = {pk.hex for pk in halls}, {pk.hex for pk in tables}
+        for hall in plan["halls"]:
+            hall["poster"] = hall["id"] in halls
+            for table in hall["tables"]:
+                table["poster"] = table["id"] in tables
+        for table in plan["unplaced"]:
+            table["poster"] = table["id"] in tables
+        return plan
+
     def changelist_view(self, request, extra_context=None):
         partner_id = self._venue(request)
-        plan = floor_plan(partner_id) if partner_id else {"halls": [], "unplaced": []}
+        plan = self._plan(partner_id)
         can_edit = bool(partner_id) and self.has_change_permission(request)
         context = {
             **self.admin_site.each_context(request),
@@ -503,9 +548,7 @@ class HallAdmin(ScopedAdminMixin):
         return TemplateResponse(request, "admin/tables/hall/plan.html", context)
 
     def state_view(self, request):
-        partner_id = self._venue(request)
-        return JsonResponse(floor_plan(partner_id) if partner_id else {"halls": [],
-                                                                        "unplaced": []})
+        return JsonResponse(self._plan(self._venue(request)))
 
     def layout_view(self, request, object_id):
         partner_id = self._venue(request)
@@ -513,16 +556,30 @@ class HallAdmin(ScopedAdminMixin):
             return JsonResponse({"error": "POST"}, status=405)
         if not partner_id or not self.has_change_permission(request):
             raise PermissionDenied
-        if not Hall.objects.filter(partner_id=partner_id, pk=object_id).exists():
+        hall = Hall.objects.filter(partner_id=partner_id, pk=object_id).first()
+        if hall is None:
             raise Http404
         try:
             placements = json.loads(request.body or b"{}").get("placements", [])
+            self._not_from_poster(partner_id, hall, placements)
             save_hall_layout(partner_id=partner_id, hall_id=object_id, placements=placements)
         except (ValueError, AttributeError) as exc:
             message = str(exc) if isinstance(exc, FloorPlanError) else _(
                 "Схема пришла с ошибкой — обновите страницу.")
             return JsonResponse({"error": message}, status=400)
-        return JsonResponse(floor_plan(partner_id))
+        return JsonResponse(self._plan(partner_id))
+
+    @staticmethod
+    def _not_from_poster(partner_id, hall, placements) -> None:
+        """A hall or a table from Poster is arranged in Poster (v3.1)."""
+
+        halls, tables = poster_floor(partner_id)
+        if hall.pk in halls:
+            raise FloorPlanError(_("Зал «{hall}» приходит из Poster — расставляйте столы там.",
+                                   hall=hall.name))
+        placed = {str(item.get("table")) for item in placements if isinstance(item, dict)}
+        if any(pk.hex in placed or str(pk) in placed for pk in tables):
+            raise FloorPlanError(_("Стол из Poster ставится на схему в Poster."))
 
 
 BOOKING_FIELDS = ("table", "starts_at", "minutes", "guests", "customer_code", "name", "phone",

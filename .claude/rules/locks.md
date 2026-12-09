@@ -55,6 +55,10 @@ paths:
   читается до транзакции; затем `PosterConnection` → связанные `MenuItem` по
   id → их `MenuItemVariant` по id (`no_key`, как у заказа), потом остальное
   меню; ссылки читаются после блокировки — вторая синхронизация видит первую.
+  Залы и столы из Poster (`apps/integrations/poster/floor_sync.py:sync_floor`,
+  после меню, своей транзакцией): Poster читается до неё; затем
+  `PosterConnection` → залы заведения по id → его столы по id (`no_key`, как
+  схема зала); ссылки — после блокировки.
   Вебхук Poster (`apps/integrations/poster/webhooks.py:process`): строка
   `PosterWebhookEvent` → подключения аккаунта по id (`of=("self",)`; при
   удалении приложения — все неотключённые, `_app_removed`);

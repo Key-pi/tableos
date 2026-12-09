@@ -27,6 +27,9 @@ What comes over, in Poster's units:
 - the photo → ``image_url`` (``https://joinposter.com`` + path; opens without
   a token); a photo uploaded in Botera wins anyway (``MenuItem.photo_url``).
 
+After the menu, in its own transaction, come the halls and tables
+(``floor_sync.sync_floor``, v3.1) when the venue has tables.
+
 Poster owns names, prices, categories, variants, add-ons and what is on sale
 (``selectors.POSTER_FIELDS``, read only in Admin); translations, descriptions,
 marks, own photos, ways of ordering and the order of rows are Botera's and
@@ -49,6 +52,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.utils import timezone
 
+from apps.integrations.poster import floor_sync
 from apps.integrations.poster.client import PosterClient, PosterError
 from apps.integrations.poster.models import PosterConnection, PosterRef
 from apps.integrations.poster.services import may_manage_poster
@@ -85,6 +89,7 @@ class SyncReport:
     removed: Counter = field(default_factory=Counter)
     skipped: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    floor: floor_sync.FloorReport | None = None  # halls and tables (v3.1)
 
     def summary(self) -> str:
         text = _(
@@ -99,12 +104,16 @@ class SyncReport:
         )
         if others:
             text += " " + _("Категорий, вариантов и добавок изменено: {count}.", count=others)
+        if self.floor is not None and self.floor.summary():
+            text += " " + self.floor.summary()
         return text
 
     def notes(self) -> list[str]:
         """Warnings for the owner, after the summary."""
 
         notes = list(self.warnings)
+        if self.floor is not None:
+            notes += self.floor.warnings
         if self.skipped:
             shown = "; ".join(self.skipped[:NAME_SHOWN])
             if len(self.skipped) > NAME_SHOWN:
@@ -182,6 +191,7 @@ def sync_menu(*, connection_id, user=None) -> SyncReport:
         connection.save(update_fields=[
             "last_synced_at", "last_error", "last_error_at", "updated_at",
         ])
+    report.floor = floor_sync.sync_floor(connection_id=connection.pk)
     logger.debug(
         "Poster menu synced for partner %s: %s created, %s updated, %s removed",
         connection.partner_id, *(
@@ -267,7 +277,7 @@ def _load_refs(partner_id) -> dict:
 
     return {
         (ref.kind, ref.poster_id): ref
-        for ref in PosterRef.objects.filter(partner_id=partner_id)
+        for ref in PosterRef.objects.filter(partner_id=partner_id, kind__in=PosterRef.MENU_KINDS)
     }
 
 
@@ -281,7 +291,7 @@ class _MenuWriter:
         self.report = SyncReport()
         self.refs = _load_refs(self.partner_id)
         self.seen: set = set()
-        linked = {kind: [] for kind in Kind.values}
+        linked = {kind: [] for kind in PosterRef.MENU_KINDS}
         for (kind, _poster_id), ref in self.refs.items():
             linked[kind].append(ref.object_id)
         partner = {"partner_id": self.partner_id}

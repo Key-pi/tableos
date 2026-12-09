@@ -7,7 +7,7 @@ from celery.schedules import crontab
 from django.conf import settings
 from django.test import TestCase
 
-from apps.integrations.poster import menu_sync
+from apps.integrations.poster import floor_sync, menu_sync
 from apps.integrations.poster.client import PosterError
 from apps.integrations.poster.models import PosterConnection, PosterRef
 from apps.integrations.poster.tasks import sync_all_menus_task, sync_menu_task
@@ -24,6 +24,8 @@ class NightlySyncTests(TestCase):
         self.fetch_mock = mock.patch.object(
             menu_sync, "fetch_menu", side_effect=lambda token: trial_menu(),
         ).start()
+        # Halls and tables come after the menu (v3.1): Poster has none here.
+        mock.patch.object(floor_sync, "fetch_floor", return_value=([], [])).start()
         self.addCleanup(mock.patch.stopall)
 
     def test_every_working_venue_and_only_those(self):

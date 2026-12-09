@@ -119,7 +119,8 @@ class PosterConnection(PartnerBoundModel):
 
 
 class PosterRef(PartnerBoundModel):
-    """Which Botera object a Poster object became (menu sync, step 3)."""
+    """Which Botera object a Poster object became (menu sync, step 3; halls
+    and tables — ``floor_sync``, v3.1)."""
 
     class Kind(models.TextChoices):
         CATEGORY = "category", _lazy("Категория")
@@ -127,6 +128,8 @@ class PosterRef(PartnerBoundModel):
         VARIANT = "variant", _lazy("Вариант")
         MODIFIER_GROUP = "modifier_group", _lazy("Группа добавок")
         MODIFIER = "modifier", _lazy("Добавка")
+        HALL = "hall", _lazy("Зал")
+        TABLE = "table", _lazy("Стол")
 
     kind = models.CharField(max_length=16, choices=Kind.choices, verbose_name=_lazy("Что это"))
     # A variant has no id of its own in Poster: «<product_id>:<modificator_id>».
@@ -154,6 +157,9 @@ class PosterRef(PartnerBoundModel):
 
     def __str__(self) -> str:
         return venue_label(self, f"{self.get_kind_display()} {self.poster_id}")
+
+    MENU_KINDS = (Kind.CATEGORY, Kind.PRODUCT, Kind.VARIANT, Kind.MODIFIER_GROUP, Kind.MODIFIER)
+    FLOOR_KINDS = (Kind.HALL, Kind.TABLE)
 
     @staticmethod
     def variant_key(product_id, modificator_id) -> str:

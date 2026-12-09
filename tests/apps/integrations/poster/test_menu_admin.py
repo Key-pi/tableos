@@ -9,7 +9,7 @@ from django.contrib import admin
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
-from apps.integrations.poster import menu_sync
+from apps.integrations.poster import floor_sync, menu_sync
 from apps.integrations.poster.client import PosterError
 from apps.integrations.poster.menu_sync import sync_menu
 from apps.integrations.poster.models import PosterConnection, PosterRef
@@ -36,6 +36,8 @@ class MenuAdminFixture(TestCase):
         self.fetch_mock = mock.patch.object(
             menu_sync, "fetch_menu", side_effect=lambda token: self.menu,
         ).start()
+        # Halls and tables come after the menu (v3.1): Poster has none here.
+        mock.patch.object(floor_sync, "fetch_floor", return_value=([], [])).start()
         self.addCleanup(mock.patch.stopall)
         sync_menu(connection_id=self.connection.pk)
         self.owner = admin_user(self.partner, "poster_admin_owner", AdminAccessPreset.OWNER,

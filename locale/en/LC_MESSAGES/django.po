@@ -808,7 +808,7 @@ msgstr "Till (POS)"
 msgid "Номер"
 msgstr "Number"
 
-#: apps/billing/models.py apps/notifications/models.py apps/orders/models.py apps/tables/models.py apps/tables/templates/admin/tables/hall/plan.html bot/keyboards/staff.py webapp/staff_views.py
+#: apps/billing/models.py apps/integrations/poster/models.py apps/notifications/models.py apps/orders/models.py apps/tables/models.py apps/tables/templates/admin/tables/hall/plan.html bot/keyboards/staff.py webapp/staff_views.py
 msgid "Стол"
 msgstr "Table"
 
@@ -2563,6 +2563,18 @@ msgstr "The venue works with the Poster spot «{spot}»."
 #: apps/integrations/poster/apps.py
 msgid "Интеграция с Poster"
 msgstr "Poster integration"
+
+#: apps/integrations/poster/floor_sync.py
+msgid "Столы из Poster: новых — {created}, изменено — {updated}, убрано — {removed}."
+msgstr "Tables from Poster: new — {created}, changed — {updated}, removed — {removed}."
+
+#: apps/integrations/poster/floor_sync.py
+msgid "Poster не отдал столы: {reason}"
+msgstr "Poster did not give the tables: {reason}"
+
+#: apps/integrations/poster/floor_sync.py apps/integrations/poster/models.py apps/tables/models.py apps/tables/templates/admin/tables/hall/plan.html
+msgid "Зал"
+msgstr "Hall"
 
 #: apps/integrations/poster/menu_sync.py
 msgid "Меню обновлено из Poster. Позиции: новых — {created}, изменено — {updated}, скрыто — {removed}."
@@ -6081,6 +6093,10 @@ msgid "Вся сеть"
 msgstr "Whole network"
 
 #: apps/tables/admin.py
+msgid "Зал, место и размер на схеме и название приходят из Poster — меняйте их в Poster. Здесь — номер (по нему работает QR-код), места и QR."
+msgstr "The hall, the place and size on the plan and the name come from Poster — change them in Poster. Here: the number (the QR code works by it), seats and QR."
+
+#: apps/tables/admin.py
 msgid "Работа стола"
 msgstr "Table operations"
 
@@ -6264,6 +6280,14 @@ msgstr "to pay {sum} UAH"
 msgid "Схема пришла с ошибкой — обновите страницу."
 msgstr "The plan arrived broken — reload the page."
 
+#: apps/tables/admin.py
+msgid "Зал «{hall}» приходит из Poster — расставляйте столы там."
+msgstr "The hall «{hall}» comes from Poster — arrange its tables there."
+
+#: apps/tables/admin.py
+msgid "Стол из Poster ставится на схему в Poster."
+msgstr "A table from Poster is placed on the plan in Poster."
+
 #: apps/tables/admin.py apps/users/models.py webapp/staff_views.py
 msgid "Код клиента"
 msgstr "Customer code"
@@ -6359,10 +6383,6 @@ msgstr "QR code"
 #: apps/tables/models.py
 msgid "Мест"
 msgstr "Seats"
-
-#: apps/tables/models.py apps/tables/templates/admin/tables/hall/plan.html
-msgid "Зал"
-msgstr "Hall"
 
 #: apps/tables/models.py
 msgid "Клетка слева"
@@ -6655,6 +6675,10 @@ msgstr "Tap a table to open it. The plan refreshes itself."
 #: apps/tables/templates/admin/tables/hall/plan.html webapp/staff_views.py
 msgid "Не на схеме"
 msgstr "Not on the plan"
+
+#: apps/tables/templates/admin/tables/hall/plan.html
+msgid "Этот зал приходит из Poster: столы расставляют и меняют в Poster, Botera берёт план оттуда при обновлении меню."
+msgstr "This hall comes from Poster: tables are arranged and changed in Poster, Botera takes the plan from there when the menu is updated."
 
 #: apps/tables/templates/admin/tables/hall/plan.html
 msgid "Выберите стол на схеме или добавьте его из списка ниже. Перетаскивайте столы пальцем или мышью."

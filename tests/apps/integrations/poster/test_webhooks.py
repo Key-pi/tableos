@@ -15,7 +15,7 @@ from django.db import connection as db_connection
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from apps.integrations.poster import menu_sync, tasks, webhooks
+from apps.integrations.poster import floor_sync, menu_sync, tasks, webhooks
 from apps.integrations.poster.models import PosterConnection, PosterRef, PosterWebhookEvent
 from apps.integrations.poster.selectors import register_takes
 from apps.integrations.poster.tasks import sync_menu_after_changes_task
@@ -52,6 +52,8 @@ class WebhookFixture(TestCase):
         self.fetch_mock = mock.patch.object(
             menu_sync, "fetch_menu", side_effect=lambda token: trial_menu(),
         ).start()
+        # Halls and tables come after the menu (v3.1): Poster has none here.
+        mock.patch.object(floor_sync, "fetch_floor", return_value=([], [])).start()
         self.addCleanup(mock.patch.stopall)
 
     def post(self, body, *, client=None, form=False):
@@ -287,6 +289,8 @@ class MenuQuietTests(TestCase):
         self.fetch_mock = mock.patch.object(
             menu_sync, "fetch_menu", side_effect=lambda token: trial_menu(),
         ).start()
+        # Halls and tables come after the menu (v3.1): Poster has none here.
+        mock.patch.object(floor_sync, "fetch_floor", return_value=([], [])).start()
         self.addCleanup(mock.patch.stopall)
 
     def test_each_change_waits_a_minute(self):

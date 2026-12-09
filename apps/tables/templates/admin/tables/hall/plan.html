@@ -102,7 +102,8 @@ grid. «Сейчас» — the state of every table, refreshed every 15 seconds;
     </div>
     {% if can_edit %}
     <div class="fp-card fp-side" id="fp-side" hidden>
-      <div>
+      <p class="fp-sub" id="fp-poster" hidden>{% tr "Этот зал приходит из Poster: столы расставляют и меняют в Poster, Botera берёт план оттуда при обновлении меню." %}</p>
+      <div id="fp-sel-block">
         <p class="fp-h">{% tr "Стол" %} <span id="fp-sel-num">—</span></p>
         <p class="fp-sub" id="fp-sel-none">{% tr "Выберите стол на схеме или добавьте его из списка ниже. Перетаскивайте столы пальцем или мышью." %}</p>
         <div id="fp-sel-tools" hidden>
@@ -119,7 +120,7 @@ grid. «Сейчас» — the state of every table, refreshed every 15 seconds;
           <button type="button" class="fp-btn" id="fp-remove">{% tr "Убрать со схемы" %}</button>
         </div>
       </div>
-      <div>
+      <div id="fp-add-block">
         <p class="fp-h">{% tr "Добавить на схему" %}</p>
         <div class="fp-unplaced" id="fp-add-list"></div>
         <p class="fp-sub" id="fp-add-none">{% tr "Все столы уже на схеме." %}</p>
@@ -203,7 +204,7 @@ grid. «Сейчас» — the state of every table, refreshed every 15 seconds;
       node.href = booking && root.dataset.bookingUrl && t.state !== "busy" && t.state !== "bill" && t.state !== "call"
         ? root.dataset.bookingUrl.replace("BOOKING", booking.id)
         : root.dataset.tableUrl.replace("TABLE", t.id);
-    } else bindDrag(node, t, h);
+    } else if (!h.poster) bindDrag(node, t, h);
     return node;
   }
 
@@ -240,19 +241,24 @@ grid. «Сейчас» — the state of every table, refreshed every 15 seconds;
     var side = document.getElementById("fp-side");
     side.hidden = mode !== "edit" || !h;
     if (side.hidden) return;
+    // A hall from Poster is arranged in Poster (v3.1).
+    document.getElementById("fp-poster").hidden = !h.poster;
+    document.getElementById("fp-sel-block").hidden = !!h.poster;
+    document.getElementById("fp-add-block").hidden = !!h.poster;
     var t = selected && h.tables.filter(function (x) { return x.id === selected; })[0];
     document.getElementById("fp-sel-num").textContent = t ? t.number : "—";
     document.getElementById("fp-sel-none").hidden = !!t;
     document.getElementById("fp-sel-tools").hidden = !t;
     if (t) { document.getElementById("fp-w").textContent = t.w; document.getElementById("fp-h").textContent = t.h; }
     var list = document.getElementById("fp-add-list"); list.innerHTML = "";
-    plan.unplaced.forEach(function (u) {
+    var free = plan.unplaced.filter(function (u) { return !u.poster; });
+    free.forEach(function (u) {
       var chip = document.createElement("button");
       chip.type = "button"; chip.className = "fp-chip"; chip.textContent = "＋ " + u.number;
       chip.onclick = function () { addToHall(u); };
       list.appendChild(chip);
     });
-    document.getElementById("fp-add-none").hidden = plan.unplaced.length > 0;
+    document.getElementById("fp-add-none").hidden = free.length > 0;
     document.getElementById("fp-hall-edit").href = root.dataset.changeUrl.replace("HALL", h.id);
     var anyDirty = Object.keys(dirty).length > 0;
     document.getElementById("fp-save").disabled = !anyDirty;

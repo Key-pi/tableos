@@ -13,7 +13,7 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.integrations.poster import menu_sync, services
+from apps.integrations.poster import floor_sync, menu_sync, services
 from apps.integrations.poster.admin import PosterConnectionAdmin
 from apps.integrations.poster.client import PosterError
 from apps.integrations.poster.models import PosterConnection
@@ -83,6 +83,8 @@ class ConnectionFlowTests(TestCase):
         self.spots_mock = self.spots.start()
         # A working spot brings the menu at once (step 3): Poster's empty menu.
         self.menu_mock = mock.patch.object(menu_sync, "fetch_menu", return_value=([], [])).start()
+        # Halls and tables come after the menu (v3.1): Poster has none here.
+        mock.patch.object(floor_sync, "fetch_floor", return_value=([], [])).start()
         self.addCleanup(mock.patch.stopall)
         self.client.force_login(self.owner)
 
