@@ -42,7 +42,11 @@ from urllib.parse import parse_qsl
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.integrations.poster.models import PosterConnection, PosterWebhookEvent
+from apps.integrations.poster.models import (
+    PosterConnection,
+    PosterInstallation,
+    PosterWebhookEvent,
+)
 from apps.partners.models import Partner
 from core.i18n import _
 
@@ -163,14 +167,28 @@ def _connections_of(event: PosterWebhookEvent) -> list[PosterConnection]:
 def _app_removed(event: PosterWebhookEvent) -> str:
     """Botera Shop removed in the venue's Poster: its token is dead. Every
     venue of the signed login that still has one is disconnected, as by
-    «Отключить» (``services.py:disconnect``); orders stay in Botera."""
+    «Отключить» (``services.py:disconnect``); orders stay in Botera. An
+    installation from the catalog not linked yet (8.3б) is removed too —
+    locked first, as linking locks it before the connection."""
 
+    installations = list(
+        PosterInstallation.objects.select_for_update()
+        .filter(account=event.account, status=PosterInstallation.Status.PENDING).order_by("pk")
+    )
+    for installation in installations:
+        installation.status = PosterInstallation.Status.REMOVED
+        installation.clear_access_token()
+        installation.save(update_fields=[
+            "status", "access_token_encrypted", "token_expires_at", "updated_at",
+        ])
     connections = list(
         PosterConnection.objects.select_for_update(of=("self",))
         .filter(account=event.account).exclude(status=PosterConnection.Status.DISCONNECTED)
         .order_by("pk")
     )
     if not connections:
+        if installations:
+            return _finish(event, Status.PROCESSED)
         return _finish(event, Status.IGNORED, _(
             "Нет работающего подключения к этому аккаунту Poster."
         ))

@@ -20,9 +20,21 @@ requires one: chosen in Admin from the employees with the register
 rights), until then the one who connected Poster (the OAuth answer's
 ``user``). Employees are read before any transaction, like the spots.
 
+Installing from Poster's catalog (step 8.3б, owner 2026-12-09): Poster's
+return comes without a press in Admin. ``receive_installation`` trades the
+code at once (it lives briefly) and keeps a ``PosterInstallation`` — its
+number goes into this browser's session, not into an address: only the
+browser of the installation links it (``session_installation``, for a day),
+and only the owner of the chosen venue (``link_installation``), which then
+reads the spots again with the token — before any transaction — and saves
+the venue's connection as the button does. Poster does not return ``state``,
+so a stranger's code can be brought into someone's browser: the page shows
+whose Poster it is (account and spots) before «Подключить».
+
 Who: the owner of the venue or of its network (``owns_partner``) or the
 platform; checked at every step again. Lock: only the venue's
-``PosterConnection`` row; one Poster spot serves one venue — checked before
+``PosterConnection`` row (linking an installation: ``PosterInstallation``,
+then it); one Poster spot serves one venue — checked before
 saving and guaranteed by the ``poster_connection_active_spot_unique`` index.
 """
 
@@ -36,12 +48,20 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.integrations.poster.client import PosterClient, PosterError, exchange_code
-from apps.integrations.poster.models import POSTER_ACCOUNT_RE, PosterConnection
+from apps.integrations.poster.models import (
+    POSTER_ACCOUNT_RE,
+    PosterConnection,
+    PosterInstallation,
+)
 from apps.partners.networks import owns_partner
 from core.i18n import _
 
 SESSION_KEY = "poster_oauth"
 START_LIFETIME = timedelta(minutes=15)
+# An installation from Poster's catalog (8.3б): the browser that made it may
+# link it for a day; after that — install again in Poster.
+INSTALL_SESSION_KEY = "poster_install"
+INSTALL_LIFETIME = timedelta(days=1)
 # Poster's token lives two years (docs/architecture/POSTER.md); a new login renews it.
 TOKEN_LIFETIME = timedelta(days=730)
 POSTER_AUTH_URL = "https://joinposter.com/api/auth"
@@ -202,16 +222,17 @@ def _spot_taken_error() -> PosterConnectError:
     ))
 
 
-def finish_connection(*, user, partner_id, account: str, code: str) -> PosterConnection:
-    """Trade Poster's code for a token and save the venue's connection."""
-
-    _require_manager(user, partner_id)
+def _check_return(account: str, code: str) -> None:
     if not POSTER_ACCOUNT_RE.fullmatch(account or ""):
         raise PosterConnectError(_("Poster вернул непонятный аккаунт. Начните подключение заново."))
     if not code:
         raise PosterConnectError(_("Poster не передал код входа. Начните подключение заново."))
 
-    # Network first, outside any transaction.
+
+def _trade_code(account: str, code: str) -> tuple[dict, list[dict]]:
+    """Poster's answer to the code (the token, the account's number, tariff,
+    who logged in) and the account's spots; network, outside transactions."""
+
     try:
         answer = exchange_code(
             account=account,
@@ -220,7 +241,140 @@ def finish_connection(*, user, partner_id, account: str, code: str) -> PosterCon
             application_secret=settings.POSTER_APPLICATION_SECRET,
             redirect_uri=settings.POSTER_REDIRECT_URI,
         )
-        token = answer["access_token"]
+        spots = fetch_spots(answer["access_token"])
+    except PosterError as exc:
+        raise PosterConnectError(
+            _("Poster не подтвердил вход: {reason}", reason=exc.message),
+        ) from None
+    if not spots:
+        raise PosterConnectError(_("В аккаунте Poster нет ни одной точки."))
+    return answer, spots
+
+
+def _tariff(answer: dict) -> dict:
+    tariff = answer.get("tariff")
+    if not isinstance(tariff, dict):
+        tariff = {} if tariff is None else {"value": tariff}
+    return tariff
+
+
+def _read_waiters(token: str) -> list[dict] | None:
+    try:
+        return fetch_waiters(token)
+    except PosterError:
+        return None  # no «Доступ» rights yet: the one who connected is the waiter
+
+
+def _save_connection(*, partner_id, user, account: str, account_number: str, token: str,
+                     token_expires_at, tariff: dict, spots: list[dict], poster_user,
+                     waiters) -> PosterConnection:
+    """The venue's connection to this login, under a lock of its row; one
+    spot starts working at once. Inside the caller's transaction."""
+
+    connection = (
+        PosterConnection.objects.select_for_update().filter(partner_id=partner_id).first()
+        or PosterConnection(partner_id=partner_id)
+    )
+    connection.account = account
+    connection.account_number = account_number
+    connection.set_access_token(token)
+    connection.token_expires_at = token_expires_at
+    connection.tariff = tariff
+    connection.available_spots = spots
+    connection.connected_by = user
+    connection.poster_user_id, connection.poster_user_name = poster_user
+    if waiters is not None:
+        _keep_waiters(connection, waiters)
+    connection.last_error = ""
+    connection.last_error_at = None
+    connection.spot_id = None
+    connection.status = PosterConnection.Status.PENDING_SPOT
+    if len(spots) == 1:
+        _activate(connection, spots[0]["spot_id"])
+    connection.save()
+    return connection
+
+
+def finish_connection(*, user, partner_id, account: str, code: str) -> PosterConnection:
+    """Trade Poster's code for a token and save the venue's connection."""
+
+    _require_manager(user, partner_id)
+    _check_return(account, code)
+    # Network first, outside any transaction.
+    answer, spots = _trade_code(account, code)
+    token = answer["access_token"]
+    waiters = _read_waiters(token)
+    try:
+        with transaction.atomic():
+            return _save_connection(
+                partner_id=partner_id, user=user, account=account,
+                account_number=str(answer.get("account_number") or ""), token=token,
+                token_expires_at=timezone.now() + TOKEN_LIFETIME, tariff=_tariff(answer),
+                spots=spots, poster_user=_poster_user(answer), waiters=waiters,
+            )
+    except IntegrityError:
+        raise _spot_taken_error() from None
+
+
+# --- installing from Poster's catalog (8.3б) ---------------------------------------
+
+
+def receive_installation(*, session, account: str, code: str) -> PosterInstallation:
+    """Poster's return without a press in Admin: trade the code now, keep the
+    installation, remember it in this browser's session."""
+
+    if not poster_configured():
+        raise PosterConnectError(_("Подключение к Poster на платформе ещё не настроено."))
+    _check_return(account, code)
+    answer, spots = _trade_code(account, code)
+    installation = PosterInstallation(
+        account=account, account_number=str(answer.get("account_number") or ""),
+        token_expires_at=timezone.now() + TOKEN_LIFETIME, tariff=_tariff(answer),
+        available_spots=spots,
+    )
+    installation.poster_user_id, installation.poster_user_name = _poster_user(answer)
+    installation.set_access_token(answer["access_token"])
+    installation.save()
+    session[INSTALL_SESSION_KEY] = {"id": str(installation.pk)}
+    return installation
+
+
+def session_installation(session) -> PosterInstallation | None:
+    """The installation this browser made, still waiting for its venue and
+    not older than a day."""
+
+    entry = session.get(INSTALL_SESSION_KEY)
+    if not isinstance(entry, dict) or not entry.get("id"):
+        return None
+    return PosterInstallation.objects.filter(
+        pk=entry["id"], status=PosterInstallation.Status.PENDING,
+        created_at__gt=timezone.now() - INSTALL_LIFETIME,
+    ).first()
+
+
+def owned_venues(user) -> list:
+    """The venues this person may connect: theirs as the owner of the venue
+    or of its network."""
+
+    from apps.partners.models import Partner
+    from apps.partners.networks import admin_partner_ids
+
+    ids = [pid for pid in admin_partner_ids(user) if owns_partner(user, pid)]
+    return list(Partner.objects.filter(pk__in=ids).order_by("name"))
+
+
+def link_installation(*, installation_id, user, partner_id) -> PosterConnection:
+    """Connect the venue to the installed Poster: the token moves from the
+    installation to the venue's connection. Locks: ``PosterInstallation``,
+    then the venue's ``PosterConnection``; a second link finds it linked."""
+
+    _require_manager(user, partner_id)
+    installation = PosterInstallation.objects.filter(pk=installation_id).first()
+    if installation is None or installation.status != PosterInstallation.Status.PENDING:
+        raise PosterConnectError(_("Эта установка уже связана с заведением или удалена в Poster."))
+    token = installation.get_access_token()
+    # Network first: the token is alive and the spots are today's.
+    try:
         spots = fetch_spots(token)
     except PosterError as exc:
         raise PosterConnectError(
@@ -228,39 +382,29 @@ def finish_connection(*, user, partner_id, account: str, code: str) -> PosterCon
         ) from None
     if not spots:
         raise PosterConnectError(_("В аккаунте Poster нет ни одной точки."))
-    tariff = answer.get("tariff")
-    poster_user_id, poster_user_name = _poster_user(answer)
-    try:
-        waiters = fetch_waiters(token)
-    except PosterError:
-        waiters = None  # no «Доступ» rights yet: the one who connected is the waiter
-
+    waiters = _read_waiters(token)
     try:
         with transaction.atomic():
-            connection = (
-                PosterConnection.objects.select_for_update().filter(partner_id=partner_id).first()
-                or PosterConnection(partner_id=partner_id)
+            installation = PosterInstallation.objects.select_for_update().get(pk=installation.pk)
+            if installation.status != PosterInstallation.Status.PENDING:
+                raise PosterConnectError(_(
+                    "Эта установка уже связана с заведением или удалена в Poster."
+                ))
+            connection = _save_connection(
+                partner_id=partner_id, user=user, account=installation.account,
+                account_number=installation.account_number, token=token,
+                token_expires_at=installation.token_expires_at, tariff=installation.tariff,
+                spots=spots,
+                poster_user=(installation.poster_user_id, installation.poster_user_name),
+                waiters=waiters,
             )
-            connection.account = account
-            connection.account_number = str(answer.get("account_number") or "")
-            connection.set_access_token(token)
-            connection.token_expires_at = timezone.now() + TOKEN_LIFETIME
-            if not isinstance(tariff, dict):
-                tariff = {} if tariff is None else {"value": tariff}
-            connection.tariff = tariff
-            connection.available_spots = spots
-            connection.connected_by = user
-            connection.poster_user_id = poster_user_id
-            connection.poster_user_name = poster_user_name
-            if waiters is not None:
-                _keep_waiters(connection, waiters)
-            connection.last_error = ""
-            connection.last_error_at = None
-            connection.spot_id = None
-            connection.status = PosterConnection.Status.PENDING_SPOT
-            if len(spots) == 1:
-                _activate(connection, spots[0]["spot_id"])
-            connection.save()
+            installation.status = PosterInstallation.Status.LINKED
+            installation.partner_id = partner_id
+            installation.linked_by = user
+            installation.linked_at = timezone.now()
+            installation.available_spots = spots
+            installation.clear_access_token()
+            installation.save()
     except IntegrityError:
         raise _spot_taken_error() from None
     return connection

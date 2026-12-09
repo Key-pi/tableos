@@ -1,0 +1,47 @@
+{% extends 'unfold/layouts/unauthenticated.html' %}
+{% load botera_i18n unfold %}
+{% comment %}Botera Shop installed from Poster's catalog (step 8.3б):
+apps/integrations/poster/views.py:install. Shows whose Poster it is; the
+owner of a venue in Botera logs in and connects it. The installation is the
+one of this browser's session.{% endcomment %}
+
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block content %}
+    {% include "unfold/helpers/unauthenticated_title.html" with title=site_title subtitle=title %}
+
+    {% if error %}
+        {% include "unfold/helpers/messages/error.html" with error=error %}
+    {% endif %}
+
+    {% if installation %}
+        <p class="mb-2">{% tr "Botera Shop установлен в Poster." %}</p>
+        <p class="mb-2">{% tr "Аккаунт Poster: {account}" account=installation.account %}</p>
+        <p class="mb-6">{% tr "Точки: {spots}" spots=spots %}</p>
+
+        {% if not logged_in %}
+            <p class="mb-4">{% tr "Если у вас уже есть заведение в Botera — войдите как его владелец и выберите заведение." %}</p>
+            <a href="{{ login_url }}" class="bg-primary-600 block font-medium px-3 py-2 rounded-default text-center text-white w-full">
+                {% tr "Войти в Botera" %}
+            </a>
+        {% elif venues %}
+            <form method="post">
+                {% csrf_token %}
+                <label for="poster-venue" class="block mb-2 font-medium">{% tr "Подключить к заведению" %}</label>
+                <select id="poster-venue" name="partner" class="border border-base-200 mb-4 px-3 py-2 rounded-default w-full dark:bg-base-900 dark:border-base-700">
+                    {% for venue in venues %}
+                        <option value="{{ venue.id }}">{{ venue.name }}{% if venue.poster %} — {% tr "сейчас Poster {account}" account=venue.poster %}{% endif %}</option>
+                    {% endfor %}
+                </select>
+                <p class="mb-4 text-sm text-font-subtle-light dark:text-font-subtle-dark">
+                    {% tr "Подключайте, только если это ваш аккаунт Poster: заказы заведения пойдут на его кассу. Заведение на другом Poster переключится на этот." %}
+                </p>
+                {% component "unfold/components/button.html" with submit=1 variant="primary" class="w-full" %}
+                    {% tr "Подключить" %}
+                {% endcomponent %}
+            </form>
+        {% else %}
+            <p class="mb-4">{% tr "Подключить Poster может владелец заведения или сети. Войдите как владелец." %}</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

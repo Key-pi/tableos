@@ -154,6 +154,75 @@ class PosterConnection(PartnerBoundModel):
         self.token_expires_at = None
 
 
+class PosterInstallation(TimeStampedModel):
+    """Botera Shop installed from Poster's catalog (step 8.3б, owner
+    2026-12-09): Poster's return came without a press of «Подключить Poster»
+    in Admin, so it belongs to no venue yet. The code was traded at once (it
+    lives briefly); the token waits here, encrypted, until the owner of a
+    venue in Botera links it from the browser of the installation
+    (``services.py:link_installation``) — then it moves to the venue's
+    ``PosterConnection`` and is gone from here."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _lazy("Ждёт заведение")
+        LINKED = "linked", _lazy("Связана с заведением")
+        REMOVED = "removed", _lazy("Удалена в Poster")
+
+    account = models.CharField(
+        max_length=63, validators=[poster_account_validator], verbose_name=_lazy("Аккаунт Poster"),
+    )
+    account_number = models.CharField(max_length=32, verbose_name=_lazy("Номер аккаунта Poster"))
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING,
+        verbose_name=_lazy("Статус"),
+    )
+    # Fernet with BOT_TOKEN_ENCRYPTION_KEY, as in the connection; never shown.
+    access_token_encrypted = models.TextField(blank=True, verbose_name=_lazy("Токен (зашифрован)"))
+    token_expires_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_lazy("Токен действует до"),
+    )
+    tariff = models.JSONField(default=dict, blank=True, verbose_name=_lazy("Тариф Poster"))
+    available_spots = models.JSONField(
+        default=list, blank=True, verbose_name=_lazy("Точки аккаунта"),
+    )
+    poster_user_id = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_lazy("Установил в Poster (ID сотрудника)"),
+    )
+    poster_user_name = models.CharField(
+        max_length=120, blank=True, verbose_name=_lazy("Установил в Poster"),
+    )
+    partner = models.ForeignKey(
+        "partners.Partner", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+", verbose_name=_lazy("Заведение"),
+    )
+    linked_by = models.ForeignKey(
+        "users.User", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+", verbose_name=_lazy("Связал"),
+    )
+    linked_at = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Связана"))
+
+    class Meta:
+        verbose_name = _lazy("установка из Poster")
+        verbose_name_plural = _lazy("Установки из Poster")
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["account", "status"], name="poster_install_account_idx")]
+
+    def __str__(self) -> str:
+        return f"Poster {self.account}"
+
+    def set_access_token(self, raw_token: str) -> None:
+        self.access_token_encrypted = encrypt_text(raw_token)
+
+    def get_access_token(self) -> str:
+        if not self.access_token_encrypted:
+            return ""
+        return decrypt_text(self.access_token_encrypted)
+
+    def clear_access_token(self) -> None:
+        self.access_token_encrypted = ""
+        self.token_expires_at = None
+
+
 class PosterRef(PartnerBoundModel):
     """Which Botera object a Poster object became (menu sync, step 3; halls
     and tables — ``floor_sync``, v3.1)."""

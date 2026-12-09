@@ -2812,6 +2812,46 @@ msgstr "Poster connection"
 msgid "Подключение к Poster"
 msgstr "Poster connection"
 
+#: apps/integrations/poster/models.py
+msgid "Ждёт заведение"
+msgstr "Waiting for a venue"
+
+#: apps/integrations/poster/models.py
+msgid "Связана с заведением"
+msgstr "Linked to a venue"
+
+#: apps/integrations/poster/models.py
+msgid "Удалена в Poster"
+msgstr "Removed in Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Установил в Poster (ID сотрудника)"
+msgstr "Installed in Poster by (employee ID)"
+
+#: apps/integrations/poster/models.py
+msgid "Установил в Poster"
+msgstr "Installed in Poster by"
+
+#: apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
+msgid "Заведение"
+msgstr "Venue"
+
+#: apps/integrations/poster/models.py
+msgid "Связал"
+msgstr "Linked by"
+
+#: apps/integrations/poster/models.py
+msgid "Связана"
+msgstr "Linked"
+
+#: apps/integrations/poster/models.py
+msgid "установка из Poster"
+msgstr "installation from Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Установки из Poster"
+msgstr "Installations from Poster"
+
 #: apps/integrations/poster/models.py apps/menu/models.py
 msgid "Категория"
 msgstr "Category"
@@ -2971,10 +3011,6 @@ msgstr "Accepted"
 #: apps/integrations/poster/models.py
 msgid "Не наш"
 msgstr "Not ours"
-
-#: apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
-msgid "Заведение"
-msgstr "Venue"
 
 #: apps/integrations/poster/models.py
 msgid "Ключ события"
@@ -3149,6 +3185,10 @@ msgid "В аккаунте Poster нет ни одной точки."
 msgstr "The Poster account has no spots."
 
 #: apps/integrations/poster/services.py
+msgid "Эта установка уже связана с заведением или удалена в Poster."
+msgstr "This installation is already linked to a venue or was removed in Poster."
+
+#: apps/integrations/poster/services.py
 msgid "Такой точки нет в аккаунте Poster."
 msgstr "There is no such spot in the Poster account."
 
@@ -3279,6 +3319,18 @@ msgstr "Poster connected."
 #: apps/integrations/poster/views.py
 msgid "Poster подключён. Выберите, какая точка — это заведение."
 msgstr "Poster connected. Choose which spot this venue is."
+
+#: apps/integrations/poster/views.py
+msgid "Установка из Poster"
+msgstr "Installation from Poster"
+
+#: apps/integrations/poster/views.py
+msgid "Установка в Poster отменена — Botera Shop не подключён."
+msgstr "The installation in Poster was cancelled — Botera Shop is not connected."
+
+#: apps/integrations/poster/views.py
+msgid "Установка не найдена или устарела. Установите Botera Shop в Poster ещё раз."
+msgstr "The installation was not found or is out of date. Install Botera Shop in Poster again."
 
 #: apps/integrations/poster/webhooks.py
 msgid "Нет работающего подключения к этому аккаунту Poster."
@@ -10083,6 +10135,46 @@ msgstr "Quick actions"
 #: templates/admin/poster/connect.html
 msgid "Откроется вход в Poster: войдите в аккаунт заведения и разрешите доступ для Botera."
 msgstr "Poster's sign-in opens: sign in to the venue's account and allow access for Botera."
+
+#: templates/poster/install.html
+msgid "Botera Shop установлен в Poster."
+msgstr "Botera Shop is installed in Poster."
+
+#: templates/poster/install.html
+msgid "Аккаунт Poster: {account}"
+msgstr "Poster account: {account}"
+
+#: templates/poster/install.html
+msgid "Точки: {spots}"
+msgstr "Locations: {spots}"
+
+#: templates/poster/install.html
+msgid "Если у вас уже есть заведение в Botera — войдите как его владелец и выберите заведение."
+msgstr "If you already have a venue in Botera, log in as its owner and choose the venue."
+
+#: templates/poster/install.html
+msgid "Войти в Botera"
+msgstr "Log in to Botera"
+
+#: templates/poster/install.html
+msgid "Подключить к заведению"
+msgstr "Connect to the venue"
+
+#: templates/poster/install.html
+msgid "сейчас Poster {account}"
+msgstr "now Poster {account}"
+
+#: templates/poster/install.html
+msgid "Подключайте, только если это ваш аккаунт Poster: заказы заведения пойдут на его кассу. Заведение на другом Poster переключится на этот."
+msgstr "Connect only if this is your Poster account: the venue's orders will go to its register. A venue on another Poster switches to this one."
+
+#: templates/poster/install.html
+msgid "Подключить"
+msgstr "Connect"
+
+#: templates/poster/install.html
+msgid "Подключить Poster может владелец заведения или сети. Войдите как владелец."
+msgstr "Poster can be connected by the owner of the venue or of its network. Log in as the owner."
 
 #: templates/unfold/helpers/app_list.html
 msgid "Добавить: {name}"

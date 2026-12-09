@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.integrations.poster import floor_sync, menu_sync, services
 from apps.integrations.poster.admin import PosterConnectionAdmin
 from apps.integrations.poster.client import PosterError
-from apps.integrations.poster.models import PosterConnection
+from apps.integrations.poster.models import PosterConnection, PosterInstallation
 from apps.integrations.poster.services import PosterConnectError
 from apps.partners.models import Partner
 from apps.users.admin_navigation import sidebar
@@ -145,20 +145,28 @@ class ConnectionFlowTests(TestCase):
         self.menu_mock.assert_called_once_with(TOKEN)
 
     def test_a_start_is_spent_once(self):
+        """A second return is no longer this press: it is taken for an
+        installation from Poster's catalog (8.3б) and connects nothing."""
+
         self._start()
         self._return()
         response = self._return(code="another-code")
 
-        self.assertEqual(self.exchange_mock.call_count, 1)
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("poster:install"))
         self.assertEqual(PosterConnection.objects.count(), 1)
+        self.assertEqual(PosterInstallation.objects.count(), 1)
 
-    def test_a_return_without_a_start_in_admin_asks_nothing_of_poster(self):
+    def test_a_return_without_a_start_in_admin_is_an_installation(self):
+        """Poster's catalog installs without a press (8.3б, ``test_install.py``)."""
+
         response = self._return()
 
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("poster:install"))
         self.assertFalse(PosterConnection.objects.exists())
-        self.exchange_mock.assert_not_called()
+        self.assertEqual(PosterInstallation.objects.get().status,
+                         PosterInstallation.Status.PENDING)
 
     def test_an_old_start_is_refused(self):
         self._start()
