@@ -76,7 +76,13 @@ paths:
   (`cancel_remote_order_by_register`), удалённый чек — `Bill`, затем как
   возврат или отмена (`undo_remote_order_by_register`), «Принят» — `Order`,
   у перевода заранее «Принят» и закрытый чек — `Bill → Order`, как оплата
-  (`confirm_transfer_by_register`); строка
+  (`confirm_transfer_by_register`); закрытый чек стола (v3.4,
+  `billing/table_bills.py:record_table_register_payment`) — сначала `Order`,
+  под ним создаётся и оплачивается свой счёт кассы (`Order → Bill`, никто
+  другой новый счёт не держит; второй вебхук ждёт и видит заказ оплаченным —
+  тест на PostgreSQL), счёт кассы, созданный раньше, — `Bill → Order`;
+  отклонение стола — `Order`, удалённый чек стола — `Bill`, затем как
+  возврат; строка
   `PosterOrderPush` — отдельной короткой транзакцией, не вместе с ними.
   Скидка гостя (v2.4, `apps/integrations/poster/loyalty.py:guest_discount`):
   Poster спрашивается вне транзакции, затем `update_or_create` только своей

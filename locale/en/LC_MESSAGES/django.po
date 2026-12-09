@@ -1564,11 +1564,11 @@ msgstr "The guest did not collect the order."
 msgid "Заказ отменён до передачи курьеру."
 msgstr "Order cancelled before it was handed to the courier."
 
-#: apps/billing/remote_orders.py
+#: apps/billing/remote_orders.py apps/billing/table_bills.py
 msgid "Неизвестный способ оплаты кассы."
 msgstr "Unknown register payment method."
 
-#: apps/billing/remote_orders.py
+#: apps/billing/remote_orders.py apps/billing/table_bills.py
 msgid "Заказ уже отменён в Botera."
 msgstr "The order is already canceled in Botera."
 
@@ -2021,6 +2021,10 @@ msgid "Неизвестный тип запроса счёта."
 msgstr "Unknown bill request type."
 
 #: apps/billing/table_bills.py
+msgid "Заказы стола ведёт касса Poster: счёт печатает и оплату принимает касса."
+msgstr "The Poster register handles this table's orders: it prints the bill and takes the payment."
+
+#: apps/billing/table_bills.py
 msgid "Запрос счёта не найден в этом заведении."
 msgstr "Bill request not found in this venue."
 
@@ -2031,6 +2035,26 @@ msgstr "A canceled bill request cannot be processed."
 #: apps/billing/table_bills.py
 msgid "Нельзя отменить уже обработанный запрос счёта."
 msgstr "A processed bill request cannot be canceled."
+
+#: apps/billing/table_bills.py
+msgid "Заказ уже в счёте Botera — решите вручную."
+msgstr "The order is already in a Botera bill — decide manually."
+
+#: apps/billing/table_bills.py
+msgid "По заказу уже есть счёт — отменить его автоматически нельзя."
+msgstr "The order already has a bill — it cannot be canceled automatically."
+
+#: apps/billing/table_bills.py
+msgid "Заказ уже завершён в Botera — решите вручную."
+msgstr "The order is already completed in Botera — decide manually."
+
+#: apps/billing/table_bills.py
+msgid "Счёт кассы оплачен не полностью — решите вручную."
+msgstr "The register's bill is not fully paid — decide manually."
+
+#: apps/billing/table_bills.py
+msgid "По заказу есть оплата не кассы — решите вручную."
+msgstr "The order has a payment not made at the register — decide manually."
 
 #: apps/billing/templates/admin/billing/adjustment_reason.html bot/handlers/remote_checkout.py bot/keyboards/billing.py bot/keyboards/guest_call.py bot/keyboards/staff.py
 msgid "Отмена"
@@ -3231,6 +3255,14 @@ msgstr "Poster check #{check} deleted"
 #: apps/integrations/poster/statuses.py
 msgid "Принят на кассе Poster."
 msgstr "Accepted at the Poster register."
+
+#: apps/integrations/poster/statuses.py
+msgid "Касса Poster, чек №{check}"
+msgstr "Poster register, check #{check}"
+
+#: apps/integrations/poster/statuses.py
+msgid "заказ отклонён на кассе Poster, а в Botera его закрыть нельзя ({reason})"
+msgstr "the order was rejected at the Poster register, but it cannot be closed in Botera ({reason})"
 
 #: apps/integrations/poster/views.py
 msgid "Меню из Poster не загрузилось: {reason}. Нажмите «Обновить меню» позже."

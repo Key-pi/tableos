@@ -45,6 +45,24 @@ Every step checks again under its own locks (Bill → Order for money, Order
 for a status), so the two webhooks Poster sends a second apart do it once.
 The push row is locked only to keep what Poster said and the mark.
 
+An order at a table (v3.4, owner 2026-12-09: the money of a table is taken
+only at the register) went by «Создать чек»: there is no online order, only
+its check (``dash.getTransaction``) and the check's history
+(``dash.getTransactionHistory``) — «Прийняти» leaves ``changeorderstatus``
+1 there (spike 2026-12-09), 4 a rejection; ``autoAccept`` is accepted from
+the start (``poster_status`` 1 of the answer). Then:
+
+- accepted while «Новый» → «Принят», as above;
+- the check closed with money → the order's own bill of source «Касса
+  (POS)» paid that way, with the gap of a discount as above, and the order
+  «Завершён» (``apps/billing/table_bills.py:record_table_register_payment``);
+  the paid bill closes the guest's settled session as any other;
+- rejected → canceled (``cancel_table_order_by_register``);
+- removed → the money the register took back «На кассе», an unpaid order
+  canceled (``undo_table_order_by_register``);
+- anything else (closed without money, the order in a bill of Botera's,
+  completed or canceled in Botera) → «Требует внимания», as above.
+
 A webhook Poster never delivered (PQ-061): ``recheck_open_orders`` — the
 beat task ``poster.recheck_open_orders`` every 5 minutes — queues the same
 ``sync_order_state`` for each order still open in Botera that Poster said
@@ -61,7 +79,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.billing.models import Bill, Payment
@@ -73,6 +91,12 @@ from apps.billing.remote_orders import (
     undo_remote_order_by_register,
 )
 from apps.billing.services import BillingServiceError
+from apps.billing.table_bills import (
+    TableRegisterError,
+    cancel_table_order_by_register,
+    record_table_register_payment,
+    undo_table_order_by_register,
+)
 from apps.integrations.poster.client import PosterClient, PosterError
 from apps.integrations.poster.models import PosterConnection, PosterOrderPush
 from apps.integrations.poster.orders import Reason
@@ -88,7 +112,10 @@ logger = logging.getLogger(__name__)
 
 Push = PosterOrderPush.Status
 ACCEPTED, REJECTED = 1, ONLINE_REJECTED
-CHECK_CLOSED = 2
+CHECK_OPEN, CHECK_CLOSED = 1, 2
+# «Прийняти» in a check's history (a table, v3.4): ``changeorderstatus``
+# with the new state in ``value``.
+HISTORY_ACCEPTED, HISTORY_REJECTED = 1, 4
 PAY_METHODS = {1: Payment.Method.CASH, 2: Payment.Method.TERMINAL, 3: Payment.Method.MIXED}
 PROVIDER = "poster"
 RETRY_DELAYS = (60, 120, 300)  # seconds, when Poster did not answer
@@ -150,28 +177,56 @@ def order_pushes(event, connections) -> list[PosterOrderPush]:
 # --- reading Poster ---------------------------------------------------------------
 
 
+def _read_check(client: PosterClient, transaction_id) -> dict:
+    if not transaction_id:
+        return {}
+    answer = client.call("dash.getTransaction", params={
+        "transaction_id": transaction_id, "include_products": "true", "status": 0,
+    })
+    if isinstance(answer, list) and answer and isinstance(answer[0], dict):
+        return answer[0]
+    return answer if isinstance(answer, dict) else {}
+
+
+def _accept_decision(history, online: int | None) -> int | None:
+    """What «Прийняти» decided about a check of a table: its latest
+    ``changeorderstatus`` (``ACCEPTED`` or ``REJECTED``), else ``online``."""
+
+    latest = None
+    for row in history if isinstance(history, list) else []:
+        if isinstance(row, dict) and row.get("type_history") == "changeorderstatus":
+            moment = _number(row.get("time")) or 0
+            if latest is None or moment >= latest[0]:
+                latest = (moment, _number(row.get("value")))
+    decided = {HISTORY_ACCEPTED: ACCEPTED, HISTORY_REJECTED: REJECTED}
+    return decided.get(latest[1], online) if latest else online
+
+
 def _read_state(token: str, push: PosterOrderPush) -> RegisterState:
-    """The online order and its check; network only."""
+    """The online order and its check — or, for a table (v3.4), the check
+    and what «Прийняти» did; network only."""
 
     with PosterClient(token) as client:
-        online = client.call("incomingOrders.getIncomingOrder",
-                             params={"incoming_order_id": push.incoming_order_id})
-        online = online if isinstance(online, dict) else {}
-        transaction_id = push.transaction_id or _number(online.get("transaction_id"))
-        check: dict = {}
-        if transaction_id:
-            answer = client.call("dash.getTransaction", params={
-                "transaction_id": transaction_id, "include_products": "true", "status": 0,
-            })
-            if isinstance(answer, list) and answer and isinstance(answer[0], dict):
-                check = answer[0]
-            elif isinstance(answer, dict):
-                check = answer
+        if push.incoming_order_id is None:  # «Создать чек», a table
+            transaction_id = push.transaction_id
+            check = _read_check(client, transaction_id)
+            online = push.poster_status
+            if online != ACCEPTED and check and _number(check.get("status")) == CHECK_OPEN:
+                online = _accept_decision(client.call(
+                    "dash.getTransactionHistory", params={"transaction_id": transaction_id},
+                ), online)
+        else:
+            answer = client.call("incomingOrders.getIncomingOrder",
+                                 params={"incoming_order_id": push.incoming_order_id})
+            answer = answer if isinstance(answer, dict) else {}
+            online = _number(answer.get("status"))
+            transaction_id = push.transaction_id or _number(answer.get("transaction_id"))
+            check = _read_check(client, transaction_id)
     # ``round_sum`` is the exact sum minus the money taken: -0.03 for 56.97
     # paid with 57.00 in cash (trial account, 2026-12-08).
     round_sum = _hryvnias(check.get("round_sum")) if check else None
     return RegisterState(
-        online=_number(online.get("status")),
+        online=online,
         check=_number(check.get("status")) if check else None,
         pay_type=_number(check.get("pay_type")) if check else None,
         total=_hryvnias(check.get("sum")) if check else None,
@@ -388,7 +443,10 @@ def _removed(push: PosterOrderPush, order: Order, state: RegisterState) -> str:
     return undone
 
 
-def _accept(order: Order) -> str:
+def accept_by_register(order: Order) -> str:
+    """«Принят» without an employee: the register accepted the order — its
+    «Прийняти», or a check of a table made accepted (``autoAccept``, v3.4)."""
+
     if order.status != Order.Status.NEW:
         return ""
     try:
@@ -401,8 +459,85 @@ def _accept(order: Order) -> str:
     return "accepted"
 
 
+# --- an order at a table (v3.4) ---------------------------------------------------
+
+
+def _pay_table(push: PosterOrderPush, order: Order, state: RegisterState) -> str:
+    check_number = state.transaction_id or push.transaction_id or ""
+    method = PAY_METHODS.get(state.pay_type)
+    if method is None or (state.paid is not None and state.paid <= 0):
+        return _mark(push.pk, order, Reason(
+            N_("чек Poster №{check} закрыт без оплаты (причина {reason})"),
+            {"check": check_number, "reason": state.reason or "—"},
+        ))
+    language = _language(order.partner_id)
+    try:
+        record_table_register_payment(
+            order=order, method=method, provider_code=PROVIDER, reference=str(check_number),
+            note=gettext_in(language, "Оплачен на кассе Poster, чек №{check}.",
+                            check=check_number),
+            label=gettext_in(language, "Касса Poster, чек №{check}", check=check_number),
+            register_paid=state.exact,
+        )
+    except TableRegisterError as exc:
+        return _mark(push.pk, order, Reason(
+            N_("чек Poster №{check} оплачен, а заказ в Botera уже закрыт ({reason})"),
+            {"check": check_number, "reason": str(exc).rstrip(".")},
+        ))
+    # Less than the bill follows the check; more is not this order (as above).
+    bill_total = _bill_total(order)
+    took = state.exact if state.exact is not None else state.total
+    if took is not None and bill_total is not None and took > bill_total:
+        return _mark(push.pk, order, Reason(
+            N_("сумма чека Poster {check_sum} грн, счёт Botera {bill_sum} грн"),
+            {"check_sum": took, "bill_sum": bill_total},
+        ), tell_staff=False)
+    return "paid"
+
+
+def _cancel_table(push: PosterOrderPush, order: Order) -> str:
+    try:
+        canceled = cancel_table_order_by_register(
+            order=order, note=gettext_in(_language(order.partner_id),
+                                         "Отклонён на кассе Poster."),
+        )
+    except TableRegisterError as exc:
+        return _mark(push.pk, order, Reason(
+            N_("заказ отклонён на кассе Poster, а в Botera его закрыть нельзя ({reason})"),
+            {"reason": str(exc).rstrip(".")},
+        ))
+    return "canceled" if canceled else ""
+
+
+def _removed_table(push: PosterOrderPush, order: Order, state: RegisterState) -> str:
+    check_number = state.transaction_id or push.transaction_id or ""
+    try:
+        return undo_table_order_by_register(
+            order=order, provider_code=PROVIDER, reference=str(check_number),
+            note=gettext_in(_language(order.partner_id), "Чек Poster №{check} удалён на кассе.",
+                            check=check_number),
+        )
+    except BillingServiceError:
+        return _mark(push.pk, order, Reason(N_("чек Poster №{check} удалён"),
+                                            {"check": check_number}))
+
+
+def _apply_table(push: PosterOrderPush, order: Order, state: RegisterState) -> str:
+    if state.online == REJECTED or state.check == CHECK_REJECTED:
+        return _cancel_table(push, order)
+    if state.check == CHECK_CLOSED:
+        return _pay_table(push, order, state)
+    if state.check == CHECK_REMOVED:
+        return _removed_table(push, order, state)
+    if state.online == ACCEPTED:
+        return accept_by_register(order)
+    return ""
+
+
 def apply_state(push: PosterOrderPush, state: RegisterState) -> str:
     order = Order.objects.select_related("partner").get(pk=push.order_id)
+    if order.channel == Order.Channel.TABLE:
+        return _apply_table(push, order, state)
     if state.online == REJECTED or state.check == CHECK_REJECTED:
         return _cancel(push, order)
     if state.check == CHECK_CLOSED:
@@ -411,7 +546,7 @@ def apply_state(push: PosterOrderPush, state: RegisterState) -> str:
     if state.check == CHECK_REMOVED:
         return _removed(push, order, state)
     if state.online == ACCEPTED:
-        return _accept_prepaid(push, order, state) if _prepaid(order) else _accept(order)
+        return _accept_prepaid(push, order, state) if _prepaid(order) else accept_by_register(order)
     return ""
 
 
@@ -419,7 +554,9 @@ def sync_order_state(push_id, *, attempt: int = 1) -> str:
     """Bring what the register said about one Botera order; what was done."""
 
     push = PosterOrderPush.objects.filter(pk=push_id).first()
-    if push is None or push.status != Push.SENT or push.incoming_order_id is None:
+    if push is None or push.status != Push.SENT or (
+        push.incoming_order_id is None and push.transaction_id is None
+    ):
         return ""
     connection = PosterConnection.objects.filter(
         partner_id=push.partner_id, status=PosterConnection.Status.ACTIVE,
@@ -451,7 +588,8 @@ def recheck_open_orders(now=None) -> int:
     )
     ids = list(
         PosterOrderPush.objects.filter(
-            status=Push.SENT, incoming_order_id__isnull=False,
+            Q(incoming_order_id__isnull=False) | Q(transaction_id__isnull=False),
+            status=Push.SENT,
             sent_at__gte=now - RECHECK_FOR, updated_at__lt=now - RECHECK_QUIET,
         )
         .filter(Exists(working))

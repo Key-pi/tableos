@@ -408,6 +408,11 @@ def _table_products(order: Order, lines: list[OrderItem]) -> list[dict]:
     return list(merged.values())
 
 
+def _auto_accept(order: Order, connection: PosterConnection) -> bool:
+    return (order.status != Order.Status.NEW
+            or connection.table_accept == PosterConnection.TableAccept.AUTO)
+
+
 def build_table_order(order: Order, connection: PosterConnection, language: str) -> dict:
     """The body of «Создать чек» (``POST /api/orders``) for an order at a table;
     ``PushRefused`` for what is not sent."""
@@ -435,8 +440,7 @@ def build_table_order(order: Order, connection: PosterConnection, language: str)
             "guestsCount": max(guests, 1),
             "serviceMode": 1,
             # The staff's order is accepted when made; a guest's — as the venue says.
-            "autoAccept": (order.status != Order.Status.NEW
-                           or connection.table_accept == PosterConnection.TableAccept.AUTO),
+            "autoAccept": _auto_accept(order, connection),
             "comment": _table_comment(order),
             "products": products,
         }
@@ -600,7 +604,8 @@ def _push_table_order(push: PosterOrderPush, previous: str, order: Order,
             if previous == Push.UNKNOWN:
                 found = _find_sent_check(client, connection, order, push)
                 if found is not None:
-                    return _sent(push.pk, {"transaction_id": found["id"]})
+                    return _table_sent(push, order, found["id"],
+                                       1 if _auto_accept(order, connection) else 0)
             try:
                 body = build_table_order(order, connection, language)
             except PushRefused as exc:
@@ -612,7 +617,17 @@ def _push_table_order(push: PosterOrderPush, previous: str, order: Order,
             return _fail(push.pk, order, _refusal(exc))
     if not isinstance(answer, dict) or not _number(answer.get("id")):
         return _unclear(push.pk, order, "Poster answered without the check's id")
-    return _sent(push.pk, {"transaction_id": answer["id"], "status": answer.get("status")})
+    return _table_sent(push, order, answer["id"], answer.get("status"))
+
+
+def _table_sent(push: PosterOrderPush, order: Order, check_id, status) -> str:
+    result = _sent(push.pk, {"transaction_id": check_id, "status": status})
+    if _number(status) == 1:
+        # In the check on the table already (``autoAccept``, v3.4): accepted.
+        from apps.integrations.poster.statuses import accept_by_register
+
+        accept_by_register(order)
+    return result
 
 
 # --- the result -------------------------------------------------------------------

@@ -149,6 +149,9 @@ def attach_orders_to_bill(
         raise BillingServiceError(_("Нельзя добавлять заказы в закрытый счёт."))
     if not order_ids:
         return bill
+    if bill.source == Bill.Source.POS or register_holds_any(order_ids):
+        # The register's orders and bills (Poster, the table v3.4) are not Botera's to bill.
+        raise BillingServiceError(_(REGISTER_HOLDS_MESSAGE))
 
     requested_order_ids = {str(order_id) for order_id in order_ids}
     existing_order_ids = set(bill.bill_orders.values_list("order_id", flat=True))
@@ -310,6 +313,10 @@ def create_bill_from_orders(
 ) -> Bill:
     if not order_ids:
         raise BillingServiceError(_("Нужно выбрать хотя бы один заказ для создания счёта."))
+    if created_source != Bill.Source.POS and register_holds_any(order_ids):
+        # An order the register holds (Poster, the table v3.4) is billed by
+        # the register only: its own bill when the check closes.
+        raise BillingServiceError(_(REGISTER_HOLDS_MESSAGE))
 
     requested_order_ids = {str(order_id) for order_id in order_ids}
     # PostgreSQL rejects FOR UPDATE on the nullable side of an outer join
@@ -440,6 +447,8 @@ def create_bill_from_lines(
         OrderItem.objects.filter(partner_id=partner_id, id__in=requested)
         .values_list("order_id", flat=True)
     )
+    if register_holds_any(order_ids):
+        raise BillingServiceError(_(REGISTER_HOLDS_MESSAGE))
     orders = list(
         Order.objects.select_for_update(of=("self",))
         .select_related("table", "table_session")

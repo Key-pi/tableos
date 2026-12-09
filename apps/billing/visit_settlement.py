@@ -44,6 +44,7 @@ from apps.billing.services import (
     issue_bill,
     record_payment,
 )
+from apps.integrations.poster.selectors import with_register_mark
 from apps.orders.models import Order, OrderItem
 from apps.tables.models import TableVisit
 from apps.tables.services import visit_guests
@@ -121,6 +122,12 @@ def _read(visit: TableVisit, bills: list[Bill]) -> Settlement:
             partner_id=visit.partner_id, is_active=True, bill_id__in=by_id,
         )
     }
+    # The register's orders (Poster, v3.4) are paid there: not laid out here
+    # until their own bill is paid.
+    held = set(with_register_mark(
+        Order.objects.filter(id__in={item.order_id for item in items})
+    ).filter(poster_held=True).values_list("id", flat=True))
+    items = [item for item in items if item.id in placed or item.order_id not in held]
     lines = []
     for item in items:
         bill = placed.get(item.id)

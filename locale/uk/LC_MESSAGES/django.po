@@ -1564,11 +1564,11 @@ msgstr "Гість не забрав замовлення."
 msgid "Заказ отменён до передачи курьеру."
 msgstr "Замовлення скасовано до передачі кур'єру."
 
-#: apps/billing/remote_orders.py
+#: apps/billing/remote_orders.py apps/billing/table_bills.py
 msgid "Неизвестный способ оплаты кассы."
 msgstr "Невідомий спосіб оплати каси."
 
-#: apps/billing/remote_orders.py
+#: apps/billing/remote_orders.py apps/billing/table_bills.py
 msgid "Заказ уже отменён в Botera."
 msgstr "Замовлення вже скасовано в Botera."
 
@@ -2021,6 +2021,10 @@ msgid "Неизвестный тип запроса счёта."
 msgstr "Невідомий тип запиту рахунку."
 
 #: apps/billing/table_bills.py
+msgid "Заказы стола ведёт касса Poster: счёт печатает и оплату принимает касса."
+msgstr "Замовлення столу веде каса Poster: рахунок друкує й оплату приймає каса."
+
+#: apps/billing/table_bills.py
 msgid "Запрос счёта не найден в этом заведении."
 msgstr "Запит рахунку не знайдено в цьому закладі."
 
@@ -2031,6 +2035,26 @@ msgstr "Не можна обробити вже скасований запит 
 #: apps/billing/table_bills.py
 msgid "Нельзя отменить уже обработанный запрос счёта."
 msgstr "Не можна скасувати вже оброблений запит рахунку."
+
+#: apps/billing/table_bills.py
+msgid "Заказ уже в счёте Botera — решите вручную."
+msgstr "Замовлення вже в рахунку Botera — вирішіть вручну."
+
+#: apps/billing/table_bills.py
+msgid "По заказу уже есть счёт — отменить его автоматически нельзя."
+msgstr "За замовленням уже є рахунок — скасувати його автоматично не можна."
+
+#: apps/billing/table_bills.py
+msgid "Заказ уже завершён в Botera — решите вручную."
+msgstr "Замовлення вже завершено в Botera — вирішіть вручну."
+
+#: apps/billing/table_bills.py
+msgid "Счёт кассы оплачен не полностью — решите вручную."
+msgstr "Рахунок каси оплачено не повністю — вирішіть вручну."
+
+#: apps/billing/table_bills.py
+msgid "По заказу есть оплата не кассы — решите вручную."
+msgstr "За замовленням є оплата не каси — вирішіть вручну."
 
 #: apps/billing/templates/admin/billing/adjustment_reason.html bot/handlers/remote_checkout.py bot/keyboards/billing.py bot/keyboards/guest_call.py bot/keyboards/staff.py
 msgid "Отмена"
@@ -3231,6 +3255,14 @@ msgstr "чек Poster №{check} видалено"
 #: apps/integrations/poster/statuses.py
 msgid "Принят на кассе Poster."
 msgstr "Прийнято на касі Poster."
+
+#: apps/integrations/poster/statuses.py
+msgid "Касса Poster, чек №{check}"
+msgstr "Каса Poster, чек №{check}"
+
+#: apps/integrations/poster/statuses.py
+msgid "заказ отклонён на кассе Poster, а в Botera его закрыть нельзя ({reason})"
+msgstr "замовлення відхилено на касі Poster, а в Botera його закрити не можна ({reason})"
 
 #: apps/integrations/poster/views.py
 msgid "Меню из Poster не загрузилось: {reason}. Нажмите «Обновить меню» позже."

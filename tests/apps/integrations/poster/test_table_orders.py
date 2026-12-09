@@ -1,8 +1,8 @@
 """Orders at a table go to the Poster register, step v3.3 (owner 2026-12-09):
 «Создать чек» on the Poster table, each order its own check, the waiter and
 «Прийняти» from the venue's settings, the guest's phone, the table first in
-the comment, one product with one choice — one line. Until v3.4 the
-register does not hold such an order. Poster is replaced by ``FakePoster``;
+the comment, one product with one choice — one line. From v3.4 the
+register holds such an order (``test_table_register.py``). Poster is replaced by ``FakePoster``;
 the answers copy the table check of 2026-12-09 (docs/architecture/POSTER.md,
 «Итоги проверки стола»)."""
 
@@ -276,9 +276,9 @@ class RepeatTests(TableFixture):
         self.assertEqual(len(self.sent()), 2)
 
 
-class NotHeldYetTests(TableFixture):
-    def test_botera_staff_keep_a_table_order_until_v34(self):
+class HeldTests(TableFixture):
+    def test_the_register_holds_a_table_order_from_v34(self):
         order = self.checkout()
         self.assertEqual(PosterOrderPush.objects.get(order=order).status, Push.SENT)
-        self.assertFalse(register_holds(Order.objects.get(pk=order.pk)))
+        self.assertTrue(register_holds(Order.objects.get(pk=order.pk)))
         self.assertLess(PosterOrderPush.objects.get(order=order).sent_at, timezone.now())

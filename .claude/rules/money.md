@@ -84,7 +84,12 @@ paths:
   (`apps/billing/remote_orders.py:record_register_payment`). Чек удалён —
   `Refund` «На кассе» без сотрудника (`refund_bill_lines(by_register=True)`),
   неоплаченный — отмена (`undo_remote_order_by_register`); «На кассе»
-  сотрудник не выбирает (`Refund.STAFF_METHODS`).
+  сотрудник не выбирает (`Refund.STAFF_METHODS`). Стол через Poster (v3.4,
+  владелец 2026-12-09): деньги за стол — только касса; заказ, который она
+  ведёт, в счета Botera не попадает (`create_bill_from_orders` только с
+  `Bill.Source.POS`, `create_bill_from_lines` и `attach_orders_to_bill` —
+  отказ); закрытый чек — свой личный счёт заказа источника «Касса (POS)», так
+  же оплаченный (`apps/billing/table_bills.py:record_table_register_payment`).
 - **Продажа на кассе (PQ-054):** заказ «На кассе» сразу выдан, личный счёт и
   оплата наличными или картой (и/или бонусами по коду) — одним действием
   продавца; кешбэк — программы «Покупка на кассе» (`MANUAL_PURCHASE`,
