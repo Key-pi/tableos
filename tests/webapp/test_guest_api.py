@@ -15,6 +15,7 @@ from apps.menu.models import MenuCategory, MenuItem
 from apps.orders.models import Cart, Order
 from apps.partners.models import (
     BotInstance,
+    DeliveryZone,
     Network,
     OpeningHours,
     Partner,
@@ -351,6 +352,47 @@ class CheckoutTests(MiniAppFixture):
         self.assertIn("10:00", quote["time_note"])
         [tomorrow] = quote["time"]["days"]
         self.assertEqual(tomorrow["times"][0]["code"], "2610221000")
+
+    def test_delivery_by_zones_with_a_point_on_the_map(self):
+        """PQ-063, step 2: the rings and the venue's point for the map; the
+        guest's point gives the zone's price; past the last zone — refused."""
+
+        settings = PartnerBotSettings.objects.get(partner=self.partner)
+        PartnerBotSettings.objects.filter(pk=settings.pk).update(
+            delivery_pay_on_receipt=True, delivery_zones_enabled=True,
+            delivery_origin_latitude=Decimal("50.450100"),
+            delivery_origin_longitude=Decimal("30.523400"),
+        )
+        DeliveryZone.objects.create(settings=settings, radius_km=Decimal("3.0"),
+                                    fee=Decimal("40.00"), delivery_minutes=45)
+        self.choose("delivery")
+        self.add_latte()
+        self.details(address="Хрещатик, 1, кв. 5")
+        quote = self.quote()
+        self.assertEqual(quote["zones"], {"origin": [50.4501, 30.5234], "rings": [3.0]})
+        self.assertIsNone(quote["location"])
+        self.assertIn("точку", quote["delivery_problem"])
+
+        far = {"latitude": 50.5581, "longitude": 30.5234}
+        self.assertEqual(self.call("location", far)[0], 200)
+        self.assertIn("3.0 км", self.quote()["delivery_problem"])  # past the last zone
+
+        # The address and the point together, as the page sends them.
+        self.details(address="Хрещатик, 1, кв. 5", latitude=50.4591, longitude=30.5234)
+        quote = self.quote()
+        self.assertEqual((quote["delivery_problem"], quote["delivery_fee"]), ("", "40.00"))
+        self.assertEqual(quote["location"], [50.4591, 30.5234])
+        self.assertIn("до 3.0 км", quote["terms"])
+        status, body = self.call("place", {
+            "slot": "now", "payment": "on_receipt",
+            "expected_total": quote["total"], "expected_to_pay": quote["to_pay"],
+        })
+        self.assertEqual(status, 200, body)
+
+    def test_a_bad_point_is_refused(self):
+        self.choose("delivery")
+        status, _body = self.call("location", {"latitude": "north", "longitude": 30})
+        self.assertEqual(status, 400)
 
     def test_at_the_table(self):
         table = Table.objects.create(partner=self.partner, number=5)

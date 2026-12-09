@@ -23,7 +23,7 @@ code is checked again when the order is placed: the list may have moved on.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -84,11 +84,16 @@ def _zone(partner: Partner) -> ZoneInfo:
     return ZoneInfo(partner.timezone)
 
 
-def time_options(partner: Partner, channel: str, now: datetime | None = None) -> TimeOptions:
-    """What the guest may pick now: «как можно скорее» and the times by day."""
+def time_options(
+    partner: Partner, channel: str, now: datetime | None = None, *, lead: int | None = None
+) -> TimeOptions:
+    """What the guest may pick now: «как можно скорее» and the times by day.
+    ``lead`` replaces the module's: a delivery zone's time (PQ-063, step 2)."""
 
     now = now or timezone.now()
     rules = time_rules(partner, channel)
+    if lead is not None:
+        rules = replace(rules, lead=lead)
     intervals = intervals_for(partner, channel)
     open_now = is_open_at(partner, now, intervals=intervals)
     if not (rules.choice and (open_now or rules.when_closed)):

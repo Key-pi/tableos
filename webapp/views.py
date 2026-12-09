@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace as dataclass_replace
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 
@@ -34,6 +35,7 @@ from apps.billing.remote_orders import (
     get_shipping_terms,
     place_remote_order,
     save_guest_delivery_address,
+    save_guest_delivery_location,
     save_guest_phone,
     save_guest_shipping_carrier,
     save_guest_shipping_destination,
@@ -544,10 +546,19 @@ def checkout_view(request, guest: GuestRequest, body: dict) -> dict:
     data.update(closed="" if quote.time.days else closed,
                 time_note=closed if quote.time.days else "")
     if channel == Order.Channel.DELIVERY:
-        terms = get_delivery_terms(partner.id)
+        terms = get_delivery_terms(partner.id, guest.telegram_id)
         data.update(
             delivery_address=quote.delivery_address,
-            terms=terms.describe(),
+            # Why there is no price is shown on its own (``delivery_problem``).
+            terms=dataclass_replace(terms, problem="").describe(),
+            # The map (PQ-063): the venue's point and the rings by zones, the
+            # guest's point always (by zones it is required).
+            zones=_zones_map(settings, terms) if terms.by_zones else None,
+            location=(
+                [float(profile.delivery_latitude), float(profile.delivery_longitude)]
+                if profile is not None and profile.delivery_latitude is not None else None
+            ),
+            delivery_problem=quote.delivery_problem,
         )
     if channel == Order.Channel.SHIPPING:
         terms = get_shipping_terms(partner.id)
@@ -571,6 +582,14 @@ def checkout_view(request, guest: GuestRequest, body: dict) -> dict:
             ],
         )
     return data
+
+
+def _zones_map(settings, terms) -> dict:
+    origin = (
+        [float(settings.delivery_origin_latitude), float(settings.delivery_origin_longitude)]
+        if settings.delivery_origin_latitude is not None else None
+    )
+    return {"origin": origin, "rings": [float(zone.radius_km) for zone in terms.zones]}
 
 
 def _time_choice(partner, options) -> dict:
@@ -603,6 +622,12 @@ def details_view(request, guest: GuestRequest, body: dict) -> dict:
         save_guest_delivery_address(
             partner_id=partner_id, telegram_id=telegram_id, address=_text(body, "address")
         )
+        # A new address drops the old point: the page sends the point again.
+        if body.get("latitude") is not None and body.get("longitude") is not None:
+            save_guest_delivery_location(
+                partner_id=partner_id, telegram_id=telegram_id,
+                latitude=body.get("latitude"), longitude=body.get("longitude"),
+            )
     if channel == Order.Channel.SHIPPING:
         save_guest_shipping_carrier(
             partner_id=partner_id, telegram_id=telegram_id, carrier=_text(body, "carrier")
@@ -610,6 +635,20 @@ def details_view(request, guest: GuestRequest, body: dict) -> dict:
         save_guest_shipping_destination(
             partner_id=partner_id, telegram_id=telegram_id, text=_text(body, "destination")
         )
+    return {"ok": True}
+
+
+@guest_api("POST")
+def location_view(request, guest: GuestRequest, body: dict) -> dict:
+    """The delivery point put on the map (PQ-063): saved at once, so the
+    page shows the zone's price."""
+
+    if _remote_channel(guest) != Order.Channel.DELIVERY:
+        raise WebAppDenied(400, N_("Точка на карте нужна только для доставки."))
+    save_guest_delivery_location(
+        partner_id=guest.venue().id, telegram_id=guest.telegram_id,
+        latitude=body.get("latitude"), longitude=body.get("longitude"),
+    )
     return {"ok": True}
 
 

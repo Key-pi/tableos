@@ -462,7 +462,14 @@ apps.notifications.tasks` — цикл, разорванный только им
    (`save_guest_delivery_location`); последний адрес хранится в
    `GuestProfile.delivery_*`, снимок — в `Order.delivery_*`. Цена — по
    `PartnerBotSettings.delivery_fee` / `delivery_free_from`, проверяется
-   `delivery_min_order` (`remote_orders.py:delivery_fee_for`); цена доставки
+   `delivery_min_order` (`remote_orders.py:delivery_fee_for`); по зонам
+   (PQ-063, шаг 2) — цена, порог, минимум и время зоны гостя: круги
+   `partners.DeliveryZone` от точки заведения, зона — самый маленький круг с
+   точкой гостя (`billing/delivery_zones.py:find_zone`,
+   `remote_orders.py:delivery_price`), точка гостя обязательна, вне зон
+   заказа нет; точка заведения — карта в Admin
+   (`partners/forms.py:PartnerBotSettingsForm`), гостя — геолокация в боте
+   или карта в Mini App (`webapp/views.py:location_view`); цена доставки
    — строка заказа `OrderItem.kind = delivery_fee` без позиции меню (ограничение
    `order_item_menu_item_matches_kind`), поэтому счёт, бонусы и отчёты её
    видят без отдельной логики. У персонала после `ready` — `delivering`
@@ -1074,7 +1081,7 @@ Admin показывает поля жизненного цикла, произ�
 
 ## Тесты и проверки
 
-- 1914 тестов после времени самовывоза и доставки (PQ-063, шаг 1), зелёные на SQLite и на PostgreSQL 16.
+- 1937 тестов после зон доставки (PQ-063, шаг 2), зелёные на SQLite и на PostgreSQL 16.
   Тесты блокировок выполняются только на PostgreSQL и на SQLite
   пропускаются, среди них: параллельные воркеры рассылки
   (`tests/apps/notifications/test_delivery.py`); параллельная смена статуса заказа

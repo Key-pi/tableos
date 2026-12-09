@@ -1,5 +1,6 @@
 import hashlib
 import re
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -460,6 +461,26 @@ class PartnerBotSettings(TimeStampedModel):
             "заказ не принимается.",
         ),
     )
+    # Zones (PQ-063, step 2, owner 2026-12-09): rings around the venue's
+    # point, each with its own price and time — ``DeliveryZone``.
+    delivery_zones_enabled = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Доставка по зонам"),
+        help_text=_lazy(
+            "Цена, бесплатно от суммы, минимальный заказ и время доставки — по зоне гостя "
+            "(вкладка «Зоны доставки»); гость обязательно отмечает точку на карте. Дальше "
+            "последней зоны не доставляем.",
+        ),
+    )
+    # Set on the map in Admin (the settings form's «Точка заведения»).
+    delivery_origin_latitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True, editable=False,
+        verbose_name=_lazy("Точка заведения: широта"),
+    )
+    delivery_origin_longitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True, editable=False,
+        verbose_name=_lazy("Точка заведения: долгота"),
+    )
     module_shipping_enabled = models.BooleanField(
         default=False,
         verbose_name=_lazy("Отправка почтой"),
@@ -895,6 +916,61 @@ class OpeningHours(TimeStampedModel):
             raise ValidationError({"closes_at": _(
                 "Время закрытия совпадает со временем открытия.",
             )})
+
+
+class DeliveryZone(TimeStampedModel):
+    """A ring of delivery around the venue's point (PQ-063, step 2, owner
+    2026-12-09): up to ``radius_km`` in a straight line — its own fee, free
+    from a sum, minimum order and delivery time. The guest's zone is the
+    smallest ring holding their point; past the last one there is no
+    delivery (``apps/billing/delivery_zones.py``)."""
+
+    settings = models.ForeignKey(
+        PartnerBotSettings,
+        on_delete=models.CASCADE,
+        related_name="delivery_zones",
+        verbose_name=_lazy("Настройки бота"),
+    )
+    radius_km = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        validators=[MinValueValidator(Decimal("0.1")), MaxValueValidator(Decimal("200"))],
+        verbose_name=_lazy("До, км"),
+        help_text=_lazy("По прямой от точки заведения."),
+    )
+    fee = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)],
+        verbose_name=_lazy("Цена доставки, грн"),
+    )
+    free_from = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name=_lazy("Бесплатно от суммы, грн"),
+        help_text=_lazy("Пусто — всегда платная."),
+    )
+    min_order = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)],
+        verbose_name=_lazy("Минимальный заказ, грн"),
+    )
+    delivery_minutes = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_LEAD_MINUTES)],
+        verbose_name=_lazy("Время доставки, минут"),
+        help_text=_lazy("Ближайшее время, которое гость может выбрать, — не раньше."),
+    )
+
+    class Meta:
+        ordering = ["settings_id", "radius_km"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["settings", "radius_km"], name="partners_delivery_zone_radius_unique"
+            ),
+        ]
+        verbose_name = _lazy("Зона доставки")
+        verbose_name_plural = _lazy("Зоны доставки")
+
+    def __str__(self) -> str:
+        return _("до {radius} км", radius=self.radius_km)
 
 
 def text_key(msgid: str) -> str:

@@ -48,7 +48,6 @@ from apps.billing.order_time import (
     slot_code,
     slot_label,
     slot_moment,
-    time_options,
 )
 from apps.billing.remote_orders import (
     CHANNEL_TITLES,
@@ -57,10 +56,12 @@ from apps.billing.remote_orders import (
     RemoteOrderError,
     StaleQuoteError,
     carrier_title,
-    check_time_slot,
+    check_guest_time_slot,
     closed_message,
+    get_delivery_terms,
     get_remote_quote,
     get_shipping_terms,
+    guest_time_options,
     place_remote_order,
     save_guest_delivery_address,
     save_guest_delivery_location,
@@ -159,13 +160,16 @@ def _shipping_cost(channel: str, option: str) -> str:
 
 
 def _quote(partner, telegram_id: int, channel: str, option: str, use_bonuses: bool):
-    return get_remote_quote(
+    quote = get_remote_quote(
         partner_id=partner.id,
         telegram_id=telegram_id,
         use_bonuses=use_bonuses,
         channel=channel,
         shipping_cost=_shipping_cost(channel, option),
     )
+    if quote.delivery_problem:  # by zones: no point, or past the last zone
+        raise RemoteOrderError(quote.delivery_problem)
+    return quote
 
 
 def _cart_channel(partner_id, telegram_id: int) -> str | None:
@@ -476,6 +480,33 @@ async def _send_address_step(target, partner, *, edit: bool = False) -> None:
     )
 
 
+async def _ask_location(target, terms, intro: str = "") -> None:
+    """By zones (PQ-063): the price is the point's — ask for it."""
+
+    ask = (_("Отправьте другую точку или выберите другой способ заказа.") if terms.problem
+           else _("Отправьте точку доставки кнопкой ниже — по ней считается цена."))
+    text = f"{escape_html(intro)}\n" if intro else ""
+    text += f"{escape_html(terms.describe())}\n\n{ask}"
+    await message_of(target).answer(
+        text,
+        reply_markup=ReplyKeyboardMarkup(
+            keyboard=[[KeyboardButton(text=_(SHARE_LOCATION_LABEL), request_location=True)]],
+            resize_keyboard=True,
+            one_time_keyboard=True,
+        ),
+    )
+
+
+async def _after_address(target, partner, *, edit: bool = False) -> None:
+    """The time — or, by zones, the guest's point first (PQ-063)."""
+
+    terms = await sync_to_async(get_delivery_terms)(partner.id, target.from_user.id)
+    if terms.by_zones and terms.zone is None:
+        await _ask_location(target, terms)
+        return
+    await _send_time_step(target, partner, Order.Channel.DELIVERY, edit=edit)
+
+
 def _is_address_answer(message: Message) -> bool:
     replied = message.reply_to_message
     return bool(
@@ -491,7 +522,7 @@ async def _send_time_step(target, partner, channel: str, *, edit: bool = False) 
     """«Как можно скорее» and «Выбрать время» (PQ-063); closed now — the
     times after opening, if the module takes them."""
 
-    options = await sync_to_async(time_options)(partner, channel)
+    options = await sync_to_async(guest_time_options)(partner, target.from_user.id, channel)
     if not options.asap and not options.days:
         await _reply(target, await sync_to_async(closed_message)(partner, channel), edit=edit)
         return
@@ -769,6 +800,17 @@ async def address_handler(message: Message, bot: Bot) -> None:
         await message.answer(str(exc))
         await _ask_address(message)
         return
+    terms = await sync_to_async(get_delivery_terms)(partner.id, message.from_user.id)
+    if terms.by_zones:  # the point decides the price (PQ-063)
+        if terms.zone is None:
+            await _ask_location(message, terms, intro=_("Адрес сохранён."))
+            return
+        await message.answer(
+            _("Адрес сохранён. {terms}", terms=escape_html(terms.describe())),
+            reply_markup=await _main_keyboard(partner, content, message.from_user.id),
+        )
+        await _send_time_step(message, partner, Order.Channel.DELIVERY)
+        return
     await message.answer(
         _(
             "Адрес сохранён. Курьеру поможет точка на карте — отправьте геолокацию кнопкой "
@@ -849,6 +891,17 @@ async def location_handler(message: Message, bot: Bot) -> None:
     except RemoteOrderError as exc:
         await message.answer(str(exc))
         return
+    terms = await sync_to_async(get_delivery_terms)(partner.id, message.from_user.id)
+    if terms.by_zones:  # the point decides the price, then the time (PQ-063)
+        if terms.zone is None:
+            await _ask_location(message, terms)
+            return
+        await message.answer(
+            _("📍 Точка сохранена. {terms}", terms=escape_html(terms.describe())),
+            reply_markup=await _main_keyboard(partner, content, message.from_user.id),
+        )
+        await _send_time_step(message, partner, Order.Channel.DELIVERY)
+        return
     await message.answer(
         _("📍 Точка сохранена — курьер увидит её на карте."),
         reply_markup=await _main_keyboard(partner, content, message.from_user.id),
@@ -901,14 +954,16 @@ async def checkout_callback_handler(callback: CallbackQuery, bot: Bot) -> None:
             return
         if action == "a" and len(parts) == 3 and channel == Order.Channel.DELIVERY:
             if parts[2] == "ok":
-                await _send_time_step(callback, partner, channel, edit=True)
+                await _after_address(callback, partner, edit=True)
             else:
                 await _reply(callback, _("<b>Доставка</b>\nУкажите новый адрес."), edit=True)
                 await _ask_address(callback)
             await callback.answer()
             return
         if action == "w" and len(parts) == 2 and channel != Order.Channel.SHIPPING:
-            options = await sync_to_async(time_options)(partner, channel)
+            options = await sync_to_async(guest_time_options)(
+                partner, callback.from_user.id, channel
+            )
             if options.days:
                 await _send_days(callback, partner, channel, options, edit=True)
             else:  # the choice is off now, or closed: the step as it is now
@@ -920,14 +975,18 @@ async def checkout_callback_handler(callback: CallbackQuery, bot: Bot) -> None:
             moment = slot_moment(partner, f"{parts[2]}0000")
             if moment is None:
                 raise RemoteOrderError(_("Выберите время ещё раз."))
-            options = await sync_to_async(time_options)(partner, channel)
+            options = await sync_to_async(guest_time_options)(
+                partner, callback.from_user.id, channel
+            )
             await _send_times(callback, partner, channel, options, moment.date(),
                               int(parts[3]), edit=True)
             await callback.answer()
             return
         if action == "t" and len(parts) == 3 and _option_ok(channel, parts[2]):
             if channel != Order.Channel.SHIPPING:
-                await sync_to_async(check_time_slot)(partner, channel, parts[2])
+                await sync_to_async(check_guest_time_slot)(
+                    partner, callback.from_user.id, channel, parts[2]
+                )
             await _after_option(callback, partner, channel, parts[2], edit=True)
             await callback.answer()
             return

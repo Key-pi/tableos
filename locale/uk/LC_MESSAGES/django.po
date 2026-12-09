@@ -1325,6 +1325,18 @@ msgid "Недоступно ({channel}): {not_sold}."
 msgstr "Недоступно ({channel}): {not_sold}."
 
 #: apps/billing/remote_orders.py
+msgid "Отметьте точку доставки на карте — цена доставки зависит от зоны."
+msgstr "Позначте точку доставки на мапі — ціна доставки залежить від зони."
+
+#: apps/billing/remote_orders.py
+msgid "Доставка по зонам ещё не настроена — выберите другой способ."
+msgstr "Доставку за зонами ще не налаштовано — оберіть інший спосіб."
+
+#: apps/billing/remote_orders.py
+msgid "Сюда не доставляем: точка дальше {radius} км от заведения."
+msgstr "Сюди не доставляємо: точка далі ніж {radius} км від закладу."
+
+#: apps/billing/remote_orders.py
 msgid "доставку"
 msgstr "доставку"
 
@@ -1367,6 +1379,34 @@ msgstr " або "
 #: apps/billing/remote_orders.py
 msgid " Минимальный заказ {min_order} грн."
 msgstr " Мінімальне замовлення {min_order} грн."
+
+#: apps/billing/remote_orders.py
+msgid "Ваша зона — до {radius} км. {price} Доставка — около {minutes} минут."
+msgstr "Ваша зона — до {radius} км. {price} Доставка — близько {minutes} хвилин."
+
+#: apps/billing/remote_orders.py
+msgid "Доставка по зонам от заведения:"
+msgstr "Доставка за зонами від закладу:"
+
+#: apps/billing/remote_orders.py
+msgid "до {radius} км — {fee} грн"
+msgstr "до {radius} км — {fee} грн"
+
+#: apps/billing/remote_orders.py
+msgid ", бесплатно от {free_from} грн"
+msgstr ", безкоштовно від {free_from} грн"
+
+#: apps/billing/remote_orders.py
+msgid ", минимальный заказ {min_order} грн"
+msgstr ", мінімальне замовлення {min_order} грн"
+
+#: apps/billing/remote_orders.py
+msgid ", около {minutes} минут"
+msgstr ", близько {minutes} хвилин"
+
+#: apps/billing/remote_orders.py
+msgid "Цена — по точке доставки, которую вы отметите."
+msgstr "Ціна — за точкою доставки, яку ви позначите."
 
 #: apps/billing/remote_orders.py
 msgid "Доставка бесплатная."
@@ -1487,6 +1527,10 @@ msgstr "Адреса: {delivery_address}."
 #: apps/billing/remote_orders.py
 msgid "На карте: {map_link}"
 msgstr "На мапі: {map_link}"
+
+#: apps/billing/remote_orders.py
+msgid "Зона: до {radius} км ({distance} км от заведения)."
+msgstr "Зона: до {radius} км ({distance} км від закладу)."
 
 #: apps/billing/remote_orders.py
 msgid "{carrier}: {shipping_destination}."
@@ -5327,6 +5371,18 @@ msgid "Гость видит язык своего Telegram, если он вк�
 msgstr "Гість бачить мову свого Telegram, якщо її ввімкнено, інакше основну, і може змінити мову в «Мій профіль». Кнопки й повідомлення бота кожною мовою змінюються в розділі «Тексти бота»."
 
 #: apps/partners/admin.py
+msgid "Для доставки по зонам добавьте хотя бы одну зону."
+msgstr "Для доставки за зонами додайте хоча б одну зону."
+
+#: apps/partners/admin.py apps/partners/models.py
+msgid "Зона доставки"
+msgstr "Зона доставки"
+
+#: apps/partners/admin.py apps/partners/models.py
+msgid "Зоны доставки"
+msgstr "Зони доставки"
+
+#: apps/partners/admin.py
 msgid "Токен"
 msgstr "Токен"
 
@@ -5571,6 +5627,22 @@ msgstr "Підстановки: "
 #: apps/partners/forms.py
 msgid "Для этого текста и языка уже есть свой вариант — измените его."
 msgstr "Для цього тексту й мови вже є свій варіант — змініть його."
+
+#: apps/partners/forms.py
+msgid "Точка заведения"
+msgstr "Точка закладу"
+
+#: apps/partners/forms.py
+msgid "Откуда считаются зоны доставки. Нажмите на карте или перетащите метку; можно вставить координаты «широта, долгота» из Google Maps."
+msgstr "Звідки рахуються зони доставки. Натисніть на мапі або перетягніть мітку; можна вставити координати «широта, довгота» з Google Maps."
+
+#: apps/partners/forms.py
+msgid "Координаты — «широта, долгота», например 50.450100, 30.523400."
+msgstr "Координати — «широта, довгота», наприклад 50.450100, 30.523400."
+
+#: apps/partners/forms.py
+msgid "Для доставки по зонам отметьте точку заведения на карте."
+msgstr "Для доставки за зонами позначте точку закладу на мапі."
 
 #: apps/partners/mini_app.py
 msgid "Меню и заказ"
@@ -5903,6 +5975,22 @@ msgstr "Доставка: на скільки днів наперед"
 #: apps/partners/models.py
 msgid "Доставка: заказ, когда закрыто"
 msgstr "Доставка: замовлення, коли зачинено"
+
+#: apps/partners/models.py
+msgid "Доставка по зонам"
+msgstr "Доставка за зонами"
+
+#: apps/partners/models.py
+msgid "Цена, бесплатно от суммы, минимальный заказ и время доставки — по зоне гостя (вкладка «Зоны доставки»); гость обязательно отмечает точку на карте. Дальше последней зоны не доставляем."
+msgstr "Ціна, безкоштовно від суми, мінімальне замовлення й час доставки — за зоною гостя (вкладка «Зони доставки»); гість обов'язково позначає точку на мапі. Далі останньої зони не доставляємо."
+
+#: apps/partners/models.py
+msgid "Точка заведения: широта"
+msgstr "Точка закладу: широта"
+
+#: apps/partners/models.py
+msgid "Точка заведения: долгота"
+msgstr "Точка закладу: довгота"
 
 #: apps/partners/models.py
 msgid "Сценарий отправки заказа почтовой службой: гость выбирает службу и отделение, персонал отправляет и вводит ТТН. Без часов работы."
@@ -6271,6 +6359,46 @@ msgstr "Години роботи"
 #: apps/partners/models.py
 msgid "Время закрытия совпадает со временем открытия."
 msgstr "Час закриття збігається з часом відкриття."
+
+#: apps/partners/models.py apps/users/admin_navigation.py
+msgid "Настройки бота"
+msgstr "Налаштування бота"
+
+#: apps/partners/models.py
+msgid "До, км"
+msgstr "До, км"
+
+#: apps/partners/models.py
+msgid "По прямой от точки заведения."
+msgstr "По прямій від точки закладу."
+
+#: apps/partners/models.py
+msgid "Цена доставки, грн"
+msgstr "Ціна доставки, грн"
+
+#: apps/partners/models.py
+msgid "Бесплатно от суммы, грн"
+msgstr "Безкоштовно від суми, грн"
+
+#: apps/partners/models.py
+msgid "Пусто — всегда платная."
+msgstr "Порожньо — завжди платна."
+
+#: apps/partners/models.py
+msgid "Минимальный заказ, грн"
+msgstr "Мінімальне замовлення, грн"
+
+#: apps/partners/models.py
+msgid "Время доставки, минут"
+msgstr "Час доставки, хвилин"
+
+#: apps/partners/models.py
+msgid "Ближайшее время, которое гость может выбрать, — не раньше."
+msgstr "Найближчий час, який гість може обрати, — не раніше."
+
+#: apps/partners/models.py
+msgid "до {radius} км"
+msgstr "до {radius} км"
 
 #: apps/partners/models.py apps/users/models.py
 msgid "Язык"
@@ -7333,10 +7461,6 @@ msgid "Настройки"
 msgstr "Налаштування"
 
 #: apps/users/admin_navigation.py
-msgid "Настройки бота"
-msgstr "Налаштування бота"
-
-#: apps/users/admin_navigation.py
 msgid "Poster"
 msgstr "Poster"
 
@@ -8124,6 +8248,14 @@ msgstr "✅ Доставити сюди"
 msgid "✏️ Другой адрес"
 msgstr "✏️ Інша адреса"
 
+#: bot/handlers/remote_checkout.py
+msgid "Отправьте другую точку или выберите другой способ заказа."
+msgstr "Надішліть іншу точку або оберіть інший спосіб замовлення."
+
+#: bot/handlers/remote_checkout.py
+msgid "Отправьте точку доставки кнопкой ниже — по ней считается цена."
+msgstr "Надішліть точку доставки кнопкою нижче — за нею рахується ціна."
+
 #: bot/handlers/remote_checkout.py webapp/texts.py
 msgid "🕒 Выбрать время"
 msgstr "🕒 Обрати час"
@@ -8265,6 +8397,14 @@ msgid "Спасибо, номер сохранён."
 msgstr "Дякуємо, номер збережено."
 
 #: bot/handlers/remote_checkout.py
+msgid "Адрес сохранён."
+msgstr "Адресу збережено."
+
+#: bot/handlers/remote_checkout.py
+msgid "Адрес сохранён. {terms}"
+msgstr "Адресу збережено. {terms}"
+
+#: bot/handlers/remote_checkout.py
 msgid "Адрес сохранён. Курьеру поможет точка на карте — отправьте геолокацию кнопкой ниже (по желанию)."
 msgstr "Адресу збережено. Кур'єру допоможе точка на мапі — надішліть геолокацію кнопкою нижче (за бажанням)."
 
@@ -8275,6 +8415,10 @@ msgstr "Добре, без точки на мапі. Оберіть час до�
 #: bot/handlers/remote_checkout.py
 msgid "Геолокация нужна только для доставки."
 msgstr "Геолокація потрібна лише для доставки."
+
+#: bot/handlers/remote_checkout.py
+msgid "📍 Точка сохранена. {terms}"
+msgstr "📍 Точку збережено. {terms}"
 
 #: bot/handlers/remote_checkout.py
 msgid "📍 Точка сохранена — курьер увидит её на карте."
@@ -11045,6 +11189,26 @@ msgid "Когда"
 msgstr "Коли"
 
 #: webapp/texts.py
+msgid "Точка доставки"
+msgstr "Точка доставки"
+
+#: webapp/texts.py
+msgid "Нажмите на карте, куда доставить: цена доставки — по зоне."
+msgstr "Натисніть на мапі, куди доставити: ціна доставки — за зоною."
+
+#: webapp/texts.py
+msgid "По желанию: нажмите на карте, куда доставить, — курьеру будет проще."
+msgstr "За бажанням: натисніть на мапі, куди доставити, — кур'єру буде простіше."
+
+#: webapp/texts.py
+msgid "📍 Моё местоположение"
+msgstr "📍 Моє місцезнаходження"
+
+#: webapp/texts.py
+msgid "Не удалось узнать ваше местоположение — отметьте точку на карте."
+msgstr "Не вдалося визначити ваше місцезнаходження — позначте точку на мапі."
+
+#: webapp/texts.py
 msgid "💵 При получении"
 msgstr "💵 При отриманні"
 
@@ -11083,6 +11247,10 @@ msgstr "Оберіть заклад ще раз."
 #: webapp/views.py
 msgid "Скидка клиента {percent} %"
 msgstr "Знижка клієнта {percent} %"
+
+#: webapp/views.py
+msgid "Точка на карте нужна только для доставки."
+msgstr "Точка на мапі потрібна лише для доставки."
 
 #: webapp/views.py
 msgid "Заказ #{public_id} принят: {total} грн. Статус — «{status}»."
