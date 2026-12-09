@@ -6,13 +6,15 @@ platform's. Nothing is edited in a form: «Подключить Poster», the ch
 the spot and «Отключить Poster» are POST buttons that call
 ``apps/integrations/poster/services.py`` (step 2); «Обновить меню» brings
 the menu now (``menu_sync.sync_menu``, step 3), as the choice of the spot
-does. The access token is on no page.
+does. With tables on, the table's buttons (v3.2): how its orders come to the
+register and the waiter of them. The access token is on no page.
 """
 
 from django.contrib import admin, messages
 from django.http import HttpResponseNotAllowed, HttpResponseRedirect
 from django.urls import path
 
+from apps.integrations.poster.floor_sync import tables_on
 from apps.integrations.poster.menu_sync import PosterSyncError, sync_menu
 from apps.integrations.poster.models import (
     PosterConnection,
@@ -20,13 +22,17 @@ from apps.integrations.poster.models import (
     PosterRef,
     PosterWebhookEvent,
 )
+from apps.integrations.poster.selectors import table_waiter
 from apps.integrations.poster.services import (
     PosterConnectError,
     choose_spot,
+    choose_waiter,
     disconnect,
     may_manage_poster,
     poster_configured,
+    refresh_waiters,
     set_menu_mode,
+    set_table_accept,
     start_connection,
 )
 from apps.integrations.poster.views import bring_menu
@@ -80,6 +86,11 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
         "last_synced_at",
         "menu_changed_at",
         "menu_mode",
+        "table_accept",
+        "table_waiter_label",
+        "poster_user_id",
+        "poster_user_name",
+        "available_waiters",
         "last_error",
         "last_error_at",
         "created_at",
@@ -97,6 +108,8 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
         "last_synced_at",
         "menu_changed_at",
         "menu_mode",
+        "table_accept",
+        "table_waiter_label",
         "last_error",
         "last_error_at",
         "created_at",
@@ -119,6 +132,15 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
             if spot.get("spot_id") == obj.spot_id:
                 return self._spot_text(spot)
         return str(obj.spot_id)
+
+    @admin.display(description=_lazy("Официант заказов со стола"))
+    def table_waiter_label(self, obj):
+        waiter = table_waiter(obj)
+        if waiter is None:
+            return _("— (выберите кнопкой над страницей)")
+        if obj.table_waiter_id:
+            return waiter[1] or str(waiter[0])
+        return _("{name} — подключил Poster", name=waiter[1] or waiter[0])
 
     @admin.display(description=_lazy("Точки аккаунта"))
     def spots_label(self, obj):
@@ -224,6 +246,8 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
             ))
         if obj.status != PosterConnection.Status.DISCONNECTED:
             actions.append(self._menu_mode_action(obj))
+        if obj.status == PosterConnection.Status.ACTIVE and tables_on(obj.partner_id):
+            actions.extend(self._table_actions(obj))
         if obj.status != PosterConnection.Status.DISCONNECTED:
             actions.append(ObjectAction(
                 code="disconnect",
@@ -260,7 +284,64 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
             ),
         )
 
+    @staticmethod
+    def _table_actions(obj) -> list[ObjectAction]:
+        """The table through Poster (v3.2): how its orders come to the
+        register, the employees and the waiter."""
+
+        if obj.table_accept == PosterConnection.TableAccept.AUTO:
+            accept = ObjectAction(
+                code=f"accept:{PosterConnection.TableAccept.WAIT}",
+                label=_("Заказ со стола — ждёт «Прийняти»"),
+                icon="notifications_active",
+                confirm=_(
+                    "Заказ со стола придёт на кассу со звуком и кнопками «Прийняти» / "
+                    "«Відхилити»; стол кассир выберет сам — Botera напишет его первым в "
+                    "комментарии. Так и сделать?"
+                ),
+            )
+        else:
+            accept = ObjectAction(
+                code=f"accept:{PosterConnection.TableAccept.AUTO}",
+                label=_("Заказ со стола — сразу в чек"),
+                icon="bolt",
+                confirm=_(
+                    "Заказ со стола сразу станет чеком на нужном столе — без звука и без "
+                    "«Прийняти» на кассе; персонал узнает о нём из «Нового заказа» в Telegram. "
+                    "Так и сделать?"
+                ),
+            )
+        actions = [accept, ObjectAction(
+            code="waiters", label=_("Обновить сотрудников Poster"), icon="group",
+        )]
+        current = table_waiter(obj)
+        actions.extend(
+            ObjectAction(
+                code=f"waiter:{waiter['user_id']}",
+                label=_("Официант со стола: {name}", name=waiter.get("name"))
+                + (f" ({waiter['role']})" if waiter.get("role") else ""),
+                icon="person",
+            )
+            for waiter in obj.available_waiters or []
+            if not (current and obj.table_waiter_id and waiter.get("user_id") == current[0])
+        )
+        return actions
+
     def run_object_action(self, request, obj, code, data):
+        if code.startswith("accept:"):
+            connection = set_table_accept(
+                connection_id=obj.pk, user=request.user, mode=code.removeprefix("accept:"),
+            )
+            return _("Заказ со стола: {mode}.", mode=connection.get_table_accept_display())
+        if code == "waiters":
+            connection = refresh_waiters(connection_id=obj.pk, user=request.user)
+            return _("Сотрудников Poster с доступом к кассе: {count}.",
+                     count=len(connection.available_waiters or []))
+        if code.startswith("waiter:"):
+            connection = choose_waiter(
+                connection_id=obj.pk, user=request.user, waiter_id=code.removeprefix("waiter:"),
+            )
+            return _("Официант заказов со стола: {name}.", name=connection.table_waiter_name)
         if code.startswith("menu:"):
             connection = set_menu_mode(
                 connection_id=obj.pk, user=request.user, mode=code.removeprefix("menu:"),

@@ -43,6 +43,13 @@ class PosterConnection(PartnerBoundModel):
         POSTER = "poster", _lazy("Только меню Poster")
         WITH_OWN = "with_own", _lazy("Меню Poster и свои позиции Botera")
 
+    class TableAccept(models.TextChoices):
+        """How a table's order comes to the register (owner 2026-12-09, v3.2):
+        Poster keeps the table only when the order goes straight into a check."""
+
+        WAIT = "wait", _lazy("Ждёт «Прийняти» на кассе")
+        AUTO = "auto", _lazy("Сразу в чек на столе")
+
     account = models.CharField(
         max_length=63, validators=[poster_account_validator],
         verbose_name=_lazy("Аккаунт Poster"),
@@ -83,6 +90,35 @@ class PosterConnection(PartnerBoundModel):
             "нет в Poster, гость там не видит. «Меню Poster и свои позиции Botera» — видит; "
             "заказ с ними в Poster не уходит, персонал вносит его на кассу сам."
         ),
+    )
+    # The table through Poster (owner 2026-12-09, v3.2): how its orders come
+    # to the register and which waiter Poster gets (it requires one).
+    table_accept = models.CharField(
+        max_length=8, choices=TableAccept.choices, default=TableAccept.WAIT,
+        verbose_name=_lazy("Заказ со стола"),
+        help_text=_lazy(
+            "«Ждёт „Прийняти“» — на кассе звук и кнопки, стол кассир выбирает сам: Poster его "
+            "так не сохраняет, Botera пишет стол первым в комментарии. «Сразу в чек на столе» — "
+            "чек сразу на нужном столе, без звука и подтверждения; персоналу — «Новый заказ» "
+            "в Telegram."
+        ),
+    )
+    # Who connected Poster (the OAuth answer): the waiter until one is chosen.
+    poster_user_id = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_lazy("Подключил в Poster (ID сотрудника)"),
+    )
+    poster_user_name = models.CharField(
+        max_length=120, blank=True, verbose_name=_lazy("Подключил в Poster"),
+    )
+    # Employees with the register at the last reading: [{"user_id", "name", "role"}].
+    available_waiters = models.JSONField(
+        default=list, blank=True, verbose_name=_lazy("Сотрудники Poster"),
+    )
+    table_waiter_id = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_lazy("Официант заказов со стола (ID в Poster)"),
+    )
+    table_waiter_name = models.CharField(
+        max_length=120, blank=True, verbose_name=_lazy("Официант заказов со стола"),
     )
     last_error = models.TextField(blank=True, verbose_name=_lazy("Последняя ошибка"))
     last_error_at = models.DateTimeField(

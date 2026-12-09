@@ -85,6 +85,8 @@ class ConnectionFlowTests(TestCase):
         self.menu_mock = mock.patch.object(menu_sync, "fetch_menu", return_value=([], [])).start()
         # Halls and tables come after the menu (v3.1): Poster has none here.
         mock.patch.object(floor_sync, "fetch_floor", return_value=([], [])).start()
+        # Employees with the register (v3.2): none read here.
+        self.waiters_mock = mock.patch.object(services, "fetch_waiters", return_value=[]).start()
         self.addCleanup(mock.patch.stopall)
         self.client.force_login(self.owner)
 
@@ -391,13 +393,18 @@ class NetworkOutsideTransactionTests(TransactionTestCase):
             seen.append(transaction.get_connection().in_atomic_block)
             return ONE_SPOT
 
+        def waiters(token):
+            seen.append(transaction.get_connection().in_atomic_block)
+            return []
+
         with mock.patch.object(services, "exchange_code", side_effect=exchange), \
-                mock.patch.object(services, "fetch_spots", side_effect=spots):
+                mock.patch.object(services, "fetch_spots", side_effect=spots), \
+                mock.patch.object(services, "fetch_waiters", side_effect=waiters):
             services.finish_connection(
                 user=owner, partner_id=partner.pk, account="venue", code="code-placeholder",
             )
 
-        self.assertEqual(seen, [False, False])
+        self.assertEqual(seen, [False, False, False])
         self.assertEqual(PosterConnection.objects.get(partner=partner).status,
                          PosterConnection.Status.ACTIVE)
 

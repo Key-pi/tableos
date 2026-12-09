@@ -13,6 +13,13 @@
    owner's choice (``choose_spot``).
 3. ``disconnect`` forgets the token; the record and its history stay.
 
+The table through Poster (owner 2026-12-09, v3.2): how a table's order comes
+to the register (``set_table_accept``) and which waiter Poster gets — it
+requires one: chosen in Admin from the employees with the register
+(``refresh_waiters``, ``choose_waiter``; the app needs Poster's «Доступ»
+rights), until then the one who connected Poster (the OAuth answer's
+``user``). Employees are read before any transaction, like the spots.
+
 Who: the owner of the venue or of its network (``owns_partner``) or the
 platform; checked at every step again. Lock: only the venue's
 ``PosterConnection`` row; one Poster spot serves one venue — checked before
@@ -38,6 +45,8 @@ START_LIFETIME = timedelta(minutes=15)
 # Poster's token lives two years (docs/architecture/POSTER.md); a new login renews it.
 TOKEN_LIFETIME = timedelta(days=730)
 POSTER_AUTH_URL = "https://joinposter.com/api/auth"
+NO_RIGHTS = 20  # Poster: «Application doesn't have rights to access this method»
+TERMINAL = 1  # the bit of the register in an employee's ``access_mask``
 
 
 class PosterConnectError(Exception):
@@ -123,6 +132,42 @@ def fetch_spots(token: str) -> list[dict]:
     return spots
 
 
+def fetch_waiters(token: str) -> list[dict]:
+    """The account's employees who work at the register (``access.getEmployees``,
+    the bit «Терминал» of ``access_mask``)."""
+
+    with PosterClient(token) as client:
+        rows = client.call("access.getEmployees")
+    waiters = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            user_id, mask = int(row["user_id"]), int(row.get("access_mask") or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if mask & TERMINAL and user_id > 0:
+            waiters.append({
+                "user_id": user_id,
+                "name": str(row.get("name") or user_id)[:120],
+                "role": str(row.get("role_name") or "")[:60],
+            })
+    return waiters
+
+
+def _poster_user(answer: dict) -> tuple[int | None, str]:
+    """Who connected Poster, from the OAuth answer."""
+
+    user = answer.get("user")
+    if not isinstance(user, dict):
+        return None, ""
+    try:
+        user_id = int(user.get("id"))
+    except (TypeError, ValueError):
+        return None, ""
+    return (user_id if user_id > 0 else None), str(user.get("name") or "")[:120]
+
+
 def _spot_taken(connection: PosterConnection, spot_id: int) -> bool:
     return (
         PosterConnection.objects
@@ -184,6 +229,11 @@ def finish_connection(*, user, partner_id, account: str, code: str) -> PosterCon
     if not spots:
         raise PosterConnectError(_("В аккаунте Poster нет ни одной точки."))
     tariff = answer.get("tariff")
+    poster_user_id, poster_user_name = _poster_user(answer)
+    try:
+        waiters = fetch_waiters(token)
+    except PosterError:
+        waiters = None  # no «Доступ» rights yet: the one who connected is the waiter
 
     try:
         with transaction.atomic():
@@ -200,6 +250,10 @@ def finish_connection(*, user, partner_id, account: str, code: str) -> PosterCon
             connection.tariff = tariff
             connection.available_spots = spots
             connection.connected_by = user
+            connection.poster_user_id = poster_user_id
+            connection.poster_user_name = poster_user_name
+            if waiters is not None:
+                _keep_waiters(connection, waiters)
             connection.last_error = ""
             connection.last_error_at = None
             connection.spot_id = None
@@ -247,6 +301,84 @@ def set_menu_mode(*, connection_id, user, mode) -> PosterConnection:
         _require_manager(user, connection.partner_id)
         connection.menu_mode = mode
         connection.save(update_fields=["menu_mode", "updated_at"])
+    return connection
+
+
+def set_table_accept(*, connection_id, user, mode) -> PosterConnection:
+    """How a table's order comes to the register (owner 2026-12-09, v3.2)."""
+
+    if mode not in PosterConnection.TableAccept.values:
+        raise PosterConnectError(_("Такого варианта нет."))
+    with transaction.atomic():
+        connection = PosterConnection.objects.select_for_update().get(pk=connection_id)
+        _require_manager(user, connection.partner_id)
+        connection.table_accept = mode
+        connection.save(update_fields=["table_accept", "updated_at"])
+    return connection
+
+
+def _keep_waiters(connection: PosterConnection, waiters: list[dict]) -> None:
+    """The new list; a chosen waiter who left it is no longer the waiter."""
+
+    connection.available_waiters = waiters
+    if connection.table_waiter_id is not None and connection.table_waiter_id not in {
+        waiter["user_id"] for waiter in waiters
+    }:
+        connection.table_waiter_id = None
+        connection.table_waiter_name = ""
+
+
+def refresh_waiters(*, connection_id, user) -> PosterConnection:
+    """Read the employees with the register from Poster again."""
+
+    connection = PosterConnection.objects.get(pk=connection_id)
+    _require_manager(user, connection.partner_id)
+    if connection.status != PosterConnection.Status.ACTIVE:
+        raise PosterConnectError(_("Poster не подключён."))
+    # Network first, outside any transaction.
+    try:
+        waiters = fetch_waiters(connection.get_access_token())
+    except PosterError as exc:
+        if exc.code == NO_RIGHTS:
+            raise PosterConnectError(_(
+                "У приложения Botera Shop в Poster нет прав «Доступ» — сотрудников не прочитать. "
+                "Владелец приложения добавляет их в кабинете разработчика Poster, потом Poster "
+                "подключают заново. Пока официант заказов со стола — тот, кто подключил Poster."
+            )) from None
+        raise PosterConnectError(
+            _("Poster не отдал сотрудников: {reason}", reason=exc.message),
+        ) from None
+    with transaction.atomic():
+        connection = PosterConnection.objects.select_for_update().get(pk=connection_id)
+        _require_manager(user, connection.partner_id)
+        _keep_waiters(connection, waiters)
+        connection.save(update_fields=[
+            "available_waiters", "table_waiter_id", "table_waiter_name", "updated_at",
+        ])
+    return connection
+
+
+def _find_waiter(connection: PosterConnection, waiter_id: int) -> dict | None:
+    return next((waiter for waiter in connection.available_waiters or []
+                 if waiter.get("user_id") == waiter_id), None)
+
+
+def choose_waiter(*, connection_id, user, waiter_id) -> PosterConnection:
+    """The waiter of the table's orders: one of the employees read from Poster."""
+
+    try:
+        waiter_id = int(waiter_id)
+    except (TypeError, ValueError):
+        raise PosterConnectError(_("Такого сотрудника нет в Poster.")) from None
+    with transaction.atomic():
+        connection = PosterConnection.objects.select_for_update().get(pk=connection_id)
+        _require_manager(user, connection.partner_id)
+        waiter = _find_waiter(connection, waiter_id)
+        if waiter is None:
+            raise PosterConnectError(_("Такого сотрудника нет в Poster. Обновите список."))
+        connection.table_waiter_id = waiter_id
+        connection.table_waiter_name = str(waiter.get("name") or waiter_id)[:120]
+        connection.save(update_fields=["table_waiter_id", "table_waiter_name", "updated_at"])
     return connection
 
 

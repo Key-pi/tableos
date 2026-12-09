@@ -2497,6 +2497,18 @@ msgid "Точка Poster"
 msgstr "Точка Poster"
 
 #: apps/integrations/poster/admin.py apps/integrations/poster/models.py
+msgid "Официант заказов со стола"
+msgstr "Офіціант замовлень зі столу"
+
+#: apps/integrations/poster/admin.py
+msgid "— (выберите кнопкой над страницей)"
+msgstr "— (оберіть кнопкою над сторінкою)"
+
+#: apps/integrations/poster/admin.py
+msgid "{name} — подключил Poster"
+msgstr "{name} — підключив Poster"
+
+#: apps/integrations/poster/admin.py apps/integrations/poster/models.py
 msgid "Точки аккаунта"
 msgstr "Точки акаунта"
 
@@ -2547,6 +2559,42 @@ msgstr "Показувати й свої позиції Botera"
 #: apps/integrations/poster/admin.py
 msgid "Гости увидят и позиции Botera, которых нет в Poster. Заказ с ними в Poster не уйдёт: персонал получит сообщение и внесёт его на кассу сам. Показывать?"
 msgstr "Гості побачать і позиції Botera, яких немає в Poster. Замовлення з ними до Poster не піде: персонал отримає повідомлення і внесе його на касу сам. Показувати?"
+
+#: apps/integrations/poster/admin.py
+msgid "Заказ со стола — ждёт «Прийняти»"
+msgstr "Замовлення зі столу — чекає «Прийняти»"
+
+#: apps/integrations/poster/admin.py
+msgid "Заказ со стола придёт на кассу со звуком и кнопками «Прийняти» / «Відхилити»; стол кассир выберет сам — Botera напишет его первым в комментарии. Так и сделать?"
+msgstr "Замовлення зі столу прийде на касу зі звуком і кнопками «Прийняти» / «Відхилити»; стіл касир обере сам — Botera напише його першим у коментарі. Так і зробити?"
+
+#: apps/integrations/poster/admin.py
+msgid "Заказ со стола — сразу в чек"
+msgstr "Замовлення зі столу — одразу в чек"
+
+#: apps/integrations/poster/admin.py
+msgid "Заказ со стола сразу станет чеком на нужном столе — без звука и без «Прийняти» на кассе; персонал узнает о нём из «Нового заказа» в Telegram. Так и сделать?"
+msgstr "Замовлення зі столу одразу стане чеком на потрібному столі — без звуку й без «Прийняти» на касі; персонал дізнається про нього з «Нового замовлення» в Telegram. Так і зробити?"
+
+#: apps/integrations/poster/admin.py
+msgid "Обновить сотрудников Poster"
+msgstr "Оновити працівників Poster"
+
+#: apps/integrations/poster/admin.py
+msgid "Официант со стола: {name}"
+msgstr "Офіціант зі столу: {name}"
+
+#: apps/integrations/poster/admin.py
+msgid "Заказ со стола: {mode}."
+msgstr "Замовлення зі столу: {mode}."
+
+#: apps/integrations/poster/admin.py
+msgid "Сотрудников Poster с доступом к кассе: {count}."
+msgstr "Працівників Poster з доступом до каси: {count}."
+
+#: apps/integrations/poster/admin.py
+msgid "Официант заказов со стола: {name}."
+msgstr "Офіціант замовлень зі столу: {name}."
 
 #: apps/integrations/poster/admin.py
 msgid "Меню в боте: {mode}."
@@ -2653,6 +2701,14 @@ msgid "Меню Poster и свои позиции Botera"
 msgstr "Меню Poster і свої позиції Botera"
 
 #: apps/integrations/poster/models.py
+msgid "Ждёт «Прийняти» на кассе"
+msgstr "Чекає «Прийняти» на касі"
+
+#: apps/integrations/poster/models.py
+msgid "Сразу в чек на столе"
+msgstr "Одразу в чек на столі"
+
+#: apps/integrations/poster/models.py
 msgid "Аккаунт Poster"
 msgstr "Акаунт Poster"
 
@@ -2691,6 +2747,30 @@ msgstr "Меню в боті"
 #: apps/integrations/poster/models.py
 msgid "В самовывозе и доставке. «Только меню Poster» — позиций и добавок Botera, которых нет в Poster, гость там не видит. «Меню Poster и свои позиции Botera» — видит; заказ с ними в Poster не уходит, персонал вносит его на кассу сам."
 msgstr "У самовивозі й доставці. «Лише меню Poster» — позицій і добавок Botera, яких немає в Poster, гість там не бачить. «Меню Poster і свої позиції Botera» — бачить; замовлення з ними до Poster не йде, персонал вносить його на касу сам."
+
+#: apps/integrations/poster/models.py
+msgid "Заказ со стола"
+msgstr "Замовлення зі столу"
+
+#: apps/integrations/poster/models.py
+msgid "«Ждёт „Прийняти“» — на кассе звук и кнопки, стол кассир выбирает сам: Poster его так не сохраняет, Botera пишет стол первым в комментарии. «Сразу в чек на столе» — чек сразу на нужном столе, без звука и подтверждения; персоналу — «Новый заказ» в Telegram."
+msgstr "«Чекає „Прийняти“» — на касі звук і кнопки, стіл касир обирає сам: Poster його так не зберігає, Botera пише стіл першим у коментарі. «Одразу в чек на столі» — чек одразу на потрібному столі, без звуку й підтвердження; персоналу — «Нове замовлення» в Telegram."
+
+#: apps/integrations/poster/models.py
+msgid "Подключил в Poster (ID сотрудника)"
+msgstr "Підключив у Poster (ID працівника)"
+
+#: apps/integrations/poster/models.py
+msgid "Подключил в Poster"
+msgstr "Підключив у Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Сотрудники Poster"
+msgstr "Працівники Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Официант заказов со стола (ID в Poster)"
+msgstr "Офіціант замовлень зі столу (ID у Poster)"
 
 #: apps/integrations/poster/models.py apps/notifications/models.py
 msgid "Последняя ошибка"
@@ -3039,6 +3119,30 @@ msgstr "Poster відключено. Підключіть його знову."
 #: apps/integrations/poster/services.py
 msgid "Такого варианта меню нет."
 msgstr "Такого варіанта меню немає."
+
+#: apps/integrations/poster/services.py
+msgid "Такого варианта нет."
+msgstr "Такого варіанта немає."
+
+#: apps/integrations/poster/services.py
+msgid "Poster не подключён."
+msgstr "Poster не підключено."
+
+#: apps/integrations/poster/services.py
+msgid "У приложения Botera Shop в Poster нет прав «Доступ» — сотрудников не прочитать. Владелец приложения добавляет их в кабинете разработчика Poster, потом Poster подключают заново. Пока официант заказов со стола — тот, кто подключил Poster."
+msgstr "У застосунку Botera Shop у Poster немає прав «Доступ» — працівників не прочитати. Власник застосунку додає їх у кабінеті розробника Poster, потім Poster підключають заново. Поки офіціант замовлень зі столу — той, хто підключив Poster."
+
+#: apps/integrations/poster/services.py
+msgid "Poster не отдал сотрудников: {reason}"
+msgstr "Poster не віддав працівників: {reason}"
+
+#: apps/integrations/poster/services.py
+msgid "Такого сотрудника нет в Poster."
+msgstr "Такого працівника немає в Poster."
+
+#: apps/integrations/poster/services.py
+msgid "Такого сотрудника нет в Poster. Обновите список."
+msgstr "Такого працівника немає в Poster. Оновіть список."
 
 #: apps/integrations/poster/statuses.py
 msgid "Заказ #{code}: проверьте в Poster"

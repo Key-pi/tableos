@@ -140,6 +140,17 @@ def poster_fields(obj) -> tuple[str, ...]:
     return obj.__dict__[_CACHE]
 
 
+def table_waiter(connection: PosterConnection) -> tuple[int, str] | None:
+    """The waiter Poster gets with a table's order (v3.2): the one chosen in
+    Admin, otherwise the one who connected Poster."""
+
+    if connection.table_waiter_id:
+        return connection.table_waiter_id, connection.table_waiter_name
+    if connection.poster_user_id:
+        return connection.poster_user_id, connection.poster_user_name
+    return None
+
+
 def poster_floor(partner_id) -> tuple[set, set]:
     """The ids of the venue's halls and tables that come from its Poster now
     (v3.1): their plan is arranged in Poster, not in Botera."""

@@ -48,6 +48,9 @@ paths:
   `UPDATE`, без блокировки.
 - Подключение к Poster (PQ-058): только строка `PosterConnection` заведения
   (`apps/integrations/poster/services.py`); запросы к Poster — до транзакции.
+  Настройки стола (v3.2: `set_table_accept`, `refresh_waiters`,
+  `choose_waiter`) — та же строка; сотрудники читаются до транзакции; выбор
+  официанта сверяется со списком под блокировкой (тест на PostgreSQL).
   Одна точка Poster — одно заведение: проверка до сохранения и частичный
   уникальный индекс `poster_connection_active_spot_unique` на гонку двух
   заведений (их строки разные, блокировка не спасает).
