@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import uuid
 
-from apps.menu.catalog import local_now, not_on_sale_message
+from apps.menu.catalog import local_now, not_on_sale_message, not_sold_in
 from apps.menu.repositories import MenuItemRepository
 from apps.orders.models import Order
 from apps.orders.services import (
@@ -54,12 +54,17 @@ def menu_view(request, staff: StaffRequest, body: dict) -> dict:
     now = local_now(staff.partner)
     # Only what can be ordered this minute: a category out of its hours
     # (catalog, PQ-049) is not offered — the server would refuse it anyway.
-    items = [
-        item for item in MenuItemRepository.active_for_partner(staff.partner.id)
+    items = list(
+        MenuItemRepository.active_for_partner(staff.partner.id)
         .select_related("partner", "category__parent")
-        if item.is_sold_in(Order.Channel.TABLE) and not_on_sale_message(item, now) is None
+    )
+    # Its marks; Botera's own items at a table of the venue's Poster (v3.5).
+    off = not_sold_in(items, Order.Channel.TABLE)
+    items = [
+        item for item in items
+        if item.id not in off and not_on_sale_message(item, now) is None
     ]
-    return menu_json(staff, items)
+    return menu_json(staff, items, channel=Order.Channel.TABLE)
 
 
 def _lines(staff: StaffRequest, body: dict) -> list[dict]:

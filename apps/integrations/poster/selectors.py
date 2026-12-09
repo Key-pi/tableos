@@ -61,6 +61,12 @@ _CACHE = "_poster_fields"
 # What goes to the register in v1 (owner 2026-11-20): pickup and delivery,
 # ``orders.py:SERVICE_MODES``.
 REGISTER_CHANNELS = frozenset({"pickup", "delivery"})
+# Where Botera's own items, sizes and add-ons may be hidden: the register's
+# channels by «Меню в боте» (step 7), and a table of the venue's Poster always
+# (v3.5, owner 2026-12-09: the money of a table is taken only at the
+# register — an own item would keep its order in Botera).
+TABLE_CHANNEL = "table"
+OWN_MENU_CHANNELS = REGISTER_CHANNELS | {TABLE_CHANNEL}
 # The guest's Poster discount (PQ-061, owner 2026-12-08; ``loyalty.py``): a
 # phone is the same by its last nine digits («0…» and «+380…»); when Poster
 # does not answer, what it said within a day still counts.
@@ -87,11 +93,45 @@ def register_takes(partner_id, channel) -> bool:
 
 def own_menu_hidden(partner_id, channel) -> bool:
     """«Только меню Poster»: Botera's own items and add-ons are not sold in
-    this channel — the register would not take them."""
+    this channel — the register would not take them. At a table — whenever
+    the venue's tables come from its Poster (v3.5), whatever «Меню в боте»
+    says for pickup; the venue's own tables too."""
 
+    if channel == TABLE_CHANNEL:
+        return poster_tables_on(partner_id)
     return channel in REGISTER_CHANNELS and _working(partner_id).filter(
         menu_mode=PosterConnection.MenuMode.POSTER,
     ).exists()
+
+
+def poster_tables_on(partner_id) -> bool:
+    """The venue's Poster works and its tables come from there (v3.1)."""
+
+    return _working(partner_id).exists() and PosterRef.objects.filter(
+        partner_id=partner_id, kind=PosterRef.Kind.TABLE, removed_in_poster=False,
+    ).exists()
+
+
+def table_register_accept(order) -> str | None:
+    """How an order at a table comes to the register (v3.3: «ждёт
+    „Прийняти“» or «сразу в чек», ``PosterConnection.table_accept``), None when
+    it will not go there: Poster off, the table not Poster's, no waiter, a
+    line not from Poster — what ``orders.py:build_table_order`` refuses."""
+
+    if order.channel != TABLE_CHANNEL or order.table_id is None:
+        return None
+    connection = _working(order.partner_id).first()
+    if connection is None or table_waiter(connection) is None:
+        return None
+    if not PosterRef.objects.filter(
+        partner_id=order.partner_id, kind=PosterRef.Kind.TABLE, object_id=order.table_id,
+        removed_in_poster=False,
+    ).exists():
+        return None
+    lines = list(order.items.all())
+    if not lines or not _all_linked(order.partner_id, lines):
+        return None
+    return connection.table_accept
 
 
 def linked_ids(partner_id, model, object_ids) -> set:
@@ -191,13 +231,18 @@ def lines_go_to_register(partner_id, channel, lines) -> bool:
 
     if not register_takes(partner_id, channel):
         return False
-    from apps.menu.models import MenuItem, MenuItemVariant, Modifier
     from apps.orders.models import OrderItem
 
     lines = [line for line in lines
              if getattr(line, "kind", OrderItem.Kind.ITEM) != OrderItem.Kind.DELIVERY_FEE]
     if not lines:
         return False
+    return _all_linked(partner_id, lines)
+
+
+def _all_linked(partner_id, lines) -> bool:
+    from apps.menu.models import MenuItem, MenuItemVariant, Modifier
+
     items = {line.menu_item_id for line in lines}
     variants = {line.variant_id for line in lines if line.variant_id}
     modifiers = {_hex(row.get("id")) for line in lines for row in line.modifiers or []}

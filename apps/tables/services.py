@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.billing.models import Bill, BillingRequest, BillOrder
 from apps.bonuses.models import BonusProgram
 from apps.bonuses.services import apply_bonus_programs
+from apps.integrations.poster.selectors import with_register_mark
 from apps.orders.models import Cart, Order
 from apps.partners.models import PartnerBotSettings
 from apps.tables.models import Table, TableSession, TableVisit
@@ -497,8 +498,9 @@ def visit_unsettled_reason(visit: TableVisit) -> str | None:
         partner_id=visit.partner_id,
         table_session__visit_id=visit.id,
     ).exclude(status=Order.Status.CANCELED)
-    if visit_orders.filter(paid_at__isnull=True).exists():
-        return _("В визите есть неоплаченные заказы.")
+    unpaid = visit_orders.filter(paid_at__isnull=True)
+    if unpaid.exists():
+        return _register_holds_reason(unpaid) or _("В визите есть неоплаченные заказы.")
     has_open_bills = Bill.objects.filter(
         partner_id=visit.partner_id,
         visit_id=visit.id,
@@ -506,6 +508,15 @@ def visit_unsettled_reason(visit: TableVisit) -> str | None:
     ).exists()
     if has_open_bills:
         return _("По визиту есть открытый счёт.")
+    return None
+
+
+def _register_holds_reason(unpaid_orders) -> str | None:
+    """Why a table with these unpaid orders waits: the venue's Poster holds
+    one (the table through Poster, v3.4) — its money is the register's."""
+
+    if with_register_mark(unpaid_orders).filter(poster_held=True).exists():
+        return _("Заказ ведёт касса Poster: стол освободится, когда касса закроет его чек.")
     return None
 
 
@@ -607,15 +618,15 @@ def can_close_table_session(
     if has_active_cart:
         return False, _("У гостя ещё есть активная корзина.")
 
-    has_unpaid_orders = Order.objects.filter(
+    unpaid = Order.objects.filter(
         partner_id=session.partner_id,
         table_session_id=session.id,
         paid_at__isnull=True,
     ).exclude(
         status=Order.Status.CANCELED,
-    ).exists()
-    if has_unpaid_orders:
-        return False, _("У гостя есть заказы без оплаты.")
+    )
+    if unpaid.exists():
+        return False, _register_holds_reason(unpaid) or _("У гостя есть заказы без оплаты.")
 
     has_unreceived_orders = Order.objects.filter(
         partner_id=session.partner_id,

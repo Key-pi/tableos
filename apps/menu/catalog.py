@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.utils import timezone
 
-from apps.integrations.poster.selectors import REGISTER_CHANNELS, linked_ids, own_menu_hidden
+from apps.integrations.poster.selectors import OWN_MENU_CHANNELS, linked_ids, own_menu_hidden
 from apps.menu.translations import translated
 from core.i18n import EN, N_, _, active_language
 
@@ -154,7 +154,7 @@ def sold_in_channels(menu_items) -> dict:
     from apps.menu.models import MenuItem
 
     hidden = {
-        channel for channel in REGISTER_CHANNELS if own_menu_hidden(items[0].partner_id, channel)
+        channel for channel in OWN_MENU_CHANNELS if own_menu_hidden(items[0].partner_id, channel)
     }
     linked = (
         linked_ids(items[0].partner_id, MenuItem, [item.id for item in items]) if hidden else set()

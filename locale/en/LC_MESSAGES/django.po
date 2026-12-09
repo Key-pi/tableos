@@ -4935,6 +4935,14 @@ msgid "Стоимость доставки не может быть отрица
 msgstr "The delivery fee cannot be negative."
 
 #: apps/orders/services.py
+msgid "Заказ сразу в чеке стола на кассе Poster: счёт и оплата — на кассе."
+msgstr "The order is straight in the table's check at the Poster register: the bill and payment are at the register."
+
+#: apps/orders/services.py
+msgid "Заказ уходит на кассу Poster — примите его там («Прийняти»): счёт и оплата — на кассе."
+msgstr "The order goes to the Poster register — accept it there («Прийняти»): the bill and payment are at the register."
+
+#: apps/orders/services.py
 msgid "Заказ не найден в этом заведении."
 msgstr "Order not found in this venue."
 
@@ -6771,6 +6779,10 @@ msgstr "The visit has unpaid orders."
 #: apps/tables/services.py
 msgid "По визиту есть открытый счёт."
 msgstr "The visit has an open bill."
+
+#: apps/tables/services.py
+msgid "Заказ ведёт касса Poster: стол освободится, когда касса закроет его чек."
+msgstr "The Poster register handles this order: the table will be free once the register closes its check."
 
 #: apps/tables/services.py
 msgid "Визит не найден в этом заведении."

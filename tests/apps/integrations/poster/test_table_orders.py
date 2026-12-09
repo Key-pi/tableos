@@ -210,8 +210,19 @@ class NotSentTests(TableFixture):
         self.assertIn("официант", message)
 
     def test_an_item_not_from_poster_is_not_sent(self):
+        """Unlinked between the checkout and the push: since v3.5 the guest
+        cannot order Botera's own item at a Poster table at all."""
+
+        self.sit()
+        add_items_to_cart_for_telegram_user(partner_id=self.partner.id, telegram_id=TG,
+                                            raw_items="PICK0001x1")
+        with self.captureOnCommitCallbacks() as callbacks:
+            order = checkout_active_cart_for_telegram_user(partner_id=self.partner.id,
+                                                           telegram_id=TG)
         PosterRef.objects.filter(kind=Kind.PRODUCT).delete()
-        order = self.checkout()
+        with self.captureOnCommitCallbacks(execute=True):
+            for callback in callbacks:
+                callback()
         push = PosterOrderPush.objects.get(order=order)
         self.assertEqual(push.status, Push.FAILED)
         self.assertIn("Бургер", push.last_error)

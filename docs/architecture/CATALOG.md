@@ -327,6 +327,10 @@ Admin только для чтения (`apps/menu/admin.py:PosterFieldsMixin`);
 странице «Poster»: «Только меню Poster» (по умолчанию) — не продаются
 (`apps/menu/catalog.py:not_sold_in`, `sold_in_channels`,
 `apps/menu/repositories.py`, `apps/menu/options.py:catalog_choices` с
-`channel`); на столе и в отправке почтой — как обычно; «Меню Poster и свои
+`channel`); в отправке почтой — как обычно, на столе — как обычно, пока
+столы не из Poster: у заведения со столами из Poster свои позиции,
+варианты и добавки Botera на столе не продаются при любой настройке
+(деньги за стол — только касса, [POSTER.md](POSTER.md#12-меню-стола-новый-заказ-и-закрытие-стола--v35-сделано-2026-12-09));
+«Меню Poster и свои
 позиции Botera» — продаются, а заказ с ними остаётся в Botera
 ([POSTER.md](POSTER.md#5-оформление-в-режиме-poster--сделано-шаг-7)).

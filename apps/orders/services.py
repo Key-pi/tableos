@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.billing.models import BillItem
 from apps.employees.models import EmployeeProfile
-from apps.integrations.poster.selectors import register_holds
+from apps.integrations.poster.selectors import register_holds, table_register_accept
 from apps.menu.catalog import first_not_on_sale, not_sold_in
 from apps.menu.models import MenuItem, MenuItemVariant
 from apps.menu.options import ChoiceError, catalog_choices, needs_choice, resolve_choice
@@ -385,12 +385,31 @@ def create_order(
         note="Order created",
     )
     if notify_staff:
-        _create_staff_notifications_for_order_created(order)
+        _create_staff_notifications_for_order_created(
+            order, note=_table_register_note(order) if channel == Order.Channel.TABLE else None,
+        )
     if channel == Order.Channel.TABLE:
         # The register of the venue may take it (Poster, v3.3) — after the commit.
         order_id = order.pk
         transaction.on_commit(lambda: announce_table_order(order_id))
     return order
+
+
+def _table_register_note(order: Order) -> Callable[[], str] | None:
+    """The line of «Новый заказ» for an order at a table that goes to the
+    venue's Poster (v3.5): where to accept it, that the money is the
+    register's."""
+
+    from apps.integrations.poster.models import PosterConnection
+
+    accept = table_register_accept(order)
+    if accept is None:
+        return None
+    if accept == PosterConnection.TableAccept.AUTO:
+        return lambda: _("Заказ сразу в чеке стола на кассе Poster: счёт и оплата — на кассе.")
+    return lambda: _(
+        "Заказ уходит на кассу Poster — примите его там («Прийняти»): счёт и оплата — на кассе."
+    )
 
 
 def notify_staff_about_new_order(order: Order, *, note: Callable[[], str] | None = None) -> None:
@@ -1153,9 +1172,11 @@ def checkout_active_cart_for_telegram_user(
         raise OrderFlowError(
             _("Сессия за столом закрыта. Отсканируйте QR-код стола ещё раз.")
         )
+    # The item's marks; Botera's own items at a table of the venue's Poster (v3.5).
+    off = not_sold_in((item.menu_item for item in cart_items), Order.Channel.TABLE)
     not_sold = [
         name for item, name in zip(cart_items, line_names_in(cart_items), strict=True)
-        if not item.menu_item.is_sold_in(Order.Channel.TABLE)
+        if item.menu_item_id in off
     ]
     if not_sold:
         raise OrderFlowError(_(
@@ -1165,7 +1186,7 @@ def checkout_active_cart_for_telegram_user(
     closed = first_not_on_sale(item.menu_item for item in cart_items)
     if closed:
         raise OrderFlowError(closed)
-    stale = stale_choice_message(cart_items)
+    stale = stale_choice_message(cart_items, channel=Order.Channel.TABLE)
     if stale:
         raise OrderFlowError(stale)
 
@@ -1463,15 +1484,17 @@ def resolve_staff_order_lines(
     if len(menu_items) != len(ids):
         raise OrderFlowError(_("Часть позиций сейчас недоступна — обновите меню."))
     if channel == Order.Channel.TABLE:
-        not_sold = [item.name for item in menu_items.values()
-                    if not item.is_sold_in(Order.Channel.TABLE)]
+        # As a guest's: Botera's own items too at a table of the venue's Poster (v3.5).
+        off = not_sold_in(menu_items.values(), Order.Channel.TABLE)
+        not_sold = [item.name for item in menu_items.values() if item.id in off]
         if not_sold:
             raise OrderFlowError(_("Недоступно для заказа к столу: {not_sold}.",
                                    not_sold=", ".join(sorted(not_sold))))
         closed = first_not_on_sale(menu_items.values())
         if closed:
             raise OrderFlowError(closed)
-    choices = catalog_choices(partner_id, menu_items.values())
+    choices = catalog_choices(partner_id, menu_items.values(),
+                              channel=channel if channel == Order.Channel.TABLE else None)
     lines = []
     for item in items:
         menu_item = menu_items[str(item["menu_item_id"])]

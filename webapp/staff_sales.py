@@ -96,13 +96,14 @@ def sale_menu_view(request, staff: StaffRequest, body: dict) -> dict:
     return menu_json(staff, items)
 
 
-def menu_json(staff: StaffRequest, items: list) -> dict:
+def menu_json(staff: StaffRequest, items: list, *, channel: str | None = None) -> dict:
     """Categories with their items, variants, add-ons and what is left, for
-    the staff's quick sale and tablet order (PQ-052)."""
+    the staff's quick sale and tablet order (PQ-052); ``channel`` — the
+    tablet's table (Poster's sizes and add-ons only at its tables, v3.5)."""
 
     categories: dict = {}
     # Variants and add-ons as the guest chooses them (owner, 2026-11-07).
-    choices = catalog_choices(staff.partner, items)
+    choices = catalog_choices(staff.partner, items, channel=channel)
     stock = stock_on(staff.partner.id)
     for item in items:
         # A subcategory with its parent: «Одежда › Футболки» (catalog, 2026-11-07).

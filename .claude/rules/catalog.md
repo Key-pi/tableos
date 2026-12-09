@@ -39,5 +39,6 @@ paths:
   `apps/menu/catalog.py:not_sold_in` (и `sold_in_channels`, фильтр в
   `apps/menu/repositories.py`), а не голый `is_sold_in`: при «Только меню
   Poster» свои позиции, варианты и добавки Botera не продаются в самовывозе и
-  доставке (шаг 7); добавки гостя — `catalog_choices` / `resolve_choice` с
+  доставке (шаг 7), а у заведения со столами из Poster — и на столе всегда
+  (v3.5); добавки гостя — `catalog_choices` / `resolve_choice` с
   `channel`.

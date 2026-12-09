@@ -80,7 +80,12 @@ paths:
   `billing/services.py`, `table_bills.py:get_table_billable_orders`), закрытый
   чек — свой счёт заказа `Bill.Source.POS`
   (`billing/table_bills.py:record_table_register_payment`); «Прийняти» — из
-  истории чека (`statuses.py:_accept_decision`). Залы и столы
+  истории чека (`statuses.py:_accept_decision`). Меню стола (v3.5): у
+  заведения со столами из Poster (`selectors.py:poster_tables_on`) свои
+  позиции, варианты и добавки Botera на столе не продаются при любой «Меню в
+  боте» (`own_menu_hidden` для `table`; оформление и планшет — `not_sold_in`
+  и выбор со способом `table`); «Новый заказ» — строка по
+  `selectors.py:table_register_accept`. Залы и столы
   — из Poster (`floor_sync.py`, v3.1): номер стола Botera — ключ QR, не
   меняется; план, название и размеры — Poster (`POSTER_FIELDS`), схему зала
   из Poster в Botera не расставлять; меню и столы читают только свои виды
