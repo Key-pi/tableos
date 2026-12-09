@@ -25,9 +25,11 @@ Owner decisions (2026-10-23, docs/architecture/PICKUP.md):
   (``PartnerBotSettings.transfer_payment_details``) and/or on receipt (cash
   or card at the venue, to the courier); with both on, the guest chooses; the
   guest may spend bonuses either way;
-- time: as soon as possible, or in 30 / 60 minutes (``Order.requested_for``);
+- time: as soon as possible, or a chosen day and time within the module's
+  hours (``Order.requested_for``; PQ-063, ``apps/billing/order_time.py``);
 - the guest's phone is required (shared once through Telegram);
-- orders are accepted only within the venue's opening hours.
+- orders are accepted only within the venue's opening hours — while closed,
+  for a time after opening if the module allows it (PQ-063).
 
 A venue on Poster (PQ-058, step 7; owner 2026-11-20): pickup and
 delivery go to the register, so they are paid without bonuses
@@ -58,6 +60,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.billing.models import Bill, BillAdjustment, BillOrder, Payment, Refund, RefundLine
+from apps.billing.order_time import ASAP, TimeOptions, slot_moment, time_options
 from apps.billing.services import (
     BillingServiceError,
     _void_locked_bill,
@@ -92,12 +95,9 @@ from apps.orders.services import (
 )
 from apps.partners.models import Partner, PartnerBotSettings
 from apps.partners.networks import acts_for_partner
-from apps.partners.opening_hours import describe_opening_hours, intervals_for, is_open_at
+from apps.partners.opening_hours import describe_opening_hours
 from apps.users.models import GuestProfile, User
 from core.i18n import N_, _
-
-# Slot code -> minutes from now. ``now`` means as soon as possible.
-TIME_SLOTS = {"now": 0, "30": 30, "60": 60}
 
 # Remote channels and the PartnerBotSettings flag that turns each one on.
 REMOTE_CHANNELS = {
@@ -176,7 +176,8 @@ class RemoteQuote:
     bonus_to_spend: Decimal
     to_pay: Decimal
     payment_details: str
-    slots: tuple[str, ...]
+    # «Как можно скорее» and the times by day (PQ-063); none for shipping.
+    time: TimeOptions
     items_total: Decimal = Decimal("0.00")
     delivery_fee: Decimal = Decimal("0.00")
     delivery_address: str = ""
@@ -543,18 +544,25 @@ def closed_message(partner: Partner, channel: str = "") -> str:
 def available_slots(
     partner: Partner, now: datetime | None = None, *, channel: str = ""
 ) -> tuple[str, ...]:
-    """Slots whose moment falls within the module's hours; none if closed now."""
+    """The times the guest may pick now (``order_time.py``): ``now`` while
+    open, then the codes of the chosen times; none — no orders now."""
 
-    now = now or timezone.now()
-    intervals = intervals_for(partner, channel)
-    if not is_open_at(partner, now, intervals=intervals):
-        return ()
-    return tuple(
-        code
-        for code, minutes in TIME_SLOTS.items()
-        if is_open_at(partner, now + timedelta(minutes=minutes), intervals=intervals)
-    )
+    return time_options(partner, channel, now).codes(partner)
 
+
+def check_time_slot(
+    partner: Partner, channel: str, slot: str, now: datetime | None = None
+) -> None:
+    """The guest may still pick this time (``now`` or a time's code); the
+    bot asks right after the pick, the order — again when placed."""
+
+    if slot != ASAP and slot_moment(partner, slot) is None:
+        raise RemoteOrderError(_("Выберите время ещё раз."))
+    slots = available_slots(partner, now, channel=channel)
+    if slot not in slots:
+        if not slots or slot == ASAP:
+            raise RemoteOrderError(closed_message(partner, channel))
+        raise RemoteOrderError(_("Это время уже недоступно — выберите другое."))
 
 
 def get_remote_quote(
@@ -587,7 +595,8 @@ def get_remote_quote(
         bonus_to_spend=bonus_to_spend,
         to_pay=_money(total - bonus_to_spend),
         payment_details=settings.transfer_payment_details.strip(),
-        slots=available_slots(settings.partner, channel=channel),
+        time=(time_options(settings.partner, channel) if channel in TIMED_CHANNELS
+              else TimeOptions(asap=False)),
         items_total=items_total,
         delivery_fee=fee,
         delivery_address=guest.delivery_address if channel == Order.Channel.DELIVERY else "",
@@ -727,10 +736,7 @@ def place_remote_order(
     is_delivery = channel == Order.Channel.DELIVERY
     is_shipping = channel == Order.Channel.SHIPPING
     if channel in TIMED_CHANNELS:
-        if slot not in TIME_SLOTS:
-            raise RemoteOrderError(_("Выберите время ещё раз."))
-        if slot not in available_slots(partner, now, channel=channel):
-            raise RemoteOrderError(closed_message(partner, channel))
+        check_time_slot(partner, channel, slot, now)
     elif shipping_cost not in shipping_cost_options_for(settings):
         raise RemoteOrderError(_(
             "Этот вариант оплаты пересылки сейчас недоступен — выберите другой.",
@@ -767,14 +773,14 @@ def place_remote_order(
     if total != _money(expected_total):
         raise StaleQuoteError(_("Корзина изменилась — проверьте новую сумму."))
 
-    minutes = TIME_SLOTS[slot] if channel in TIMED_CHANNELS else 0
+    requested_for = slot_moment(partner, slot) if channel in TIMED_CHANNELS else None
     order = create_order(
         partner_id=partner_id,
         guest=guest,
         items=[cart_line_payload(item) for item in cart_items],
         comment=cart.comment,
         channel=channel,
-        requested_for=now + timedelta(minutes=minutes) if minutes else None,
+        requested_for=requested_for,
         notify_staff=False,
         payment_timing=payment,
         **(
@@ -1523,11 +1529,11 @@ def mark_order_shipped(*, order: Order, actor, tracking_number: str) -> Order:
 __all__ = [
     "CHANNEL_TITLES",
     "REMOTE_CHANNELS",
-    "TIME_SLOTS",
     "RemoteOrderError",
     "RemoteQuote",
     "StaleQuoteError",
     "available_slots",
+    "check_time_slot",
     "closed_message",
     "confirm_transfer",
     "DeliveryTerms",

@@ -19,6 +19,7 @@ from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.csrf import csrf_exempt
 
+from apps.billing.order_time import day_label, slot_code
 from apps.billing.remote_orders import (
     CHANNEL_TITLES,
     ON_RECEIPT,
@@ -77,12 +78,6 @@ from core.i18n import N_, _, texts
 from webapp.context import GuestRequest, WebAppDenied, find_bot, guest_request, points_of
 from webapp.texts import ui_texts
 
-# The bot's catalog texts (same entries, PQ-040).
-SLOT_LABELS = {
-    "now": N_("Как можно скорее"),
-    "30": N_("Через 30 минут"),
-    "60": N_("Через 1 час"),
-}
 ON_RECEIPT_WHERE = {
     Order.Channel.PICKUP: N_("на месте"),
     Order.Channel.DELIVERY: N_("курьеру"),
@@ -540,14 +535,14 @@ def checkout_view(request, guest: GuestRequest, body: dict) -> dict:
         ],
         "phone": profile.phone if profile is not None else "",
         # Only pickup and delivery have a time; a parcel by post does not (PQ-034).
-        "slots": [
-            {"code": slot, "label": _(SLOT_LABELS[slot])} for slot in quote.slots
-        ] if channel in TIMED_CHANNELS else [],
-        "closed": (
-            closed_message(partner, channel)
-            if channel in TIMED_CHANNELS and not quote.slots else ""
-        ),
+        "time": _time_choice(partner, quote.time) if channel in TIMED_CHANNELS else None,
     }
+    closed = (closed_message(partner, channel)
+              if channel in TIMED_CHANNELS and not quote.time.asap else "")
+    # Closed now: no order at all — or, if the module takes them, only for a
+    # time after opening (PQ-063).
+    data.update(closed="" if quote.time.days else closed,
+                time_note=closed if quote.time.days else "")
     if channel == Order.Channel.DELIVERY:
         terms = get_delivery_terms(partner.id)
         data.update(
@@ -576,6 +571,25 @@ def checkout_view(request, guest: GuestRequest, body: dict) -> dict:
             ],
         )
     return data
+
+
+def _time_choice(partner, options) -> dict:
+    """«Как можно скорее» and the times by day (PQ-063), codes as in the bot."""
+
+    return {
+        "asap": options.asap,
+        "days": [
+            {
+                "code": f"{day:%y%m%d}",
+                "label": day_label(partner, day),
+                "times": [
+                    {"code": slot_code(partner, moment), "label": f"{moment:%H:%M}"}
+                    for moment in moments
+                ],
+            }
+            for day, moments in options.days
+        ],
+    }
 
 
 @guest_api("POST")

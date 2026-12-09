@@ -2,9 +2,11 @@
 phone, address (delivery) or carrier and destination (shipping), time or
 postage option, bonuses, how to pay, summary (ADR-0009, PQ-032–PQ-034).
 
-The step after the address carries an "option" in the callback: a time slot
-for pickup and delivery (``now`` / ``30`` / ``60``), the postage option for
-shipping (``c`` — carrier's tariff, ``f`` — fixed price in the order).
+The step after the address carries an "option" in the callback: the time for
+pickup and delivery — ``now`` or a chosen time's code ``YYMMDDHHMM``
+(PQ-063, ``apps/billing/order_time.py``: «Выбрать время» → the day,
+``rc:<c>:w``, → the times, ``rc:<c>:d:<YYMMDD>:<page>``), the postage option
+for shipping (``c`` — carrier's tariff, ``f`` — fixed price in the order).
 
 Payment options are the module's settings: transfer in advance (requisites,
 "I paid") and/or on receipt; with both on, the guest picks one
@@ -39,14 +41,23 @@ from aiogram.types import (
 )
 from asgiref.sync import sync_to_async
 
+from apps.billing.order_time import (
+    ASAP,
+    SLOT_RE,
+    day_label,
+    slot_code,
+    slot_label,
+    slot_moment,
+    time_options,
+)
 from apps.billing.remote_orders import (
     CHANNEL_TITLES,
     ON_RECEIPT,
     PREPAID,
     RemoteOrderError,
     StaleQuoteError,
-    available_slots,
     carrier_title,
+    check_time_slot,
     closed_message,
     get_remote_quote,
     get_shipping_terms,
@@ -70,12 +81,8 @@ from core.i18n import N_, _, variants
 
 router = Router()
 
-# Catalog texts (PQ-040): translated where shown, ``_(SLOT_LABELS[slot])``.
-SLOT_LABELS = {
-    "now": N_("Как можно скорее"),
-    "30": N_("Через 30 минут"),
-    "60": N_("Через 1 час"),
-}
+# Times on one page of the choice (PQ-063): 4 in a row.
+TIMES_PER_ROW, TIMES_PER_PAGE = 4, 24
 SHARE_PHONE_LABEL = N_("📱 Поделиться номером")
 SHARE_LOCATION_LABEL = N_("📍 Отправить геолокацию")
 SKIP_LOCATION_LABEL = N_("Без геолокации")
@@ -144,7 +151,7 @@ def _supports(content: BotContent, channel: str) -> bool:
 def _option_ok(channel: str, option: str) -> bool:
     if channel == Order.Channel.SHIPPING:
         return option in SHIPPING_COST_CODES
-    return option in SLOT_LABELS
+    return option == ASAP or SLOT_RE.fullmatch(option) is not None
 
 
 def _shipping_cost(channel: str, option: str) -> str:
@@ -481,15 +488,23 @@ def _is_address_answer(message: Message) -> bool:
 
 
 async def _send_time_step(target, partner, channel: str, *, edit: bool = False) -> None:
-    slots = await sync_to_async(available_slots)(partner, channel=channel)
-    if not slots:
+    """«Как можно скорее» and «Выбрать время» (PQ-063); closed now — the
+    times after opening, if the module takes them."""
+
+    options = await sync_to_async(time_options)(partner, channel)
+    if not options.asap and not options.days:
         await _reply(target, await sync_to_async(closed_message)(partner, channel), edit=edit)
         return
+    if not options.asap:
+        note = await sync_to_async(closed_message)(partner, channel)
+        await _send_days(target, partner, channel, options, note=note, edit=edit)
+        return
     code = CODE_OF[channel]
-    rows = [
-        [InlineKeyboardButton(text=_(SLOT_LABELS[slot]), callback_data=f"rc:{code}:t:{slot}")]
-        for slot in slots
-    ]
+    rows = [[InlineKeyboardButton(text=_("Как можно скорее"),
+                                  callback_data=f"rc:{code}:t:{ASAP}")]]
+    if options.days:
+        rows.append([InlineKeyboardButton(text=_("🕒 Выбрать время"),
+                                          callback_data=f"rc:{code}:w")])
     rows.append(_cancel_row())
     await _reply(
         target,
@@ -499,8 +514,67 @@ async def _send_time_step(target, partner, channel: str, *, edit: bool = False) 
     )
 
 
+async def _send_days(target, partner, channel: str, options, *, note: str = "",
+                     edit: bool = False) -> None:
+    """The days that have a time; one day — its times at once."""
+
+    if len(options.days) == 1:
+        await _send_times(target, partner, channel, options, options.days[0][0], 0,
+                          note=note, edit=edit)
+        return
+    code = CODE_OF[channel]
+    rows = [
+        [InlineKeyboardButton(text=day_label(partner, day),
+                              callback_data=f"rc:{code}:d:{day:%y%m%d}:0")]
+        for day, _times in options.days
+    ]
+    rows.append(_cancel_row())
+    text = f"<b>{_title(channel)}</b>\n"
+    if note:
+        text += f"{escape_html(note)}\n"
+    await _reply(target, text + _("Выберите день."),
+                 reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), edit=edit)
+
+
+async def _send_times(target, partner, channel: str, options, day, page: int, *,
+                      note: str = "", edit: bool = False) -> None:
+    times = next((moments for when, moments in options.days if when == day), ())
+    if not times:
+        raise RemoteOrderError(_("Это время уже недоступно — выберите другое."))
+    pages = (len(times) + TIMES_PER_PAGE - 1) // TIMES_PER_PAGE
+    page = min(max(page, 0), pages - 1)
+    shown = times[page * TIMES_PER_PAGE:(page + 1) * TIMES_PER_PAGE]
+    code = CODE_OF[channel]
+    buttons = [
+        InlineKeyboardButton(text=f"{moment:%H:%M}",
+                             callback_data=f"rc:{code}:t:{slot_code(partner, moment)}")
+        for moment in shown
+    ]
+    rows = [buttons[start:start + TIMES_PER_ROW]
+            for start in range(0, len(buttons), TIMES_PER_ROW)]
+    paging = []
+    if page > 0:
+        paging.append(InlineKeyboardButton(
+            text=_("◀ Раньше"), callback_data=f"rc:{code}:d:{day:%y%m%d}:{page - 1}"))
+    if page < pages - 1:
+        paging.append(InlineKeyboardButton(
+            text=_("Позже ▶"), callback_data=f"rc:{code}:d:{day:%y%m%d}:{page + 1}"))
+    if paging:
+        rows.append(paging)
+    if len(options.days) > 1:
+        rows.append([InlineKeyboardButton(text=_("← Другой день"),
+                                          callback_data=f"rc:{code}:w")])
+    rows.append(_cancel_row())
+    text = f"<b>{_title(channel)}</b>\n"
+    if note:
+        text += f"{escape_html(note)}\n"
+    await _reply(target, text + _("{day}: выберите время.", day=day_label(partner, day)),
+                 reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), edit=edit)
+
+
 def _summary(
-    quote, channel: str, slot: str, use_bonuses: bool, payment: str = PREPAID
+    quote, channel: str, slot: str, use_bonuses: bool, payment: str = PREPAID, *,
+    time_label: str = "",
 ) -> tuple[str, InlineKeyboardMarkup]:
     lines = [f"<b>{_title(channel)}</b>"]
     if channel == Order.Channel.SHIPPING:
@@ -526,7 +600,7 @@ def _summary(
                 else _("Пересылка: бесплатно")
             )
     else:
-        lines.append(_("Время: {time}", time=_(SLOT_LABELS[slot]).lower()))
+        lines.append(_("Время: {time}", time=time_label.lower()))
     if channel == Order.Channel.PICKUP and quote.client_discount:
         lines.append(_("Позиции: {items_total} грн", items_total=quote.items_total))
     if channel == Order.Channel.DELIVERY:
@@ -609,7 +683,10 @@ async def _send_summary(
         payment = quote.payment_modes[0]
     elif payment not in quote.payment_modes:
         raise RemoteOrderError(_("Этот способ оплаты сейчас недоступен — выберите другой."))
-    text, keyboard = _summary(quote, channel, slot, use_bonuses, payment)
+    time_label = (await sync_to_async(slot_label)(partner, slot)
+                  if channel != Order.Channel.SHIPPING else "")
+    text, keyboard = _summary(quote, channel, slot, use_bonuses, payment,
+                              time_label=time_label)
     await _reply(callback, text, reply_markup=keyboard, edit=True)
 
 
@@ -830,7 +907,27 @@ async def checkout_callback_handler(callback: CallbackQuery, bot: Bot) -> None:
                 await _ask_address(callback)
             await callback.answer()
             return
+        if action == "w" and len(parts) == 2 and channel != Order.Channel.SHIPPING:
+            options = await sync_to_async(time_options)(partner, channel)
+            if options.days:
+                await _send_days(callback, partner, channel, options, edit=True)
+            else:  # the choice is off now, or closed: the step as it is now
+                await _send_time_step(callback, partner, channel, edit=True)
+            await callback.answer()
+            return
+        if (action == "d" and len(parts) == 4 and channel != Order.Channel.SHIPPING
+                and parts[3].isdigit()):
+            moment = slot_moment(partner, f"{parts[2]}0000")
+            if moment is None:
+                raise RemoteOrderError(_("Выберите время ещё раз."))
+            options = await sync_to_async(time_options)(partner, channel)
+            await _send_times(callback, partner, channel, options, moment.date(),
+                              int(parts[3]), edit=True)
+            await callback.answer()
+            return
         if action == "t" and len(parts) == 3 and _option_ok(channel, parts[2]):
+            if channel != Order.Channel.SHIPPING:
+                await sync_to_async(check_time_slot)(partner, channel, parts[2])
             await _after_option(callback, partner, channel, parts[2], edit=True)
             await callback.answer()
             return

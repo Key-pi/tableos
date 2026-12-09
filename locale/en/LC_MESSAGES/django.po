@@ -312,7 +312,7 @@ msgstr "order without a table"
 msgid "Сутки"
 msgstr "Day"
 
-#: apps/analytics/system_load.py
+#: apps/analytics/system_load.py apps/partners/models.py
 msgid "Неделя"
 msgstr "Week"
 
@@ -508,7 +508,7 @@ msgstr "Bill requests canceled: {updated}."
 msgid "Суммы"
 msgstr "Amounts"
 
-#: apps/billing/admin.py apps/orders/admin.py apps/tables/models.py webapp/staff_views.py
+#: apps/billing/admin.py apps/orders/admin.py apps/tables/models.py webapp/staff_views.py webapp/texts.py
 msgid "Время"
 msgstr "Time"
 
@@ -1236,6 +1236,54 @@ msgstr "refund line"
 msgid "Строки возвратов"
 msgstr "Refund lines"
 
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Пн"
+msgstr "Mon"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Вт"
+msgstr "Tue"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Ср"
+msgstr "Wed"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Чт"
+msgstr "Thu"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Пт"
+msgstr "Fri"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Сб"
+msgstr "Sat"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Вс"
+msgstr "Sun"
+
+#: apps/billing/order_time.py apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
+msgid "Сегодня"
+msgstr "Today"
+
+#: apps/billing/order_time.py
+msgid "Завтра"
+msgstr "Tomorrow"
+
+#: apps/billing/order_time.py bot/handlers/remote_checkout.py webapp/texts.py
+msgid "Как можно скорее"
+msgstr "As soon as possible"
+
+#: apps/billing/order_time.py
+msgid "к {time}"
+msgstr "for {time}"
+
+#: apps/billing/order_time.py
+msgid "к {time}, {day}"
+msgstr "for {time}, {day}"
+
 #: apps/billing/remote_orders.py bot/handlers/order.py
 msgid "самовывоз"
 msgstr "pickup"
@@ -1356,6 +1404,14 @@ msgstr "We are not taking orders now. Opening hours: {hours}."
 msgid "Сейчас заказы не принимаем."
 msgstr "We are not taking orders now."
 
+#: apps/billing/remote_orders.py bot/handlers/remote_checkout.py
+msgid "Выберите время ещё раз."
+msgstr "Choose the time again."
+
+#: apps/billing/remote_orders.py bot/handlers/remote_checkout.py
+msgid "Это время уже недоступно — выберите другое."
+msgstr "This time is no longer available — please pick another."
+
 #: apps/billing/remote_orders.py
 msgid "Номер телефона пустой."
 msgstr "The phone number is empty."
@@ -1391,10 +1447,6 @@ msgstr "This payment option is not available right now — please choose another
 #: apps/billing/remote_orders.py
 msgid "Бонусы в этом заказе не списываются — оформите его без бонусов."
 msgstr "Bonuses cannot be spent on this order — please place it without bonuses."
-
-#: apps/billing/remote_orders.py
-msgid "Выберите время ещё раз."
-msgstr "Choose the time again."
 
 #: apps/billing/remote_orders.py
 msgid "Этот вариант оплаты пересылки сейчас недоступен — выберите другой."
@@ -5171,10 +5223,6 @@ msgid "как можно скорее"
 msgstr "as soon as possible"
 
 #: apps/orders/services.py
-msgid "к {local:%H:%M}"
-msgstr "by {local:%H:%M}"
-
-#: apps/orders/services.py
 msgid "Новый заказ #{public_id}"
 msgstr "New order #{public_id}"
 
@@ -5243,12 +5291,12 @@ msgid "Гость сканирует QR-код стола и заказывае�
 msgstr "The guest scans the table's QR code and orders from the seat. Tables and their QR codes are in “Tables”. Staff calls need tables."
 
 #: apps/partners/admin.py
-msgid "Гость заказывает заранее и забирает сам. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Часы самовывоза — в разделе «Часы работы»."
-msgstr "The guest orders ahead and picks the order up. Switch on at least one payment option; with both on the guest chooses. Pickup hours are in “Opening hours”."
+msgid "Гость заказывает заранее и забирает сам. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Время — «Как можно скорее» или выбранное гостем в часах самовывоза (раздел «Часы работы»)."
+msgstr "The guest orders ahead and picks up. Turn on at least one payment method; if both are on, the guest chooses. Time is “As soon as possible” or one the guest picks within pickup hours (the “Opening hours” section)."
 
 #: apps/partners/admin.py
-msgid "Заказ везёт курьер. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Часы доставки — в разделе «Часы работы»."
-msgstr "A courier brings the order. Switch on at least one payment option; with both on the guest chooses. Delivery hours are in “Opening hours”."
+msgid "Заказ везёт курьер. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Время — «Как можно скорее» или выбранное гостем в часах доставки (раздел «Часы работы»)."
+msgstr "A courier brings the order. Turn on at least one payment method; if both are on, the guest chooses. Time is “As soon as possible” or one the guest picks within delivery hours (the “Opening hours” section)."
 
 #: apps/partners/admin.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
 msgid "Почта"
@@ -5309,10 +5357,6 @@ msgstr "Report"
 #: apps/partners/admin.py
 msgid "Отчёт по сети"
 msgstr "Network report"
-
-#: apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
-msgid "Сегодня"
-msgstr "Today"
 
 #: apps/partners/apps.py apps/partners/models.py
 msgid "Заведения"
@@ -5681,6 +5725,38 @@ msgid "Выключен"
 msgstr "Switched off"
 
 #: apps/partners/models.py
+msgid "10 минут"
+msgstr "10 minutes"
+
+#: apps/partners/models.py
+msgid "15 минут"
+msgstr "15 minutes"
+
+#: apps/partners/models.py
+msgid "20 минут"
+msgstr "20 minutes"
+
+#: apps/partners/models.py
+msgid "30 минут"
+msgstr "30 minutes"
+
+#: apps/partners/models.py
+msgid "1 час"
+msgstr "1 hour"
+
+#: apps/partners/models.py
+msgid "Только сегодня"
+msgstr "Today only"
+
+#: apps/partners/models.py
+msgid "Сегодня и завтра"
+msgstr "Today and tomorrow"
+
+#: apps/partners/models.py
+msgid "3 дня"
+msgstr "3 days"
+
+#: apps/partners/models.py
 msgid "Категории и позиции. Нужен для заказов и быстрых продаж."
 msgstr "Categories and items. Needed for orders and quick sales."
 
@@ -5761,6 +5837,38 @@ msgid "Гость платит на месте наличными или кар�
 msgstr "The guest pays on the spot in cash or by card, and the order goes into work at once."
 
 #: apps/partners/models.py
+msgid "Самовывоз: гость выбирает время"
+msgstr "Pickup: the guest picks a time"
+
+#: apps/partners/models.py
+msgid "Кроме «Как можно скорее» — день и время в часах работы. Выключено — только «Как можно скорее»."
+msgstr "Besides “As soon as possible”, a day and time within opening hours. Off — “As soon as possible” only."
+
+#: apps/partners/models.py
+msgid "Самовывоз: шаг времени"
+msgstr "Pickup: time step"
+
+#: apps/partners/models.py
+msgid "Самовывоз: ближайшее время — через, минут"
+msgstr "Pickup: earliest time, in minutes"
+
+#: apps/partners/models.py
+msgid "Сколько нужно, чтобы заказ был готов. «Как можно скорее» — без этого."
+msgstr "How long the order takes to be ready. “As soon as possible” ignores this."
+
+#: apps/partners/models.py
+msgid "Самовывоз: на сколько дней вперёд"
+msgstr "Pickup: days ahead"
+
+#: apps/partners/models.py
+msgid "Самовывоз: заказ, когда закрыто"
+msgstr "Pickup: ordering while closed"
+
+#: apps/partners/models.py
+msgid "Пока закрыто, гость выбирает время после открытия. Выключено — пока закрыто, заказ не принимается."
+msgstr "While closed, the guest picks a time after opening. Off — no orders while closed."
+
+#: apps/partners/models.py
 msgid "Доставка: оплата переводом заранее"
 msgstr "Delivery: prepaid by transfer"
 
@@ -5771,6 +5879,30 @@ msgstr "Delivery: pay the courier on receipt"
 #: apps/partners/models.py
 msgid "Гость платит курьеру наличными или картой, заказ сразу идёт в работу."
 msgstr "The guest pays the courier in cash or by card, and the order goes into work at once."
+
+#: apps/partners/models.py
+msgid "Доставка: гость выбирает время"
+msgstr "Delivery: the guest picks a time"
+
+#: apps/partners/models.py
+msgid "Доставка: шаг времени"
+msgstr "Delivery: time step"
+
+#: apps/partners/models.py
+msgid "Доставка: ближайшее время — через, минут"
+msgstr "Delivery: earliest time, in minutes"
+
+#: apps/partners/models.py
+msgid "Сколько нужно, чтобы приготовить и довезти. «Как можно скорее» — без этого."
+msgstr "How long it takes to prepare and deliver. “As soon as possible” ignores this."
+
+#: apps/partners/models.py
+msgid "Доставка: на сколько дней вперёд"
+msgstr "Delivery: days ahead"
+
+#: apps/partners/models.py
+msgid "Доставка: заказ, когда закрыто"
+msgstr "Delivery: ordering while closed"
 
 #: apps/partners/models.py
 msgid "Сценарий отправки заказа почтовой службой: гость выбирает службу и отделение, персонал отправляет и вводит ТТН. Без часов работы."
@@ -6243,34 +6375,6 @@ msgstr "Bot @{bot} is already connected to “{venue}”."
 #: apps/partners/onboarding.py
 msgid "Бот @{bot} уже подключён."
 msgstr "Bot @{bot} is already connected."
-
-#: apps/partners/opening_hours.py
-msgid "Пн"
-msgstr "Mon"
-
-#: apps/partners/opening_hours.py
-msgid "Вт"
-msgstr "Tue"
-
-#: apps/partners/opening_hours.py
-msgid "Ср"
-msgstr "Wed"
-
-#: apps/partners/opening_hours.py
-msgid "Чт"
-msgstr "Thu"
-
-#: apps/partners/opening_hours.py
-msgid "Пт"
-msgstr "Fri"
-
-#: apps/partners/opening_hours.py
-msgid "Сб"
-msgstr "Sat"
-
-#: apps/partners/opening_hours.py
-msgid "Вс"
-msgstr "Sun"
 
 #: apps/partners/opening_hours.py
 msgid "ежедневно {hours}"
@@ -7872,18 +7976,6 @@ msgstr "Please open the bot with /start first."
 msgid "Готово, язык бота: {language}."
 msgstr "Done, the bot language is {language}."
 
-#: bot/handlers/remote_checkout.py webapp/views.py
-msgid "Как можно скорее"
-msgstr "As soon as possible"
-
-#: bot/handlers/remote_checkout.py webapp/views.py
-msgid "Через 30 минут"
-msgstr "In 30 minutes"
-
-#: bot/handlers/remote_checkout.py webapp/views.py
-msgid "Через 1 час"
-msgstr "In 1 hour"
-
 #: bot/handlers/remote_checkout.py
 msgid "📱 Поделиться номером"
 msgstr "📱 Share my number"
@@ -8031,6 +8123,30 @@ msgstr "✅ Deliver here"
 #: bot/handlers/remote_checkout.py
 msgid "✏️ Другой адрес"
 msgstr "✏️ Another address"
+
+#: bot/handlers/remote_checkout.py webapp/texts.py
+msgid "🕒 Выбрать время"
+msgstr "🕒 Pick a time"
+
+#: bot/handlers/remote_checkout.py
+msgid "Выберите день."
+msgstr "Pick a day."
+
+#: bot/handlers/remote_checkout.py
+msgid "◀ Раньше"
+msgstr "◀ Earlier"
+
+#: bot/handlers/remote_checkout.py
+msgid "Позже ▶"
+msgstr "Later ▶"
+
+#: bot/handlers/remote_checkout.py
+msgid "← Другой день"
+msgstr "← Another day"
+
+#: bot/handlers/remote_checkout.py
+msgid "{day}: выберите время."
+msgstr "{day}: pick a time."
 
 #: bot/handlers/remote_checkout.py
 msgid "Служба: {carrier_title}"

@@ -1,5 +1,7 @@
 """Guest and staff bot flows for pickup (docs/architecture/PICKUP.md)."""
 
+from datetime import datetime, time
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -13,7 +15,7 @@ from apps.employees.models import EmployeeProfile
 from apps.menu.models import MenuCategory, MenuItem
 from apps.orders.models import Cart, Order
 from apps.orders.services import add_items_to_cart_for_telegram_user
-from apps.partners.models import BotInstance, Partner, PartnerBotSettings
+from apps.partners.models import BotInstance, OpeningHours, Partner, PartnerBotSettings
 from apps.tables.models import Table
 from apps.users.models import GuestProfile, TelegramAccount, User
 from apps.users.services import get_or_create_guest_profile
@@ -25,6 +27,9 @@ from bot.services.runtime import BotRuntimeConfig, register_runtime_configs
 
 GUEST = 7400001
 STAFF = 7400901
+# Wednesday 2026-10-21 in Kyiv: 12:00 and 23:00.
+NOON = datetime(2026, 10, 21, 9, 0, tzinfo=dt_timezone.utc)
+LATE = datetime(2026, 10, 21, 20, 0, tzinfo=dt_timezone.utc)
 
 
 def _user(telegram_id):
@@ -100,6 +105,100 @@ class PickupBotFixture(TestCase):
         GuestProfile.objects.filter(id=self.guest.id).update(phone="+380671234567")
 
 
+class GuestTimeChoiceTests(PickupBotFixture):
+    """PQ-063, step 1 (owner 2026-12-09): «Как можно скорее» or «Выбрать
+    время» — a day, then a time within the module's hours."""
+
+    def setUp(self):
+        super().setUp()
+        self._set_phone()
+        OpeningHours.objects.bulk_create(
+            OpeningHours(partner=self.partner, weekday=day, opens_at=time(10), closes_at=time(22))
+            for day in range(7)
+        )
+        self.at(NOON)
+
+    def at(self, moment):
+        clock = patch("django.utils.timezone.now", return_value=moment)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def _start(self):
+        message = SimpleNamespace(from_user=_user(GUEST), answer=AsyncMock())
+        async_to_sync(remote_checkout.start_remote_checkout)(
+            message, self.bot, Order.Channel.PICKUP
+        )
+        return message
+
+    def _shown(self, callback):
+        call = callback.message.edit_text.call_args
+        buttons = _buttons(call.kwargs["reply_markup"])
+        self.assertTrue(all(len(button.callback_data) <= 64 for button in buttons))
+        return call.args[0], {button.callback_data: button.text for button in buttons}
+
+    def test_as_soon_as_possible_or_a_chosen_time(self):
+        message = self._start()
+        buttons = _buttons(message.answer.call_args.kwargs["reply_markup"])
+        self.assertEqual([(button.text, button.callback_data) for button in buttons][:2],
+                         [("Как можно скорее", "rc:p:t:now"), ("🕒 Выбрать время", "rc:p:w")])
+
+    def test_a_day_then_a_time_then_the_order(self):
+        text, buttons = self._shown(self._press("rc:p:w"))
+        self.assertIn("Выберите день", text)
+        self.assertEqual(buttons["rc:p:d:261021:0"], "Сегодня")
+        self.assertEqual(buttons["rc:p:d:261022:0"], "Завтра")
+
+        text, buttons = self._shown(self._press("rc:p:d:261022:0"))
+        self.assertIn("Завтра: выберите время", text)
+        times = [code for code in buttons if code.startswith("rc:p:t:")]
+        # 10:00 to 21:45 by 15 minutes: 48 times, 24 on a page.
+        self.assertEqual((len(times), times[0], buttons[times[0]]),
+                         (24, "rc:p:t:2610221000", "10:00"))
+        self.assertIn("rc:p:d:261022:1", buttons)
+        self.assertIn("rc:p:w", buttons)
+
+        text, buttons = self._shown(self._press("rc:p:d:261022:1"))
+        self.assertEqual(buttons["rc:p:t:2610222145"], "21:45")
+        self.assertIn("rc:p:d:261022:0", buttons)
+
+        text, buttons = self._shown(self._press("rc:p:t:2610221000"))
+        self.assertIn("Время: завтра, 10:00", text)
+        paid = next(code for code in buttons if code.startswith("rc:p:p:"))
+        self._press(paid)
+        order = Order.objects.get(guest=self.guest)
+        self.assertEqual(order.requested_for,
+                         datetime(2026, 10, 22, 7, 0, tzinfo=dt_timezone.utc))
+
+    def test_a_time_gone_by_is_refused_at_once(self):
+        callback = self._press("rc:p:t:2610211215")
+        self.assertIn("уже недоступно", callback.answer.call_args.args[0])
+        callback.message.edit_text.assert_not_called()
+
+    def test_closed_the_module_may_take_a_time_after_opening(self):
+        self.at(LATE)
+        message = self._start()
+        self.assertIsNone(message.answer.call_args.kwargs.get("reply_markup"))
+
+        PartnerBotSettings.objects.filter(partner=self.partner).update(pickup_when_closed=True)
+        message = self._start()
+        text = message.answer.call_args.args[0]
+        self.assertIn("Завтра: выберите время", text)
+        codes = [button.callback_data
+                 for button in _buttons(message.answer.call_args.kwargs["reply_markup"])]
+        self.assertNotIn("rc:p:t:now", codes)
+        self.assertEqual(codes[0], "rc:p:t:2610221000")
+
+    def test_without_the_choice_only_as_soon_as_possible(self):
+        PartnerBotSettings.objects.filter(partner=self.partner).update(pickup_time_choice=False)
+        message = self._start()
+        codes = [button.callback_data
+                 for button in _buttons(message.answer.call_args.kwargs["reply_markup"])]
+        self.assertEqual(codes, ["rc:p:t:now", "rc:x"])
+        # A «Выбрать время» from before: the step as it is now.
+        _text, buttons = self._shown(self._press("rc:p:w"))
+        self.assertEqual(list(buttons), ["rc:p:t:now", "rc:x"])
+
+
 class GuestPickupFlowTests(PickupBotFixture):
     def test_checkout_without_table_asks_for_the_phone_once(self):
         callback = self._callback("cart:checkout")
@@ -132,7 +231,7 @@ class GuestPickupFlowTests(PickupBotFixture):
 
     def test_summary_shows_requisites_and_placing_creates_the_order(self):
         self._set_phone()
-        callback = self._press("rc:p:t:30")
+        callback = self._press("rc:p:t:now")
 
         text = callback.message.edit_text.call_args.args[0]
         self.assertIn("К оплате переводом: 300.00 грн", text)
@@ -145,7 +244,7 @@ class GuestPickupFlowTests(PickupBotFixture):
 
         order = Order.objects.get(guest=self.guest)
         self.assertEqual(order.channel, Order.Channel.PICKUP)
-        self.assertIsNotNone(order.requested_for)
+        self.assertIsNone(order.requested_for)  # as soon as possible
         self.assertIn(f"#{order.public_id}", placed.message.edit_text.call_args.args[0])
 
     def test_changed_cart_is_caught_before_ordering(self):

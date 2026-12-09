@@ -90,20 +90,28 @@ BOT_SETTINGS_GROUPS = (
     )),
     (_lazy("Самовывоз"), _lazy(
         "Гость заказывает заранее и забирает сам. Включите хотя бы один способ оплаты; "
-        "если включены оба, гость выбирает. Часы самовывоза — в разделе «Часы работы».",
+        "если включены оба, гость выбирает. Время — «Как можно скорее» или выбранное "
+        "гостем в часах самовывоза (раздел «Часы работы»).",
     ), (
         "module_pickup_enabled",
         ("pickup_pay_transfer", "pickup_pay_on_receipt"),
+        "pickup_time_choice",
+        ("pickup_time_step", "pickup_lead_minutes", "pickup_days_ahead"),
+        "pickup_when_closed",
     )),
     (_lazy("Доставка"), _lazy(
         "Заказ везёт курьер. Включите хотя бы один способ оплаты; если включены оба, "
-        "гость выбирает. Часы доставки — в разделе «Часы работы».",
+        "гость выбирает. Время — «Как можно скорее» или выбранное гостем в часах "
+        "доставки (раздел «Часы работы»).",
     ), (
         "module_delivery_enabled",
         ("delivery_pay_transfer", "delivery_pay_on_receipt"),
         "delivery_fee",
         "delivery_free_from",
         "delivery_min_order",
+        "delivery_time_choice",
+        ("delivery_time_step", "delivery_lead_minutes", "delivery_days_ahead"),
+        "delivery_when_closed",
     )),
     (_lazy("Почта"), _lazy(
         "Отправка почтой: гость выбирает службу и способ оплаты пересылки из "
@@ -152,13 +160,19 @@ BOT_SETTINGS_SHOWN_WHEN = {
          "staff_call_hookah_enabled"),
         ("module_staff_call_enabled",),
     ),
-    **dict.fromkeys(("pickup_pay_transfer", "pickup_pay_on_receipt"),
+    **dict.fromkeys(("pickup_pay_transfer", "pickup_pay_on_receipt", "pickup_time_choice"),
                     ("module_pickup_enabled",)),
     **dict.fromkeys(
         ("delivery_pay_transfer", "delivery_pay_on_receipt", "delivery_fee",
-         "delivery_free_from", "delivery_min_order"),
+         "delivery_free_from", "delivery_min_order", "delivery_time_choice"),
         ("module_delivery_enabled",),
     ),
+    # The time's settings (PQ-063) — while the guest may choose a time.
+    **{
+        f"{channel}_{name}": (f"module_{channel}_enabled", f"{channel}_time_choice")
+        for channel in ("pickup", "delivery")
+        for name in ("time_step", "lead_minutes", "days_ahead", "when_closed")
+    },
     **dict.fromkeys(
         ("shipping_nova_poshta", "shipping_ukrposhta", "shipping_meest",
          "shipping_pay_transfer", "shipping_pay_on_receipt", "shipping_cost_carrier",

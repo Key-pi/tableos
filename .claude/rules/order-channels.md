@@ -1,6 +1,7 @@
 ---
 paths:
   - "apps/billing/remote_orders.py"
+  - "apps/billing/order_time.py"
   - "apps/billing/counter_sales.py"
   - "webapp/staff_sales.py"
   - "apps/orders/**"
@@ -46,6 +47,12 @@ paths:
   заказов на гостя (`remote_unpaid_orders_limit`, 2) и автоотмена
   неподтверждённого перевода (`transfer_wait_minutes`, 60; beat
   `billing.cancel_expired_transfer_orders`).
+- **Время заказа (PQ-063, шаг 1):** «Как можно скорее» (пока открыто) или
+  выбранные день и время в часах модуля; шаг, ближайшее время, дни вперёд и
+  заказ, когда закрыто, — настройки модуля (`apps/billing/order_time.py`).
+  Время — код `ГГММДДЧЧММ` во времени заведения; проверять его при
+  оформлении (`check_time_slot`), не доверять присланному. Без
+  `when_closed` закрытый модуль заказов не принимает — как раньше.
 - **Часы и уведомления (PQ-038):** свои часы у самовывоза и доставки
   (`OpeningHours.scope`, без своих — общие); сотрудник выбирает способы
   заказа для уведомлений (`notify_channel_*`). Реквизиты общие.

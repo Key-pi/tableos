@@ -40,7 +40,7 @@ class DiscountInTheBotTests(PickupBotFixture):
         self.addCleanup(patcher.stop)
 
     def summary(self):
-        callback = self._press("rc:p:t:30")
+        callback = self._press("rc:p:t:now")
         return callback.message.edit_text.call_args.args[0], callback
 
     def test_the_summary_shows_the_discount(self):

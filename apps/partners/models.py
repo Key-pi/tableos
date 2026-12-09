@@ -270,6 +270,18 @@ class BotInstance(TimeStampedModel):
         return "invalid"
 
 
+# The time of a pickup or delivery order (PQ-063, step 1).
+TIME_STEP_CHOICES = [
+    (10, _lazy("10 минут")), (15, _lazy("15 минут")), (20, _lazy("20 минут")),
+    (30, _lazy("30 минут")), (60, _lazy("1 час")),
+]
+DAYS_AHEAD_CHOICES = [
+    (0, _lazy("Только сегодня")), (1, _lazy("Сегодня и завтра")), (2, _lazy("3 дня")),
+    (6, _lazy("Неделя")),
+]
+MAX_LEAD_MINUTES = 24 * 60
+
+
 class PartnerBotSettings(TimeStampedModel):
     """Partner-level bot texts, button labels, and lightweight behavior flags."""
 
@@ -368,6 +380,40 @@ class PartnerBotSettings(TimeStampedModel):
         verbose_name=_lazy("Самовывоз: оплата при получении"),
         help_text=_lazy("Гость платит на месте наличными или картой, заказ сразу идёт в работу."),
     )
+    # When the guest may want it (PQ-063, step 1, owner 2026-12-09):
+    # ``apps/billing/order_time.py``.
+    pickup_time_choice = models.BooleanField(
+        default=True,
+        verbose_name=_lazy("Самовывоз: гость выбирает время"),
+        help_text=_lazy(
+            "Кроме «Как можно скорее» — день и время в часах работы. Выключено — только "
+            "«Как можно скорее».",
+        ),
+    )
+    pickup_time_step = models.PositiveSmallIntegerField(
+        default=15,
+        choices=TIME_STEP_CHOICES,
+        verbose_name=_lazy("Самовывоз: шаг времени"),
+    )
+    pickup_lead_minutes = models.PositiveSmallIntegerField(
+        default=20,
+        validators=[MaxValueValidator(MAX_LEAD_MINUTES)],
+        verbose_name=_lazy("Самовывоз: ближайшее время — через, минут"),
+        help_text=_lazy("Сколько нужно, чтобы заказ был готов. «Как можно скорее» — без этого."),
+    )
+    pickup_days_ahead = models.PositiveSmallIntegerField(
+        default=1,
+        choices=DAYS_AHEAD_CHOICES,
+        verbose_name=_lazy("Самовывоз: на сколько дней вперёд"),
+    )
+    pickup_when_closed = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Самовывоз: заказ, когда закрыто"),
+        help_text=_lazy(
+            "Пока закрыто, гость выбирает время после открытия. Выключено — пока закрыто, "
+            "заказ не принимается.",
+        ),
+    )
     delivery_pay_transfer = models.BooleanField(
         default=True,
         verbose_name=_lazy("Доставка: оплата переводом заранее"),
@@ -377,6 +423,42 @@ class PartnerBotSettings(TimeStampedModel):
         default=False,
         verbose_name=_lazy("Доставка: оплата курьеру при получении"),
         help_text=_lazy("Гость платит курьеру наличными или картой, заказ сразу идёт в работу."),
+    )
+    # When the guest may want it (PQ-063, step 1, owner 2026-12-09):
+    # ``apps/billing/order_time.py``.
+    delivery_time_choice = models.BooleanField(
+        default=True,
+        verbose_name=_lazy("Доставка: гость выбирает время"),
+        help_text=_lazy(
+            "Кроме «Как можно скорее» — день и время в часах работы. Выключено — только "
+            "«Как можно скорее».",
+        ),
+    )
+    delivery_time_step = models.PositiveSmallIntegerField(
+        default=15,
+        choices=TIME_STEP_CHOICES,
+        verbose_name=_lazy("Доставка: шаг времени"),
+    )
+    delivery_lead_minutes = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MaxValueValidator(MAX_LEAD_MINUTES)],
+        verbose_name=_lazy("Доставка: ближайшее время — через, минут"),
+        help_text=_lazy(
+            "Сколько нужно, чтобы приготовить и довезти. «Как можно скорее» — без этого.",
+        ),
+    )
+    delivery_days_ahead = models.PositiveSmallIntegerField(
+        default=1,
+        choices=DAYS_AHEAD_CHOICES,
+        verbose_name=_lazy("Доставка: на сколько дней вперёд"),
+    )
+    delivery_when_closed = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Доставка: заказ, когда закрыто"),
+        help_text=_lazy(
+            "Пока закрыто, гость выбирает время после открытия. Выключено — пока закрыто, "
+            "заказ не принимается.",
+        ),
     )
     module_shipping_enabled = models.BooleanField(
         default=False,

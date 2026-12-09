@@ -745,7 +745,15 @@
         (checkout.carriers && checkout.carriers.length ? checkout.carriers[0].code : "");
       if (!form.destination) form.destination = checkout.shipping_destination || "";
       form.shippingCost = checkout.shipping_cost || "";
-      var slots = (checkout.slots || []).map(function (slot) { return slot.code; });
+      // «Как можно скорее» or a chosen time's code (PQ-063): a time gone by
+      // falls back to the first one there is.
+      var slots = [];
+      if (checkout.time) {
+        if (checkout.time.asap) slots.push("now");
+        checkout.time.days.forEach(function (day) {
+          day.times.forEach(function (time) { slots.push(time.code); });
+        });
+      }
       if (slots.indexOf(form.slot) === -1) form.slot = slots[0] || "";
       var modes = (checkout.payment_modes || []).map(function (mode) { return mode.code; });
       if (modes.indexOf(form.payment) === -1) form.payment = modes[0] || "";
@@ -760,6 +768,42 @@
                                      "aria-pressed": String(option.code === current),
                                      onclick: function () { onPick(option.code); } }));
     });
+    return box;
+  }
+
+  // «Когда» (PQ-063): «Как можно скорее» / «Выбрать время» — a day, then a time.
+  function timeChoice(time, note) {
+    var box = el("div");
+    box.appendChild(el("h3", { text: T.time }));
+    var picking = form.slot !== "now";
+    var modes = [];
+    if (time.asap) modes.push({ code: "now", label: T.asap });
+    if (time.days.length) modes.push({ code: "pick", label: T.choose_time });
+    if (modes.length > 1) {
+      box.appendChild(optionChips(modes, picking ? "pick" : "now", function (code) {
+        form.slot = code === "now" ? "now" : time.days[0].times[0].code;
+        renderCheckout();
+      }));
+    }
+    if (note) box.appendChild(el("div", { class: "notice", text: note }));
+    if (!picking) return box;
+    var day = time.days.filter(function (one) {
+      return one.times.some(function (moment) { return moment.code === form.slot; });
+    })[0] || time.days[0];
+    if (time.days.length > 1) {
+      box.appendChild(optionChips(time.days, day.code, function (code) {
+        form.slot = time.days.filter(function (one) { return one.code === code; })[0].times[0].code;
+        renderCheckout();
+      }));
+    }
+    var select = el("select", { onchange: function (event) { form.slot = event.target.value; } });
+    day.times.forEach(function (moment) {
+      select.appendChild(el("option", { value: moment.code, text: moment.label }));
+    });
+    select.value = form.slot;
+    // One day: its name over the times — 10:00 may well be tomorrow's.
+    box.appendChild(el("label", { class: "field" },
+      el("span", { text: time.days.length > 1 ? T.pick_time : day.label }), select));
     return box;
   }
 
@@ -819,9 +863,8 @@
     page.appendChild(contact);
 
     var options = el("div", { class: "section" });
-    if (data.slots && data.slots.length) {
-      options.appendChild(el("h3", { text: T.time }));
-      options.appendChild(optionChips(data.slots, form.slot, function (code) { form.slot = code; renderCheckout(); }));
+    if (data.time && (data.time.asap || data.time.days.length)) {
+      options.appendChild(timeChoice(data.time, data.time_note));
     }
     if (data.closed) options.appendChild(el("div", { class: "warn", text: data.closed }));
     if (data.shipping_cost_options && data.shipping_cost_options.length > 1) {

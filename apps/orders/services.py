@@ -1,7 +1,6 @@
 from collections.abc import Callable
 from decimal import Decimal
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -1341,10 +1340,14 @@ def _order_location_label(order: Order) -> str:
 
 
 def requested_time_label(order: Order) -> str:
+    """«как можно скорее», «к 14:30» today, «к 10:00, чт 22.10» another day
+    (PQ-063): read later too, so never «завтра»."""
+
     if order.requested_for is None:
         return _("как можно скорее")
-    local = order.requested_for.astimezone(ZoneInfo(order.partner.timezone))
-    return _("к {local:%H:%M}", local=local)
+    from apps.billing.order_time import moment_label
+
+    return moment_label(order.partner, order.requested_for)
 
 
 def _staff_notification_recipients(order: Order):
