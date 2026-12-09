@@ -434,7 +434,8 @@ class StaffNotificationCreationTests(TestCase):
                 )
 
         notification = order.staff_notifications.get(employee=self.employee)
-        self.assertEqual(len(callbacks), 1)
+        # The delivery and the table order's signal for the register (Poster, v3.3).
+        self.assertEqual(len(callbacks), 2)
         self.assertEqual(notification.delivery_status, StaffNotification.DeliveryStatus.SENT)
 
     def test_request_staff_assistance_notifies_waiter_and_manager_roles(self):

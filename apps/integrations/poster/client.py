@@ -21,7 +21,8 @@ import httpx
 
 API_BASE = "https://joinposter.com/api/"
 ACCOUNT_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62})$")
-METHOD_RE = re.compile(r"^[A-Za-z]+\.[A-Za-z]+$")
+# ``orders`` — «Создать чек» (``POST /api/orders``, the table, v3.3).
+METHOD_RE = re.compile(r"^(?:[A-Za-z]+\.[A-Za-z]+|orders)$")
 DEFAULT_TIMEOUT = 15.0
 USER_AGENT = "Botera Shop"
 TEMPORARY_STATUSES = {429}

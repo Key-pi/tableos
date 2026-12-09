@@ -73,7 +73,10 @@ paths:
   «сразу в чек», `PosterConnection.table_accept`); дозаказ — отдельный чек;
   официант — из Admin (`services.py:choose_waiter` из прочитанных
   `refresh_waiters`, нужны права `access` у приложения), иначе кто
-  подключил Poster (`selectors.py:table_waiter`). Залы и столы
+  подключил Poster (`selectors.py:table_waiter`). Заказ к столу (v3.3) —
+  сигнал `apps/orders/signals.py` после коммита, `orders.py:build_table_order`,
+  только стол из Poster; одна позиция с тем же выбором — одна строка; до
+  v3.4 касса его не ведёт (`_held_pushes` исключает стол). Залы и столы
   — из Poster (`floor_sync.py`, v3.1): номер стола Botera — ключ QR, не
   меняется; план, название и размеры — Poster (`POSTER_FIELDS`), схему зала
   из Poster в Botera не расставлять; меню и столы читают только свои виды

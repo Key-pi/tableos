@@ -41,6 +41,25 @@ stays as it is.
 
 ``recover_pushes`` (beat) takes again what a lost task or a stopped worker
 left. Lock: only the ``PosterOrderPush`` row.
+
+An order at a table (v3.3, owner 2026-12-09) — a guest's from the bot or the
+Mini App, or the staff's from the tablet (``apps/orders/signals.py``) — goes
+the same way when its table came from Poster (``floor_sync``; a table of
+Botera's own keeps its orders), by Poster's «Создать чек»
+(``POST /api/orders``, ``build_table_order``): a check on that table, each
+order its own check (a second order of the table — a second check, as
+Poster does); the waiter of ``selectors.table_waiter`` (Poster requires
+one); the headcount of the visit; ``autoAccept`` — the venue's setting
+(``PosterConnection.table_accept``), always for the staff's order (accepted
+when made); the guest's phone, when there is one, finds the client and his
+discount at the register; the comment starts with the table — Poster drops
+it while the order waits for «Прийняти» (check of 2026-12-09) — and ends with
+the label. Lines go at the register's prices; one product, variant and
+add-ons twice is one line (Poster refuses duplicates). The answer is the
+check itself (``transaction_id``, no online order); an unclear attempt first
+looks for the label among the day's open checks (``dash.getTransactions``).
+Until v3.4 the register does not hold such an order (statuses, money): Botera's
+staff keep it as before.
 """
 
 from __future__ import annotations
@@ -64,6 +83,7 @@ from apps.integrations.poster.models import (
     PosterRef,
     PosterWebhookEvent,
 )
+from apps.integrations.poster.selectors import table_waiter
 from apps.notifications.services import notify_staff_about_order_problem
 from apps.orders.models import Order, OrderItem
 from apps.orders.services import requested_time_label
@@ -126,8 +146,15 @@ def queue_order(order_id) -> PosterOrderPush | None:
 
     from apps.integrations.poster.tasks import push_order_task
 
-    order = Order.objects.filter(pk=order_id).only("id", "partner_id", "channel").first()
-    if order is None or order.channel not in SERVICE_MODES:
+    order = Order.objects.filter(pk=order_id).only(
+        "id", "partner_id", "channel", "table_id",
+    ).first()
+    if order is None:
+        return None
+    if order.channel == Order.Channel.TABLE:
+        if _poster_table(order) is None:
+            return None  # a table of Botera's own: its orders stay in Botera
+    elif order.channel not in SERVICE_MODES:
         return None
     if not PosterConnection.objects.filter(
         partner_id=order.partner_id, status=PosterConnection.Status.ACTIVE,
@@ -147,6 +174,24 @@ def on_remote_order_placed(sender, order_id, **kwargs) -> None:
     """``apps/billing/signals.py:remote_order_placed``, connected in ``apps.py``."""
 
     queue_order(order_id)
+
+
+def on_table_order_placed(sender, order_id, **kwargs) -> None:
+    """``apps/orders/signals.py:table_order_placed``, connected in ``apps.py``."""
+
+    queue_order(order_id)
+
+
+def _poster_table(order: Order) -> str | None:
+    """The Poster id of the order's table, when the table came from Poster
+    and is there still."""
+
+    if order.table_id is None:
+        return None
+    return PosterRef.objects.filter(
+        partner_id=order.partner_id, kind=Kind.TABLE, object_id=order.table_id,
+        removed_in_poster=False,
+    ).values_list("poster_id", flat=True).first()
 
 
 # --- what is sent -------------------------------------------------------------
@@ -291,6 +336,145 @@ def build_order(order: Order, connection: PosterConnection, language: str) -> di
     return body
 
 
+# --- an order at a table (v3.3) ----------------------------------------------------
+
+
+def _int(value: str):
+    return int(value) if str(value).isdigit() else value
+
+
+def _table_label(order: Order) -> str:
+    table = order.table
+    text = _("Стол {number}", number=table.number)
+    return f"{text} ({table.name})" if table.name else text
+
+
+def _table_comment(order: Order) -> str:
+    parts = [_table_label(order)]
+    if order.comment.strip():
+        parts.append(order.comment.strip())
+    parts.append(label(order))
+    return "\n".join(parts)
+
+
+def _table_products(order: Order, lines: list[OrderItem]) -> list[dict]:
+    """«Создать чек»'s products: Poster ids as numbers, a variant as
+    ``modificatorId``, add-ons as ``modification`` ``[{"id", "count"}]``, the
+    line's comment; one product with the same choice twice is one line —
+    Poster refuses a product twice (check of 2026-12-09)."""
+
+    refs = {
+        (ref.kind, ref.object_id): ref
+        for ref in PosterRef.objects.filter(
+            partner_id=order.partner_id, kind__in=(Kind.PRODUCT, Kind.VARIANT, Kind.MODIFIER),
+        )
+    }
+    merged: dict = {}
+    for line in lines:
+        if line.kind == OrderItem.Kind.DELIVERY_FEE:
+            continue
+        product = refs.get((Kind.PRODUCT, line.menu_item_id))
+        if product is None:
+            raise _refuse(N_("«{name}» нет в меню Poster"), name=line.item_name)
+        modificator = None
+        if line.variant_id:
+            variant = refs.get((Kind.VARIANT, line.variant_id))
+            product_id, _sep, modificator = (variant.poster_id if variant else "").partition(":")
+            if product_id != product.poster_id or not modificator:
+                raise _refuse(N_("вариант «{name}» не из Poster"), name=line.item_name)
+        counts: dict = {}
+        for row in line.modifiers or []:
+            modifier = refs.get((Kind.MODIFIER, _as_uuid(row.get("id"))))
+            _group, _sep, modification_id = (modifier.poster_id if modifier else "").partition(":")
+            if not modification_id:
+                raise _refuse(N_("добавка «{name}» не из Poster"),
+                              name=row.get("name") or line.item_name)
+            counts[modification_id] = counts.get(modification_id, 0) + 1
+        key = (product.poster_id, modificator, tuple(sorted(counts.items())))
+        entry = merged.get(key)
+        if entry is None:
+            entry = merged[key] = {"id": _int(product.poster_id), "count": 0}
+            if modificator:
+                entry["modificatorId"] = _int(modificator)
+            if counts:
+                entry["modification"] = [{"id": _int(mid), "count": count}
+                                         for mid, count in sorted(counts.items())]
+        entry["count"] += line.quantity
+        note = (line.comment or "").strip()
+        if note:
+            entry["comment"] = f"{entry['comment']}; {note}" if entry.get("comment") else note
+    if not merged:
+        raise _refuse(N_("в заказе нет позиций"))
+    return list(merged.values())
+
+
+def build_table_order(order: Order, connection: PosterConnection, language: str) -> dict:
+    """The body of «Создать чек» (``POST /api/orders``) for an order at a table;
+    ``PushRefused`` for what is not sent."""
+
+    from apps.tables.services import visit_headcount
+
+    if order.bonus_spent > 0:
+        raise _refuse(N_("часть заказа оплачена бонусами Botera — такие заказы в Poster пока не "
+                         "передаются"))
+    table_id = _poster_table(order)
+    if table_id is None:
+        raise _refuse(N_("стола нет в Poster"))
+    waiter = table_waiter(connection)
+    if waiter is None:
+        raise _refuse(N_("не выбран официант заказов со стола — выберите его на странице "
+                         "«Poster» в Admin"))
+    products = _table_products(order, list(order.items.all()))
+    visit = order.table_session.visit if order.table_session_id else None
+    guests = visit_headcount(visit) if visit is not None else 0
+    with texts(language):
+        body = {
+            "spotId": _int(str(connection.spot_id)),
+            "tableId": _int(table_id),
+            "waiterId": waiter[0],
+            "guestsCount": max(guests, 1),
+            "serviceMode": 1,
+            # The staff's order is accepted when made; a guest's — as the venue says.
+            "autoAccept": (order.status != Order.Status.NEW
+                           or connection.table_accept == PosterConnection.TableAccept.AUTO),
+            "comment": _table_comment(order),
+            "products": products,
+        }
+        phone = _phone(order.guest.phone) if order.guest_id else ""
+        if phone:
+            body["client"] = {"phone": phone, "firstName": _guest_name(order)}
+    return body
+
+
+def _find_sent_check(client, connection: PosterConnection, order: Order,
+                     push: PosterOrderPush) -> dict | None:
+    """The check «Создать чек» made for this order, if any: the label among
+    the day's open checks of the account."""
+
+    day = timezone.localtime(push.created_at, ZoneInfo(order.partner.timezone))
+    taken = {
+        str(number) for number in PosterOrderPush.objects.filter(
+            partner_id__in=PosterConnection.objects.filter(account=connection.account)
+            .values("partner_id"),
+            transaction_id__isnull=False,
+        ).exclude(pk=push.pk).values_list("transaction_id", flat=True)
+    }
+    rows = client.call("dash.getTransactions", params={
+        "dateFrom": day.strftime("%Y%m%d"), "dateTo": timezone.localtime(
+            timezone.now(), ZoneInfo(order.partner.timezone)).strftime("%Y%m%d"),
+        "status": 1,
+    })
+    for row in rows if isinstance(rows, list) else []:
+        if (
+            isinstance(row, dict)
+            and str(row.get("transaction_id")) not in taken
+            and str(row.get("spot_id")) == str(connection.spot_id)
+            and label(order) in str(row.get("transaction_comment") or row.get("comment") or "")
+        ):
+            return {"id": row.get("transaction_id"), "status": None}
+    return None
+
+
 # --- sending ------------------------------------------------------------------
 
 
@@ -357,6 +541,9 @@ def _refusal(exc: PosterError) -> Reason:
     if exc.code == 210:
         return Reason(N_("в Poster у позиции не выбрана обязательная добавка ({reason})"),
                       {"reason": exc.message})
+    if exc.code == 164:
+        return Reason(N_("Poster не принял официанта заказов со стола ({reason})"),
+                      {"reason": exc.message})
     return Reason(N_("Poster отказал: {reason}"), {"reason": exc.message})
 
 
@@ -379,6 +566,9 @@ def push_order(push_id) -> str:
     settings = PartnerBotSettings.objects.filter(partner_id=order.partner_id).first()
     language = main_language(settings)
 
+    if order.channel == Order.Channel.TABLE:
+        return _push_table_order(push, previous, order, connection, token, language)
+
     # Network only from here, outside any transaction.
     with PosterClient(token) as client:
         try:
@@ -398,6 +588,31 @@ def push_order(push_id) -> str:
     if not isinstance(answer, dict) or not answer.get("incoming_order_id"):
         return _unclear(push.pk, order, "Poster answered without incoming_order_id")
     return _sent(push.pk, answer)
+
+
+def _push_table_order(push: PosterOrderPush, previous: str, order: Order,
+                      connection: PosterConnection, token: str, language: str) -> str:
+    """«Создать чек» for an order at a table (v3.3); network outside any
+    transaction, as above."""
+
+    with PosterClient(token) as client:
+        try:
+            if previous == Push.UNKNOWN:
+                found = _find_sent_check(client, connection, order, push)
+                if found is not None:
+                    return _sent(push.pk, {"transaction_id": found["id"]})
+            try:
+                body = build_table_order(order, connection, language)
+            except PushRefused as exc:
+                return _fail(push.pk, order, exc.reason)
+            answer = client.call("orders", body=body)
+        except PosterError as exc:
+            if exc.temporary:
+                return _unclear(push.pk, order, exc.message)
+            return _fail(push.pk, order, _refusal(exc))
+    if not isinstance(answer, dict) or not _number(answer.get("id")):
+        return _unclear(push.pk, order, "Poster answered without the check's id")
+    return _sent(push.pk, {"transaction_id": answer["id"], "status": answer.get("status")})
 
 
 # --- the result -------------------------------------------------------------------
@@ -421,10 +636,13 @@ def _sent(push_id, answer: dict) -> str:
         push.sent_at = timezone.now()
         push.incoming_order_id = _number(answer.get("incoming_order_id"))
         push.transaction_id = _number(answer.get("transaction_id"))
+        if push.incoming_order_id is None and "status" in answer:
+            # «Создать чек» (a table, v3.3): 0 — waits for «Прийняти», 1 — in the check.
+            push.poster_status = _number(answer.get("status"))
         push.last_error = ""
         push.save(update_fields=[
-            "status", "sent_at", "incoming_order_id", "transaction_id", "last_error",
-            "updated_at",
+            "status", "sent_at", "incoming_order_id", "transaction_id", "poster_status",
+            "last_error", "updated_at",
         ])
     return Push.SENT
 

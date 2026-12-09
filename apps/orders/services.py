@@ -17,6 +17,7 @@ from apps.menu.translations import line_name_in, line_names_in
 from apps.notifications.models import StaffNotification
 from apps.notifications.services import deliver_staff_notification, send_guest_order_status_update
 from apps.orders.models import Cart, CartItem, Order, OrderItem, OrderStatusHistory
+from apps.orders.signals import announce_table_order
 from apps.partners.languages import speaking_to_employee
 from apps.partners.models import PartnerBotSettings
 from apps.tables.models import TableSession
@@ -385,6 +386,10 @@ def create_order(
     )
     if notify_staff:
         _create_staff_notifications_for_order_created(order)
+    if channel == Order.Channel.TABLE:
+        # The register of the venue may take it (Poster, v3.3) — after the commit.
+        order_id = order.pk
+        transaction.on_commit(lambda: announce_table_order(order_id))
     return order
 
 

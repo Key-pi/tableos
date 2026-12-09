@@ -3032,6 +3032,18 @@ msgstr "part of the order was paid with Botera bonuses — such orders are not s
 msgid "у гостя нет телефона"
 msgstr "the guest has no phone"
 
+#: apps/integrations/poster/orders.py apps/tables/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_billing.py webapp/staff_views.py webapp/texts.py webapp/views.py
+msgid "Стол {number}"
+msgstr "Table {number}"
+
+#: apps/integrations/poster/orders.py
+msgid "стола нет в Poster"
+msgstr "the table is not in Poster"
+
+#: apps/integrations/poster/orders.py
+msgid "не выбран официант заказов со стола — выберите его на странице «Poster» в Admin"
+msgstr "no waiter of table orders is chosen — choose one on the «Poster» page in Admin"
+
 #: apps/integrations/poster/orders.py
 msgid "Poster не принял телефон гостя ({reason})"
 msgstr "Poster did not accept the guest's phone ({reason})"
@@ -3039,6 +3051,10 @@ msgstr "Poster did not accept the guest's phone ({reason})"
 #: apps/integrations/poster/orders.py
 msgid "в Poster у позиции не выбрана обязательная добавка ({reason})"
 msgstr "in Poster a required add-on of an item is not chosen ({reason})"
+
+#: apps/integrations/poster/orders.py
+msgid "Poster не принял официанта заказов со стола ({reason})"
+msgstr "Poster did not take the waiter of table orders ({reason})"
 
 #: apps/integrations/poster/orders.py
 msgid "Poster отказал: {reason}"
@@ -6503,10 +6519,6 @@ msgstr "Shape"
 #: apps/tables/models.py
 msgid "стол"
 msgstr "table"
-
-#: apps/tables/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_billing.py webapp/staff_views.py webapp/texts.py webapp/views.py
-msgid "Стол {number}"
-msgstr "Table {number}"
 
 #: apps/tables/models.py
 msgid "Идёт"

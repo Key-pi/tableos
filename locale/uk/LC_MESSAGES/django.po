@@ -3032,6 +3032,18 @@ msgstr "частину замовлення оплачено бонусами Bo
 msgid "у гостя нет телефона"
 msgstr "у гостя немає телефону"
 
+#: apps/integrations/poster/orders.py apps/tables/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_billing.py webapp/staff_views.py webapp/texts.py webapp/views.py
+msgid "Стол {number}"
+msgstr "Стіл {number}"
+
+#: apps/integrations/poster/orders.py
+msgid "стола нет в Poster"
+msgstr "столу немає в Poster"
+
+#: apps/integrations/poster/orders.py
+msgid "не выбран официант заказов со стола — выберите его на странице «Poster» в Admin"
+msgstr "не обрано офіціанта замовлень зі столу — оберіть його на сторінці «Poster» в Admin"
+
 #: apps/integrations/poster/orders.py
 msgid "Poster не принял телефон гостя ({reason})"
 msgstr "Poster не прийняв телефон гостя ({reason})"
@@ -3039,6 +3051,10 @@ msgstr "Poster не прийняв телефон гостя ({reason})"
 #: apps/integrations/poster/orders.py
 msgid "в Poster у позиции не выбрана обязательная добавка ({reason})"
 msgstr "у Poster у позиції не вибрано обов'язкову добавку ({reason})"
+
+#: apps/integrations/poster/orders.py
+msgid "Poster не принял официанта заказов со стола ({reason})"
+msgstr "Poster не прийняв офіціанта замовлень зі столу ({reason})"
 
 #: apps/integrations/poster/orders.py
 msgid "Poster отказал: {reason}"
@@ -6503,10 +6519,6 @@ msgstr "Форма"
 #: apps/tables/models.py
 msgid "стол"
 msgstr "стіл"
-
-#: apps/tables/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_billing.py webapp/staff_views.py webapp/texts.py webapp/views.py
-msgid "Стол {number}"
-msgstr "Стіл {number}"
 
 #: apps/tables/models.py
 msgid "Идёт"

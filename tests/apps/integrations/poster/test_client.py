@@ -71,10 +71,38 @@ class CallTests(SimpleTestCase):
             return httpx.Response(200, json={"response": []})
 
         client = _client(handler)
-        for bad in ("../auth", "spots.getSpots?x=1", "spots/getSpots", "", "spots."):
+        for bad in ("../auth", "spots.getSpots?x=1", "spots/getSpots", "", "spots.",
+                    "orders/1", "ordersx", "Orders"):
             with self.subTest(method=bad), self.assertRaises(ValueError):
                 client.call(bad)
         self.assertEqual(calls, [])
+
+    def test_create_check_is_posted_to_orders(self):
+        """«Создать чек» (the table, v3.3) — ``POST /api/orders`` with JSON."""
+
+        seen = {}
+
+        def handler(request):
+            seen["request"] = request
+            return httpx.Response(200, json={"response": {"id": 66, "status": 0}})
+
+        result = _client(handler).call("orders", body={"spotId": 1, "tableId": 10})
+        self.assertEqual(seen["request"].url.path, "/api/orders")
+        self.assertEqual(seen["request"].method, "POST")
+        self.assertEqual(result, {"id": 66, "status": 0})
+
+    def test_create_checks_refusal_is_an_error(self):
+        """Poster refuses «Создать чек» with HTTP 404 and its own shape (check 2026-12-09)."""
+
+        def handler(request):
+            return httpx.Response(404, json={"error": 99,
+                                             "message": "products cannot be duplicated"})
+
+        with self.assertRaises(PosterError) as caught:
+            _client(handler).call("orders", body={"spotId": 1})
+        error = caught.exception
+        self.assertEqual((error.code, error.message, error.temporary),
+                         (99, "products cannot be duplicated", False))
 
 
 class TokenStaysOutOfLogsTests(SimpleTestCase):

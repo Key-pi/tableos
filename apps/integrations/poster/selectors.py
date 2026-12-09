@@ -293,9 +293,11 @@ CHECK_REMOVED, CHECK_REJECTED, ONLINE_REJECTED = 3, 4, 7
 
 
 def _held_pushes():
+    # An order at a table goes to the register since v3.3, but the register
+    # holds it (statuses, money) only from v3.4: until then Botera's staff do.
     return PosterOrderPush.objects.exclude(status=PosterOrderPush.Status.FAILED).exclude(
         check_status__in=(CHECK_REMOVED, CHECK_REJECTED),
-    ).exclude(poster_status=ONLINE_REJECTED).filter(
+    ).exclude(poster_status=ONLINE_REJECTED).exclude(order__channel="table").filter(
         Exists(PosterConnection.objects.filter(
             partner_id=OuterRef("partner_id"), status=PosterConnection.Status.ACTIVE,
         )),
