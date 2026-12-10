@@ -34,7 +34,7 @@ class Page:
     icon: str
     title: object = None  # the model's plural name by default
     add: bool = False  # «+» next to it
-    module: str = ""  # PartnerBotSettings flag that must be on
+    module: str = ""  # PartnerBotSettings flag that must be on ("a|b": any of them)
     single: bool = False  # the venue's one record opens as a form
     needs_record: bool = False  # a venue sees it only when it has its record
     badge: str = ""  # dotted path of a counter (request -> int | "")
@@ -67,10 +67,13 @@ GROUPS = (
         Page("menu.menucategory", "category", add=True),
         Page("menu.modifiergroup", "tune", add=True, module="module_options_enabled"),
         Page("menu.menubadge", "sell", add=True, module="module_showcase_enabled"),
+        Page("menu.techcard", "receipt", add=True, module="module_tech_cards_enabled"),
     )),
     # The module «Склад» (warehouse step 1, PQ-064): its own right «Склад».
     (_lazy("Склад"), (
-        Page("menu.stockitem", "inventory", add=True, module="module_stock_enabled"),
+        # Ingredients of tech cards too, without «Склад» (step 3).
+        Page("menu.stockitem", "inventory", add=True,
+             module="module_stock_enabled|module_tech_cards_enabled"),
         Page("menu.stockreceipt", "move_to_inbox", add=True, module="module_stock_enabled"),
         Page("menu.stockwriteoff", "delete_sweep", add=True, module="module_stock_enabled"),
         Page("menu.stockinventory", "fact_check", add=True, module="module_stock_enabled"),
@@ -144,7 +147,8 @@ TABS = (
     ("billing.payment", "billing.refund"),
     ("tables.table", "tables.hall", "tables.reservation", "tables.tablevisit",
      "tables.tablesession"),
-    ("menu.menuitem", "menu.menucategory", "menu.modifiergroup", "menu.menubadge"),
+    ("menu.menuitem", "menu.menucategory", "menu.modifiergroup", "menu.menubadge",
+     "menu.techcard"),
     ("menu.stockitem", "menu.stockreceipt", "menu.stockwriteoff", "menu.stockinventory",
      "menu.stockmovement"),
     ("users.guestprofile", "bonuses.bonustransaction",
@@ -210,7 +214,7 @@ def _modules_on(request) -> set[str] | None:
     if partner_id is None:
         result = None if request.user.is_superuser else set()
     else:
-        flags = sorted(set(MODULE_OF.values()))
+        flags = sorted({flag for value in MODULE_OF.values() for flag in value.split("|")})
         settings = apps.get_model("partners", "PartnerBotSettings")
         row = settings.objects.filter(partner_id=partner_id).values(*flags).first()
         result = {flag for flag, on in (row or {}).items() if on}
@@ -230,7 +234,7 @@ def _shown(request, label: str, *, menu: bool) -> bool:
         return False
     module = MODULE_OF.get(label)
     modules = _modules_on(request)
-    return not module or modules is None or module in modules
+    return not module or modules is None or bool(set(module.split("|")) & modules)
 
 
 def _single_link(request, model_admin, *, needs_record: bool) -> str | None:

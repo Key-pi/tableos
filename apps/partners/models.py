@@ -325,6 +325,17 @@ class PartnerBotSettings(TimeStampedModel):
             "ценой закупки, списания и инвентаризации. Требует меню.",
         ),
     )
+    # Warehouse step 3 (PQ-064, owner 2026-12-10): its own module, works
+    # without «Склад» (the recipe and its cost only).
+    module_tech_cards_enabled = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Техкарты"),
+        help_text=_lazy(
+            "Состав позиций, вариантов и добавок из ингредиентов, себестоимость и наценка. "
+            "Цена ингредиента — со «Складом» средняя из приходов, без него — та, что указана "
+            "у ингредиента. Требует меню.",
+        ),
+    )
     module_tables_enabled = models.BooleanField(
         default=False,
         verbose_name=_lazy("Столы и QR-сессии"),

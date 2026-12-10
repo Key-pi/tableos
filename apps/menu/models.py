@@ -588,6 +588,14 @@ class StockItem(PartnerBoundModel):
     menu_named = models.BooleanField(
         default=False, editable=False, verbose_name=_lazy("Имя — как у позиции меню"),
     )
+    # Tech cards without «Склад» (step 3, owner 2026-12-10): the owner's price.
+    price = models.DecimalField(
+        max_digits=14, decimal_places=4, null=True, blank=True,
+        validators=[MinValueValidator(Decimal(0))],
+        verbose_name=_lazy("Цена за единицу"),
+        help_text=_lazy("Для себестоимости в техкартах, пока модуль «Склад» выключен; со "
+                        "«Складом» — средняя цена приходов."),
+    )
     # The average purchase price of what is left (a receipt recounts it).
     cost = models.DecimalField(
         max_digits=14, decimal_places=4, default=0, editable=False,
@@ -802,4 +810,95 @@ class StockDocumentLine(PartnerBoundModel):
     def save(self, *args, **kwargs):
         if self.document_id and not self.partner_id:
             self.partner_id = self.document.partner_id
+        return super().save(*args, **kwargs)
+
+
+class TechCard(PartnerBoundModel):
+    """What one portion is made of (warehouse step 3, PQ-064, module
+    «Техкарты»): of an item, of a variant (its own replaces the item's) or
+    of an add-on (added to the portion). ``apps/menu/tech_cards.py`` counts
+    its cost; selling takes the ingredients later (step 4)."""
+
+    item = models.ForeignKey(
+        MenuItem, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="tech_cards", verbose_name=_lazy("Позиция"),
+    )
+    variant = models.ForeignKey(
+        MenuItemVariant, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="tech_cards", verbose_name=_lazy("Вариант"),
+        help_text=_lazy("Своя техкарта варианта; без неё вариант готовят по техкарте позиции."),
+    )
+    modifier = models.ForeignKey(
+        Modifier, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="tech_cards", verbose_name=_lazy("Добавка"),
+        help_text=_lazy("Прибавляется к порции, когда гость её выбрал."),
+    )
+    comment = models.TextField(
+        blank=True, verbose_name=_lazy("Как готовить"),
+        help_text=_lazy("Для персонала: порядок, температура, подача."),
+    )
+
+    class Meta:
+        verbose_name = _lazy("техкарта")
+        verbose_name_plural = _lazy("Техкарты")
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(item__isnull=False, modifier__isnull=True)
+                    | Q(item__isnull=True, variant__isnull=True, modifier__isnull=False)
+                ),
+                name="tech_card_item_or_modifier",
+            ),
+            models.UniqueConstraint(
+                fields=["item"], condition=Q(variant__isnull=True, item__isnull=False),
+                name="tech_card_one_per_item",
+            ),
+            models.UniqueConstraint(
+                fields=["variant"], condition=Q(variant__isnull=False),
+                name="tech_card_one_per_variant",
+            ),
+            models.UniqueConstraint(
+                fields=["modifier"], condition=Q(modifier__isnull=False),
+                name="tech_card_one_per_modifier",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        if self.modifier_id:
+            return venue_label(self, str(self.modifier))
+        if self.variant_id:
+            return venue_label(self, str(self.variant))
+        return venue_label(self, self.item.name if self.item_id else "—")
+
+
+class TechCardLine(PartnerBoundModel):
+    """One ingredient of a tech card: how much of a stock item one portion
+    takes, in the stock item's unit (one number, owner 2026-12-10)."""
+
+    card = models.ForeignKey(
+        TechCard, on_delete=models.CASCADE, related_name="lines",
+        verbose_name=_lazy("Техкарта"),
+    )
+    stock_item = models.ForeignKey(
+        StockItem, on_delete=models.RESTRICT, related_name="tech_lines",
+        verbose_name=_lazy("Ингредиент"),
+    )
+    amount = models.DecimalField(
+        max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))],
+        verbose_name=_lazy("На порцию"), help_text=_lazy("В единице ингредиента: г, мл, шт."),
+    )
+    sort_order = models.PositiveIntegerField(default=100, verbose_name=_lazy("Порядок"))
+
+    class Meta:
+        verbose_name = _lazy("ингредиент техкарты")
+        verbose_name_plural = _lazy("Состав")
+        ordering = ["sort_order", "created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.stock_item.name}: {self.amount}"
+
+    def save(self, *args, **kwargs):
+        if self.card_id and not self.partner_id:
+            self.partner_id = self.card.partner_id
         return super().save(*args, **kwargs)

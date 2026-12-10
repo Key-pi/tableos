@@ -37,9 +37,12 @@ from apps.menu.models import (
     StockMovement,
     StockReceipt,
     StockWriteOff,
+    TechCard,
+    TechCardLine,
 )
 from apps.menu.options import options_on
 from apps.menu.stock import choose_stock_item, count_stock, ensure_stock_items, left
+from apps.menu.tech_cards import card_costing
 from apps.menu.translations import fields_of, set_translation, translation_languages
 from apps.menu.warehouse import WarehouseError, post_document, shown
 from apps.orders.kitchen import missing_screen_warnings
@@ -817,10 +820,10 @@ class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
     pieces. «Осталось мало» is each one's own (step 2)."""
 
     admin_section = AdminSection.WAREHOUSE
-    list_display = ("name", "unit", "left", "low_level", "cost", "menu_row", "partner")
+    list_display = ("name", "unit", "left", "low_level", "cost", "price", "menu_row", "partner")
     list_filter = ("partner", StockItemStateFilter, "unit")
     search_fields = ("name",)
-    fields = ("partner", "name", "unit", "low_level", "left", "cost", "menu_row")
+    fields = ("partner", "name", "unit", "low_level", "price", "left", "cost", "menu_row")
     readonly_fields = ("left", "cost", "menu_row")
 
     def get_queryset(self, request):
@@ -986,6 +989,105 @@ class StockWriteOffAdmin(StockDocumentAdmin):
 class StockInventoryAdmin(StockDocumentAdmin):
     search_fields = ("comment", "lines__stock_item__name")
     inlines = [InventoryLineInline]
+
+
+# --- «Техкарты» (warehouse step 3, PQ-064) -----------------------------------
+
+
+class TechCardLineInline(SectionInlineMixin, TabularInline):
+    admin_section = AdminSection.MENU
+    model = TechCardLine
+    fields = ("stock_item", "amount", "sort_order")
+    extra = 1
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "stock_item":
+            page = self.admin_site._registry[self.parent_model]
+            kwargs["queryset"] = page._scoped_related_queryset(
+                request=request, queryset=StockItem.objects.all()
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class TechCardForm(forms.ModelForm):
+    class Meta:
+        model = TechCard
+        fields = ("partner", "item", "variant", "modifier", "comment")
+
+    def clean(self):
+        data = super().clean()
+        item, variant, modifier = (data.get(name) for name in ("item", "variant", "modifier"))
+        if variant is not None:
+            if item is not None and item != variant.item:
+                raise forms.ValidationError(_("Вариант — другой позиции."))
+            data["item"] = self.instance.item = variant.item
+        if modifier is not None and (data.get("item") or variant):
+            raise forms.ValidationError(_("Техкарта — для позиции или варианта, или для добавки."))
+        if modifier is None and data.get("item") is None:
+            raise forms.ValidationError(_("Выберите позицию, вариант или добавку."))
+        return data
+
+
+@admin.register(TechCard)
+class TechCardAdmin(VenueFormMixin, ScopedAdminMixin):
+    """«Техкарты»: what a portion is made of and what it costs (module
+    «Техкарты»). A variant's own card replaces the item's; an add-on's is
+    added to the portion (``apps/menu/tech_cards.py``)."""
+
+    admin_section = AdminSection.MENU
+    form = TechCardForm
+    list_display = ("target", "lines_count", "cost", "price", "markup", "partner")
+    list_filter = ("partner",)
+    search_fields = ("item__name", "variant__name", "modifier__name")
+    fields = ("partner", "item", "variant", "modifier", "comment", "costing_view")
+    readonly_fields = ("costing_view",)
+    inlines = [TechCardLineInline]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            "item", "variant__item", "modifier__group"
+        ).annotate(lines_total=Count("lines"))
+
+    def _costing(self, obj):
+        cached = getattr(obj, "_costing", None)
+        if cached is None:
+            cached = obj._costing = card_costing(obj, stock_on=stock_levels.stock_on(
+                obj.partner_id
+            ))
+        return cached
+
+    @admin.display(description=_lazy("Для чего"))
+    def target(self, obj):
+        return obj.modifier or obj.variant or obj.item
+
+    @admin.display(description=_lazy("Ингредиентов"), ordering="lines_total")
+    def lines_count(self, obj):
+        return obj.lines_total
+
+    @admin.display(description=_lazy("Себестоимость"))
+    def cost(self, obj):
+        return self._costing(obj).cost
+
+    @admin.display(description=_lazy("Цена"))
+    def price(self, obj):
+        return self._costing(obj).price
+
+    @admin.display(description=_lazy("Наценка"))
+    def markup(self, obj):
+        markup = self._costing(obj).markup
+        return "—" if markup is None else f"{markup}%"
+
+    @admin.display(description=_lazy("Себестоимость и наценка"))
+    def costing_view(self, obj):
+        if obj is None or obj.pk is None:
+            return _("Сохраните техкарту — здесь появится себестоимость порции.")
+        costing = self._costing(obj)
+        share = "—" if costing.cost_share is None else f"{costing.cost_share}%"
+        return _(
+            "Себестоимость {cost}, цена {price}, наценка {markup}, доля себестоимости в "
+            "цене {share}.", cost=costing.cost, price=costing.price, markup=self.markup(obj),
+            share=share,
+        )
 
 
 class ModifierInline(PosterRowsInlineMixin, TranslatedInlineMixin, SectionInlineMixin,
