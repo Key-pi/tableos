@@ -964,7 +964,7 @@ msgstr "Order line"
 msgid "Позиция"
 msgstr "Item"
 
-#: apps/billing/models.py apps/menu/models.py apps/orders/models.py
+#: apps/billing/models.py apps/menu/admin.py apps/menu/models.py apps/orders/models.py
 msgid "Цена"
 msgstr "Price"
 
@@ -3685,6 +3685,46 @@ msgid "Документ проведён, остатки изменились."
 msgstr "Document posted, stock levels changed."
 
 #: apps/menu/admin.py
+msgid "Вариант — другой позиции."
+msgstr "The variant belongs to another item."
+
+#: apps/menu/admin.py
+msgid "Техкарта — для позиции или варианта, или для добавки."
+msgstr "A tech card is for an item or a variant, or for an add-on."
+
+#: apps/menu/admin.py
+msgid "Выберите позицию, вариант или добавку."
+msgstr "Choose an item, a variant or an add-on."
+
+#: apps/menu/admin.py apps/partners/models.py
+msgid "Для чего"
+msgstr "Applies to"
+
+#: apps/menu/admin.py
+msgid "Ингредиентов"
+msgstr "Ingredients"
+
+#: apps/menu/admin.py
+msgid "Себестоимость"
+msgstr "Cost"
+
+#: apps/menu/admin.py
+msgid "Наценка"
+msgstr "Markup"
+
+#: apps/menu/admin.py
+msgid "Себестоимость и наценка"
+msgstr "Cost and markup"
+
+#: apps/menu/admin.py
+msgid "Сохраните техкарту — здесь появится себестоимость порции."
+msgstr "Save the tech card to see the cost of a portion here."
+
+#: apps/menu/admin.py
+msgid "Себестоимость {cost}, цена {price}, наценка {markup}, доля себестоимости в цене {share}."
+msgstr "Cost {cost}, price {price}, markup {markup}, cost share of the price {share}."
+
+#: apps/menu/admin.py
 msgid "Гость выбирает добавки, пока включён модуль «Варианты и добавки». Группа без добавок в наличии не показывается."
 msgstr "Guests choose add-ons while the “Variants and add-ons” module is on. A group with no add-ons in stock is not shown."
 
@@ -4153,6 +4193,14 @@ msgid "Имя — как у позиции меню"
 msgstr "Named after its menu item"
 
 #: apps/menu/models.py
+msgid "Цена за единицу"
+msgstr "Price per unit"
+
+#: apps/menu/models.py
+msgid "Для себестоимости в техкартах, пока модуль «Склад» выключен; со «Складом» — средняя цена приходов."
+msgstr "For the cost in tech cards while the «Warehouse» module is off; with it — the average receipt price."
+
+#: apps/menu/models.py
 msgid "Себестоимость единицы"
 msgstr "Unit cost"
 
@@ -4295,6 +4343,54 @@ msgstr "document line"
 #: apps/menu/models.py
 msgid "Строки"
 msgstr "Lines"
+
+#: apps/menu/models.py
+msgid "Своя техкарта варианта; без неё вариант готовят по техкарте позиции."
+msgstr "The variant's own tech card; without it the variant follows the item's card."
+
+#: apps/menu/models.py
+msgid "Прибавляется к порции, когда гость её выбрал."
+msgstr "Added to the portion when the guest chose it."
+
+#: apps/menu/models.py
+msgid "Как готовить"
+msgstr "How to make it"
+
+#: apps/menu/models.py
+msgid "Для персонала: порядок, температура, подача."
+msgstr "For the staff: steps, temperature, serving."
+
+#: apps/menu/models.py
+msgid "техкарта"
+msgstr "tech card"
+
+#: apps/menu/models.py apps/partners/models.py
+msgid "Техкарты"
+msgstr "Tech cards"
+
+#: apps/menu/models.py
+msgid "Техкарта"
+msgstr "Tech card"
+
+#: apps/menu/models.py
+msgid "Ингредиент"
+msgstr "Ingredient"
+
+#: apps/menu/models.py
+msgid "На порцию"
+msgstr "Per portion"
+
+#: apps/menu/models.py
+msgid "В единице ингредиента: г, мл, шт."
+msgstr "In the ingredient's unit: g, ml, pcs."
+
+#: apps/menu/models.py
+msgid "ингредиент техкарты"
+msgstr "tech card ingredient"
+
+#: apps/menu/models.py
+msgid "Состав"
+msgstr "Ingredients"
 
 #: apps/menu/options.py
 msgid "Варианты и добавки сейчас не выбираются."
@@ -6117,6 +6213,10 @@ msgid "Остатки позиций и вариантов с отметкой �
 msgstr "Stock of items and variants marked «Track stock»: an order takes it at checkout, a cancel gives it back, a sale at the register takes it; the guest sees «out of stock» and «only a few left». The «Warehouse» section has goods and ingredients, receipts with purchase prices, write-offs and stocktakes. Needs the menu."
 
 #: apps/partners/models.py
+msgid "Состав позиций, вариантов и добавок из ингредиентов, себестоимость и наценка. Цена ингредиента — со «Складом» средняя из приходов, без него — та, что указана у ингредиента. Требует меню."
+msgstr "What items, variants and add-ons are made of, their cost and markup. An ingredient's price is the average of receipts with «Warehouse», else the one written on it. Needs the menu."
+
+#: apps/partners/models.py
 msgid "Столы и QR-сессии"
 msgstr "Tables and QR sessions"
 
@@ -6595,10 +6695,6 @@ msgstr "Sunday"
 #: apps/partners/models.py
 msgid "Общие (для всех модулей)"
 msgstr "General (all modules)"
-
-#: apps/partners/models.py
-msgid "Для чего"
-msgstr "Applies to"
 
 #: apps/partners/models.py
 msgid "Свои часы модуля. Если у модуля своих часов нет, действуют общие; если нет и общих — модуль работает всегда."

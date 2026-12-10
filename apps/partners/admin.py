@@ -67,6 +67,7 @@ BOT_SETTINGS_GROUPS = (
         "module_showcase_enabled",
         "module_options_enabled",
         "module_stock_enabled",
+        "module_tech_cards_enabled",
         "allow_menu_without_session",
         "max_menu_items_per_category_message",
     )),
