@@ -12,6 +12,15 @@ portion has a card — the card wins over the row's own goods —
 (``apps/menu/stock.py:reserve_for_order``); with «Блюдо — «нет в наличии»…»
 (``tech_cards_hide_short``, off by default) a dish short of an ingredient
 is out for guests and online checkout (``mark_dishes``), the till may sell.
+
+Step 5 (owner 2026-12-10): a semi-finished stock item (a sauce, dough, a
+tobacco mix) has its own card for a batch with its output and is made in
+advance — «Приготовление» (``apps/menu/warehouse.py:post_document``) writes
+off what it is made of, below zero if need be, and puts it in stock; a dish
+takes it as any ingredient. It may be made of other semi-finished ones, of
+any depth, never of itself (``check_ingredient``). Without «Склад» a unit of
+it costs what its batch is made of over the output; with «Склад» — the
+average of what was made, as receipts do for the rest.
 """
 
 from __future__ import annotations
@@ -19,7 +28,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
+from core.i18n import _
+
 CENT = Decimal("0.01")
+UNIT_PLACES = Decimal("0.0001")
+
+
+class TechCardError(Exception):
+    """A card cannot be so (the message is for the owner)."""
 
 
 def tech_cards_on(partner_id) -> bool:
@@ -30,13 +46,65 @@ def tech_cards_on(partner_id) -> bool:
     ).exists()
 
 
-def unit_cost(stock_item, *, stock_on: bool) -> Decimal:
-    """What one unit of an ingredient costs: receipts' average with «Склад»,
-    else the owner's price (none — 0)."""
+def recipe_of(stock_item):
+    """A semi-finished stock item's card (None — it is not one)."""
+
+    from apps.menu.models import TechCard
+
+    return TechCard.objects.filter(product_id=getattr(stock_item, "pk", stock_item)).first()
+
+
+def unit_cost(stock_item, *, stock_on: bool, _seen: frozenset = frozenset()) -> Decimal:
+    """What one unit of an ingredient costs: receipts' (and productions')
+    average with «Склад»; else the owner's price (none — 0), and for a
+    semi-finished one what its batch is made of over the output."""
 
     if stock_on:
         return Decimal(stock_item.cost)
+    recipe = recipe_of(stock_item) if stock_item.pk not in _seen else None
+    if recipe is not None:
+        seen = _seen | {stock_item.pk}
+        batch = sum(
+            (line.amount * unit_cost(line.stock_item, stock_on=False, _seen=seen)
+             for line in recipe.lines.select_related("stock_item")),
+            Decimal(0),
+        )
+        return batch / recipe.output
     return Decimal(stock_item.price) if stock_item.price is not None else Decimal(0)
+
+
+def _made_of(stock_item_id) -> set:
+    """Every stock item a semi-finished one is made of, at any depth."""
+
+    from apps.menu.models import TechCardLine
+
+    found: set = set()
+    waiting = [stock_item_id]
+    while waiting:
+        parts = TechCardLine.objects.filter(card__product_id=waiting.pop()).values_list(
+            "stock_item_id", flat=True
+        )
+        for part in parts:
+            if part not in found:
+                found.add(part)
+                waiting.append(part)
+    return found
+
+
+def check_ingredient(card, stock_item) -> None:
+    """A semi-finished one is never made of itself, however deep
+    (``TechCardError``); any other card takes any ingredient."""
+
+    if card.product_id is None:
+        return
+    if stock_item.pk == card.product_id:
+        raise TechCardError(_("Полуфабрикат «{name}» не может состоять сам из себя.",
+                              name=stock_item.name))
+    if card.product_id in _made_of(stock_item.pk):
+        raise TechCardError(_(
+            "Полуфабрикат «{name}» не может состоять сам из себя: «{part}» уже сделан из "
+            "него.", name=card.product.name, part=stock_item.name,
+        ))
 
 
 def card_cost(card, *, stock_on: bool) -> Decimal:
@@ -103,8 +171,25 @@ def costing(item, variant=None, modifiers=(), *, stock_on: bool) -> Costing | No
     return Costing(cost=cost, price=price)
 
 
+@dataclass(frozen=True)
+class Batch:
+    """A semi-finished one's batch: its cost, output and the cost of a unit."""
+
+    cost: Decimal
+    output: Decimal
+
+    @property
+    def unit(self) -> Decimal:
+        return (self.cost / self.output).quantize(UNIT_PLACES, rounding=ROUND_HALF_UP)
+
+
+def batch_costing(card, *, stock_on: bool) -> Batch:
+    return Batch(cost=card_cost(card, stock_on=stock_on), output=Decimal(card.output))
+
+
 def card_costing(card, *, stock_on: bool) -> Costing:
-    """A card's own cost against the price of what it is for."""
+    """A card's own cost against the price of what it is for (not for a
+    semi-finished one: ``batch_costing``)."""
 
     if card.modifier_id:
         price = card.modifier.price

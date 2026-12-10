@@ -34,7 +34,7 @@ class Page:
     icon: str
     title: object = None  # the model's plural name by default
     add: bool = False  # «+» next to it
-    module: str = ""  # PartnerBotSettings flag that must be on ("a|b": any of them)
+    module: str = ""  # PartnerBotSettings flag that must be on ("a|b": any, "a&b": all)
     single: bool = False  # the venue's one record opens as a form
     needs_record: bool = False  # a venue sees it only when it has its record
     badge: str = ""  # dotted path of a counter (request -> int | "")
@@ -77,6 +77,9 @@ GROUPS = (
         Page("menu.stockreceipt", "move_to_inbox", add=True, module="module_stock_enabled"),
         Page("menu.stockwriteoff", "delete_sweep", add=True, module="module_stock_enabled"),
         Page("menu.stockinventory", "fact_check", add=True, module="module_stock_enabled"),
+        # Semi-finished goods made by their cards (step 5): both modules.
+        Page("menu.stockproduction", "skillet", add=True,
+             module="module_stock_enabled&module_tech_cards_enabled"),
         Page("menu.stockmovement", "inventory_2", module="module_stock_enabled"),
     )),
     (_lazy("Гости и бонусы"), (
@@ -150,7 +153,7 @@ TABS = (
     ("menu.menuitem", "menu.menucategory", "menu.modifiergroup", "menu.menubadge",
      "menu.techcard"),
     ("menu.stockitem", "menu.stockreceipt", "menu.stockwriteoff", "menu.stockinventory",
-     "menu.stockmovement"),
+     "menu.stockproduction", "menu.stockmovement"),
     ("users.guestprofile", "bonuses.bonustransaction",
      "bonuses.bonusprogram", "notifications.notificationpreference"),
     ("notifications.broadcastcampaign", "notifications.broadcastdelivery"),
@@ -181,6 +184,10 @@ MODULE_OF = {
     for _title, pages in GROUPS for page in pages
     if isinstance(page, Page) and page.module
 }
+
+
+def _flags(module: str) -> list[str]:
+    return module.replace("&", "|").split("|")
 
 
 def _model_admin(label: str):
@@ -214,7 +221,7 @@ def _modules_on(request) -> set[str] | None:
     if partner_id is None:
         result = None if request.user.is_superuser else set()
     else:
-        flags = sorted({flag for value in MODULE_OF.values() for flag in value.split("|")})
+        flags = sorted({flag for value in MODULE_OF.values() for flag in _flags(value)})
         settings = apps.get_model("partners", "PartnerBotSettings")
         row = settings.objects.filter(partner_id=partner_id).values(*flags).first()
         result = {flag for flag, on in (row or {}).items() if on}
@@ -234,7 +241,11 @@ def _shown(request, label: str, *, menu: bool) -> bool:
         return False
     module = MODULE_OF.get(label)
     modules = _modules_on(request)
-    return not module or modules is None or bool(set(module.split("|")) & modules)
+    if not module or modules is None:
+        return True
+    if "&" in module:
+        return set(_flags(module)) <= modules
+    return bool(set(_flags(module)) & modules)
 
 
 def _single_link(request, model_admin, *, needs_record: bool) -> str | None:

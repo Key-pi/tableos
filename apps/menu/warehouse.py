@@ -11,13 +11,20 @@ the rest of Admin.
 - **Write-off** takes away no more than is left: count first.
 - **Inventory** sets what is really there; the line keeps what the books
   said (``expected``).
+- **Production** (step 5, owner 2026-12-10) makes semi-finished goods in
+  advance: each line writes off what its tech card's batch is made of, in
+  proportion to how much was made — below zero if need be, the kitchen is
+  not stopped — and puts it in stock at the cost of what went into it (the
+  average, as a receipt). Lines go in their order: dough made by the first
+  is there for the bases of the next.
 
 A posted document is not changed or deleted (Admin shows it read only): a
 mistake is put right by a new document. Every change is a
 ``StockMovement`` of the document (``source_type`` ``stock_document``).
 
 Locks: the document row, then its stock items in id order
-(``apps/menu/stock.py:_lock_stock``) — as everywhere, stock items last.
+(``apps/menu/stock.py:_lock_stock``) — as everywhere, stock items last; a
+production locks what its lines are made of with them.
 """
 
 from __future__ import annotations
@@ -93,6 +100,53 @@ def _average(stock, quantity: Decimal, price: Decimal) -> Decimal:
     )
 
 
+QUANTITY_PLACES = Decimal("0.001")
+
+
+def _recipes(lines) -> dict:
+    """{semi-finished stock item id: its card, lines loaded} of a
+    production's lines; ``WarehouseError`` for one without a card."""
+
+    from apps.menu.models import TechCard
+
+    cards = {
+        card.product_id: card
+        for card in TechCard.objects.filter(
+            product_id__in={line.stock_item_id for line in lines}
+        ).prefetch_related("lines")
+    }
+    for line in lines:
+        if line.stock_item_id not in cards:
+            raise WarehouseError(_(
+                "«{name}» — не полуфабрикат: у него нет техкарты. Добавьте её в «Техкартах».",
+                name=line.stock_item.name,
+            ))
+    return cards
+
+
+def _produce(lines, cards, stocks, reason, source, actor) -> None:
+    """Each line in turn: what its batch is made of goes, it comes in."""
+
+    from apps.menu.stock import _record
+
+    for line in lines:
+        card = cards[line.stock_item_id]
+        product = stocks[line.stock_item_id]
+        share = line.quantity / card.output
+        cost = Decimal(0)
+        for part in card.lines.all():
+            stock = stocks[part.stock_item_id]
+            amount = (part.amount * share).quantize(QUANTITY_PLACES, rounding=ROUND_HALF_UP)
+            cost += amount * stock.cost
+            if amount:
+                _record(stock, (None, None), -amount, reason, source, actor)
+        product.cost = _average(product, line.quantity, cost / line.quantity).quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP
+        )
+        product.save(update_fields=["cost", "updated_at"])
+        _record(product, (None, None), line.quantity, reason, source, actor)
+
+
 def post_document(*, document_id, actor) -> None:
     """Change the stock by a draft document, once; ``WarehouseError`` says
     why it cannot (nothing changes then)."""
@@ -104,6 +158,7 @@ def post_document(*, document_id, actor) -> None:
         StockDocument.Kind.RECEIPT: StockMovement.Reason.RECEIPT,
         StockDocument.Kind.WRITE_OFF: StockMovement.Reason.WRITE_OFF,
         StockDocument.Kind.INVENTORY: StockMovement.Reason.INVENTORY,
+        StockDocument.Kind.PRODUCTION: StockMovement.Reason.PRODUCTION,
     }
     with transaction.atomic():
         document = (
@@ -117,9 +172,18 @@ def post_document(*, document_id, actor) -> None:
             raise WarehouseError(_("Документ уже проведён."))
         lines = list(document.lines.select_related("stock_item").order_by("created_at", "id"))
         _check_lines(document, lines)
-        stocks = _lock_stock({line.id: line.stock_item_id for line in lines})
         source = (DOCUMENT_SOURCE, str(document.id))
         reason = reasons[document.kind]
+        if document.kind == StockDocument.Kind.PRODUCTION:
+            cards = _recipes(lines)
+            ids = {line.stock_item_id for line in lines} | {
+                part.stock_item_id for card in cards.values() for part in card.lines.all()
+            }
+            _produce(lines, cards, _lock_stock({stock_id: stock_id for stock_id in ids}),
+                     reason, source, actor)
+            _posted(document, actor)
+            return
+        stocks = _lock_stock({line.id: line.stock_item_id for line in lines})
 
         if document.kind == StockDocument.Kind.WRITE_OFF:
             wanted: dict = {}
@@ -148,11 +212,16 @@ def post_document(*, document_id, actor) -> None:
                 delta = line.quantity - stock.quantity
             if delta:
                 _record(stock, (None, None), delta, reason, source, actor)
+        _posted(document, actor)
 
-        document.status = StockDocument.Status.POSTED
-        document.posted_at = timezone.now()
-        document.posted_by = actor
-        document.save(update_fields=["status", "posted_at", "posted_by", "updated_at"])
+
+def _posted(document, actor) -> None:
+    from apps.menu.models import StockDocument
+
+    document.status = StockDocument.Status.POSTED
+    document.posted_at = timezone.now()
+    document.posted_by = actor
+    document.save(update_fields=["status", "posted_at", "posted_by", "updated_at"])
 
 
 def shown(value) -> str:

@@ -159,7 +159,7 @@ class TechCardAdminTests(TechCardFixture):
         response = self.client.post(reverse("admin:menu_techcard_add"), {
             "comment": "", "lines-TOTAL_FORMS": "0", "lines-INITIAL_FORMS": "0",
         })
-        self.assertContains(response, "Выберите позицию, вариант или добавку.")
+        self.assertContains(response, "Выберите позицию, вариант, добавку или полуфабрикат.")
 
     def test_ingredients_of_this_venue_only(self):
         StockItem.objects.create(partner=make_venue("Інша"), name="Чужа кава", unit=G)

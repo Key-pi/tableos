@@ -108,8 +108,10 @@ paths:
   (`reserve_for_order`: `_lock_rows`, затем `_lock_stock`; тест на
   PostgreSQL); отмена и возврат — только `StockItem` (`_lock_stock`). Ссылка на товар склада не уникальна —
   её запись не меняет ключ строки меню. Документ склада (приход, списание,
-  инвентаризация, `apps/menu/warehouse.py:post_document`): `StockDocument`
-  (`no_key`) → его `StockItem` по id; статус — под блокировкой документа.
+  инвентаризация, приготовление, `apps/menu/warehouse.py:post_document`):
+  `StockDocument` (`no_key`) → его `StockItem` по id (у приготовления — вместе
+  с составом техкарт полуфабрикатов, одним `_lock_stock`; тест на PostgreSQL);
+  статус — под блокировкой документа.
   Выбор товара склада позицией (`choose_stock_item`): строка меню (`no_key`)
   → прежний и выбранный `StockItem` по id (тест на PostgreSQL).
 - Строку-«родителя», которую блокируют только для очереди (её ключ не

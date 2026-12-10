@@ -628,6 +628,7 @@ class StockMovement(PartnerBoundModel):
         RECEIPT = "receipt", _lazy("Приход")
         WRITE_OFF = "write_off", _lazy("Списание")
         INVENTORY = "inventory", _lazy("Инвентаризация")
+        PRODUCTION = "production", _lazy("Приготовление")
 
     stock_item = models.ForeignKey(
         StockItem, on_delete=models.RESTRICT, related_name="movements",
@@ -664,8 +665,9 @@ class StockMovement(PartnerBoundModel):
 
 
 class StockDocument(PartnerBoundModel):
-    """A receipt, a write-off or an inventory (warehouse step 1, PQ-064): a
-    draft the staff fill in, then «Провести» changes the stock once
+    """A receipt, a write-off, an inventory (warehouse step 1, PQ-064) or a
+    production of semi-finished goods (step 5): a draft the staff fill in,
+    then «Провести» changes the stock once
     (``apps/menu/warehouse.py:post_document``). A posted one is not changed
     or deleted: a mistake is put right by a new document."""
 
@@ -673,6 +675,7 @@ class StockDocument(PartnerBoundModel):
         RECEIPT = "receipt", _lazy("Приход")
         WRITE_OFF = "write_off", _lazy("Списание")
         INVENTORY = "inventory", _lazy("Инвентаризация")
+        PRODUCTION = "production", _lazy("Приготовление")
 
     class Status(models.TextChoices):
         DRAFT = "draft", _lazy("Черновик")
@@ -772,6 +775,22 @@ class StockInventory(StockDocument):
         return super().save(*args, **kwargs)
 
 
+class StockProduction(StockDocument):
+    """«Приготовления» in Admin (warehouse step 5): semi-finished goods made
+    in advance — what they are made of is written off by their tech cards."""
+
+    objects = DocumentKindManager(StockDocument.Kind.PRODUCTION)
+
+    class Meta:
+        proxy = True
+        verbose_name = _lazy("приготовление")
+        verbose_name_plural = _lazy("Приготовления")
+
+    def save(self, *args, **kwargs):
+        self.kind = StockDocument.Kind.PRODUCTION
+        return super().save(*args, **kwargs)
+
+
 class StockDocumentLine(PartnerBoundModel):
     """One line of a stock document: how much of a stock item came in, was
     written off or was counted; a receipt also has the purchase price of one
@@ -817,7 +836,9 @@ class TechCard(PartnerBoundModel):
     """What one portion is made of (warehouse step 3, PQ-064, module
     «Техкарты»): of an item, of a variant (its own replaces the item's) or
     of an add-on (added to the portion). ``apps/menu/tech_cards.py`` counts
-    its cost; selling takes the ingredients later (step 4)."""
+    its cost; selling takes the ingredients (step 4). A semi-finished stock
+    item (``product``, step 5) has a card for a batch: its lines make
+    ``output`` of it; «Приготовление» makes it in advance."""
 
     item = models.ForeignKey(
         MenuItem, on_delete=models.CASCADE, null=True, blank=True,
@@ -833,6 +854,18 @@ class TechCard(PartnerBoundModel):
         related_name="tech_cards", verbose_name=_lazy("Добавка"),
         help_text=_lazy("Прибавляется к порции, когда гость её выбрал."),
     )
+    product = models.ForeignKey(
+        StockItem, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="recipes", verbose_name=_lazy("Полуфабрикат"),
+        help_text=_lazy("Товар склада, который готовят заранее: соус, тесто, смесь. Состав — "
+                        "на одну партию."),
+    )
+    output = models.DecimalField(
+        max_digits=14, decimal_places=3, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.001"))],
+        verbose_name=_lazy("Выход партии"),
+        help_text=_lazy("Сколько полуфабриката получается из этого состава, в его единице."),
+    )
     comment = models.TextField(
         blank=True, verbose_name=_lazy("Как готовить"),
         help_text=_lazy("Для персонала: порядок, температура, подача."),
@@ -843,12 +876,19 @@ class TechCard(PartnerBoundModel):
         verbose_name_plural = _lazy("Техкарты")
         ordering = ["created_at"]
         constraints = [
+            # One target: an item (or its variant), an add-on or a
+            # semi-finished stock item with its batch's output.
             models.CheckConstraint(
                 condition=(
-                    Q(item__isnull=False, modifier__isnull=True)
-                    | Q(item__isnull=True, variant__isnull=True, modifier__isnull=False)
+                    Q(item__isnull=False, modifier__isnull=True, product__isnull=True,
+                      output__isnull=True)
+                    | Q(item__isnull=True, variant__isnull=True, modifier__isnull=False,
+                        product__isnull=True, output__isnull=True)
+                    # NULL > 0 passes a CHECK: the output is named first.
+                    | Q(item__isnull=True, variant__isnull=True, modifier__isnull=True,
+                        product__isnull=False, output__isnull=False, output__gt=0)
                 ),
-                name="tech_card_item_or_modifier",
+                name="tech_card_one_target",
             ),
             models.UniqueConstraint(
                 fields=["item"], condition=Q(variant__isnull=True, item__isnull=False),
@@ -862,9 +902,15 @@ class TechCard(PartnerBoundModel):
                 fields=["modifier"], condition=Q(modifier__isnull=False),
                 name="tech_card_one_per_modifier",
             ),
+            models.UniqueConstraint(
+                fields=["product"], condition=Q(product__isnull=False),
+                name="tech_card_one_per_product",
+            ),
         ]
 
     def __str__(self) -> str:
+        if self.product_id:
+            return venue_label(self, self.product.name)
         if self.modifier_id:
             return venue_label(self, str(self.modifier))
         if self.variant_id:
@@ -873,8 +919,10 @@ class TechCard(PartnerBoundModel):
 
 
 class TechCardLine(PartnerBoundModel):
-    """One ingredient of a tech card: how much of a stock item one portion
-    takes, in the stock item's unit (one number, owner 2026-12-10)."""
+    """One ingredient of a tech card: how much of a stock item one portion —
+    or a semi-finished one's batch — takes, in the stock item's unit (one
+    number, owner 2026-12-10). A semi-finished one may be an ingredient,
+    never of itself (``tech_cards.check_ingredient``)."""
 
     card = models.ForeignKey(
         TechCard, on_delete=models.CASCADE, related_name="lines",
@@ -886,7 +934,10 @@ class TechCardLine(PartnerBoundModel):
     )
     amount = models.DecimalField(
         max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))],
-        verbose_name=_lazy("На порцию"), help_text=_lazy("В единице ингредиента: г, мл, шт."),
+        verbose_name=_lazy("Количество"),
+        help_text=_lazy(
+            "На порцию; у полуфабриката — на партию. В единице ингредиента: г, мл, шт."
+        ),
     )
     sort_order = models.PositiveIntegerField(default=100, verbose_name=_lazy("Порядок"))
 
