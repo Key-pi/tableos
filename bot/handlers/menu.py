@@ -14,7 +14,8 @@ from apps.menu.catalog import (
 )
 from apps.menu.options import catalog_choices, choices_for, line_name
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import counted, item_state, stock_on
+from apps.menu.stock import counted, counted_with_dishes, item_state, stock_on
+from apps.menu.tech_cards import mark_dishes
 from apps.menu.translations import category_name, translated
 from apps.orders.models import Order
 from apps.orders.services import (
@@ -202,9 +203,11 @@ def _stock_states(partner, items, choices) -> dict:
 
     if not stock_on(partner.id):
         return {}
+    # Dishes short of an ingredient (warehouse step 4, while the venue hides them).
+    mark_dishes(partner.id, items, choices)
     return {
         item.id: item_state(item, choices[item.id].variants, on=True)
-        for item in items if item.track_stock
+        for item in items if counted(item, on=True)
     }
 
 
@@ -429,7 +432,7 @@ async def _choice_context(callback: CallbackQuery, bot: Bot):
     if item is None:
         await callback.answer(_("Эта позиция сейчас недоступна."), show_alert=True)
         return None
-    stock = await sync_to_async(counted)(item)
+    stock = await sync_to_async(counted_with_dishes)(item, choices)
     return partner, item, choices, pick, stock
 
 

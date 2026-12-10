@@ -100,8 +100,8 @@ class CostTests(TechCardFixture):
         with self.assertRaises(IntegrityError), transaction.atomic():
             TechCard.objects.create(partner=self.partner)  # for nothing
 
-    def test_selling_takes_nothing_yet(self):
-        stock_module(self.partner)
+    def test_without_the_warehouse_selling_takes_nothing(self):
+        # Step 4 takes ingredients only with «Склад» on (test_stock_by_cards).
         guest = GuestProfile.objects.create(
             partner=self.partner, telegram_account=TelegramAccount.objects.create(telegram_id=9)
         )
@@ -113,7 +113,7 @@ class CostTests(TechCardFixture):
                     "unit_price": self.latte.price, "quantity": 2}],
         )
         self.coffee.refresh_from_db()
-        self.assertEqual(self.coffee.quantity, 0)  # step 4
+        self.assertEqual(self.coffee.quantity, 0)
 
 
 class TechCardAdminTests(TechCardFixture):

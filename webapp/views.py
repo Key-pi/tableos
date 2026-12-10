@@ -57,7 +57,8 @@ from apps.menu.catalog import (
 )
 from apps.menu.options import catalog_choices, has_choices, needs_choice, price_from
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import item_state, row_state, stock_on
+from apps.menu.stock import counted, item_state, row_state, stock_on
+from apps.menu.tech_cards import mark_dishes
 from apps.menu.translations import line_names_in, translated
 from apps.orders.models import Order
 from apps.orders.services import (
@@ -362,7 +363,7 @@ def _item_json(item, *, showcase: bool, choices, stock: bool = False, sold_in=No
     }
     if choice != "none":
         data.update(_choices_json(choices))
-    if stock and item.track_stock:
+    if stock and counted(item, on=True):
         # Stock (catalog step 3): «out» or «low», never the number (owner).
         data["stock"] = item_state(item, choices.variants, on=True)
         for variant_json, variant in zip(data.get("variants", []), choices.variants, strict=True):
@@ -404,6 +405,9 @@ def menu_view(request, guest: GuestRequest, body: dict) -> dict:
     choices = catalog_choices(venue, items, channel=channel)
     sold_in = sold_in_channels(items)
     stock = stock_on(venue.id)
+    if stock:
+        # Dishes short of an ingredient (warehouse step 4, while the venue hides them).
+        mark_dishes(venue.id, items, choices)
     now = local_now(venue)
     categories = []
     for branch in catalog_tree(venue.id, items):

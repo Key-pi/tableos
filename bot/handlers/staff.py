@@ -91,7 +91,8 @@ from apps.menu.options import (
     resolve_choice,
 )
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import counted, left, stock_on
+from apps.menu.stock import counted, counted_with_dishes, shown_left, stock_on
+from apps.menu.tech_cards import mark_dishes
 from apps.notifications.models import StaffNotification
 from apps.notifications.repositories import StaffNotificationRepository
 from apps.notifications.services import (
@@ -1297,13 +1298,20 @@ def _compose_staff_sale_view(
     )
     choices = catalog_choices(partner_id, category_items)
     stock = stock_on(partner_id)
+    if stock:
+        # Portions of dishes (warehouse step 4).
+        mark_dishes(partner_id, category_items, choices, staff=True)
     draft_keys = [key for key, quantity in items_map.items() if quantity > 0]
 
     def item_button(item):
         label = item.name
-        if stock and item.track_stock and not choices[item.id].variants:
+        count = (
+            shown_left(item)
+            if stock and counted(item, on=True) and not choices[item.id].variants else None
+        )
+        if count is not None:
             # The staff see how many are left (catalog step 3, owner 2026-11-07).
-            label += _(" · ост. {count}", count=left(item))
+            label += _(" · ост. {count}", count=count)
         if not has_choices(item, choices[item.id]):
             return (str(item.id), label, f"{Decimal(item.price):.2f}")
         price = f"{Decimal(price_from(item, choices[item.id])):.2f}"
@@ -3374,7 +3382,7 @@ async def _staff_sale_choice_context(callback: CallbackQuery, bot: Bot, state: F
     if item is None:
         await callback.answer(_("Эта позиция сейчас недоступна."), show_alert=True)
         return None
-    stock = await sync_to_async(counted)(item)
+    stock = await sync_to_async(counted_with_dishes)(item, choices, staff=True)
     return preview_data, item, choices, pick, stock
 
 

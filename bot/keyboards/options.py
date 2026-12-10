@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from apps.menu.stock import left, row_state
+from apps.menu.stock import row_state, shown_left
 from apps.menu.translations import translated
 from bot.keyboards.menu import CART_CALLBACK, cart_button_text
 from core.i18n import _
@@ -66,7 +66,7 @@ def starting_pick(choices, *, stock: bool = False) -> Pick:
     if choices.variants:
         on_sale = [
             index for index, row in enumerate(choices.variants)
-            if not stock or left(row) > 0
+            if not stock or row_state(row) != "out"
         ]
         variant = on_sale[0] if on_sale else 0
     mask = 0
@@ -174,8 +174,10 @@ def _variant_text(variant, mark: str, *, staff: bool, stock: bool) -> str:
     if not stock:
         return text
     if staff:
-        # The staff see how many are left (the till may go below zero).
-        return text + _(" · ост. {count}", count=left(variant))
+        # The staff see how many are left (the till may go below zero);
+        # portions of a dish (warehouse step 4).
+        count = shown_left(variant)
+        return text if count is None else text + _(" · ост. {count}", count=count)
     if row_state(variant) == "low":
         return text + _(" · осталось мало")
     return text
@@ -195,7 +197,7 @@ def build_choice_keyboard(
     rows: list[list[InlineKeyboardButton]] = []
     variant_buttons = []
     for index, variant in enumerate(choices.variants):
-        if stock and not staff and left(variant) <= 0:
+        if stock and not staff and row_state(variant) == "out":
             variant_buttons.append(InlineKeyboardButton(
                 text=_("✖ {name} — нет в наличии", name=_shown(variant, staff)),
                 callback_data=NOOP,

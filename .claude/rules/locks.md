@@ -103,8 +103,10 @@ paths:
   + гость» (тест на PostgreSQL).
 - Остатки: последними в транзакции — строки `MenuItem`/`MenuItemVariant`
   (сначала позиции, затем варианты, каждые по id), затем их `StockItem` по
-  id, всё `no_key=True` (`apps/menu/stock.py:_lock`); отмена и возврат —
-  только `StockItem` (`_lock_stock`). Ссылка на товар склада не уникальна —
+  id, всё `no_key=True` (`apps/menu/stock.py:_lock`); ингредиенты
+  техкарт (склад, шаг 4) — в том же `_lock_stock`, вместе с товарами, по id
+  (`reserve_for_order`: `_lock_rows`, затем `_lock_stock`; тест на
+  PostgreSQL); отмена и возврат — только `StockItem` (`_lock_stock`). Ссылка на товар склада не уникальна —
   её запись не меняет ключ строки меню. Документ склада (приход, списание,
   инвентаризация, `apps/menu/warehouse.py:post_document`): `StockDocument`
   (`no_key`) → его `StockItem` по id; статус — под блокировкой документа.

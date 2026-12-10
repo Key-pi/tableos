@@ -19,7 +19,8 @@ from apps.billing.counter_sales import preview_counter_sale, sell_at_counter
 from apps.billing.models import Payment
 from apps.menu.options import catalog_choices, has_choices, needs_choice, price_from
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import left, stock_on
+from apps.menu.stock import counted, shown_left, stock_on
+from apps.menu.tech_cards import mark_dishes
 from bot.services.staff_rights import can_quick_sale, can_view_day_report
 from core.i18n import N_, _
 from webapp.context import WebAppDenied
@@ -105,6 +106,9 @@ def menu_json(staff: StaffRequest, items: list, *, channel: str | None = None) -
     # Variants and add-ons as the guest chooses them (owner, 2026-11-07).
     choices = catalog_choices(staff.partner, items, channel=channel)
     stock = stock_on(staff.partner.id)
+    if stock:
+        # Portions of dishes (warehouse step 4).
+        mark_dishes(staff.partner.id, items, choices, staff=True)
     for item in items:
         # A subcategory with its parent: «Одежда › Футболки» (catalog, 2026-11-07).
         category = categories.setdefault(
@@ -121,16 +125,18 @@ def menu_json(staff: StaffRequest, items: list, *, channel: str | None = None) -
         }
         if entry["choice"] != "none":
             entry.update(_choices_json(choices[item.id]))
-        if stock and item.track_stock:
+        if stock and counted(item, on=True):
             # How many are left, for the staff (catalog step 3, owner
             # 2026-11-07): by variant when it has them; the till may sell
-            # below zero.
+            # below zero. A dish — its portions; one sold without
+            # counting — nothing (warehouse step 4).
             variants = choices[item.id].variants
             if variants:
                 for row, variant in zip(entry["variants"], variants, strict=True):
-                    row["left"] = left(variant)
-            else:
-                entry["left"] = left(item)
+                    if shown_left(variant) is not None:
+                        row["left"] = shown_left(variant)
+            elif shown_left(item) is not None:
+                entry["left"] = shown_left(item)
         category["items"].append(entry)
     return {"categories": list(categories.values())}
 

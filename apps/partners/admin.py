@@ -68,6 +68,7 @@ BOT_SETTINGS_GROUPS = (
         "module_options_enabled",
         "module_stock_enabled",
         "module_tech_cards_enabled",
+        "tech_cards_hide_short",
         "allow_menu_without_session",
         "max_menu_items_per_category_message",
     )),
@@ -165,6 +166,7 @@ BOT_SETTINGS_GROUPS = (
 BOT_SETTINGS_SHOWN_WHEN = {
     # Module switches themselves are always shown (PQ-033).
     "auto_close_table_session_after_payment": ("module_tables_enabled",),
+    "tech_cards_hide_short": ("module_stock_enabled", "module_tech_cards_enabled"),
     **dict.fromkeys(
         ("staff_call_waiter_enabled", "staff_call_bartender_enabled",
          "staff_call_hookah_enabled"),
