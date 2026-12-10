@@ -28,14 +28,19 @@ What comes over, in Poster's units:
   a token); a photo uploaded in Botera wins anyway (``MenuItem.photo_url``).
 
 After the menu, in its own transaction, come the halls and tables
-(``floor_sync.sync_floor``, v3.1) when the venue has tables.
+(``floor_sync.sync_floor``, v3.1) when the venue has tables, and, when the
+venue hides what Poster's stock has not (owner 2026-12-10), the stock
+(``stock_sync.sync_stock``). The menu keeps where a product or a size is on
+the storage (``PosterRef.stock_id``: the product's ``ingredient_id``; a
+size's, when Poster gives it) and what the stock said last
+(``PosterRef.out_of_stock``): nothing on stock stays hidden after the menu.
 
 Poster owns names, prices, categories, variants, add-ons and what is on sale
 (``selectors.POSTER_FIELDS``, read only in Admin); translations, descriptions,
 marks, own photos, ways of ordering and the order of rows are Botera's and
 stay. Removed in Poster is hidden, never deleted. A category or an item is
-shown or hidden only when Poster changes its mind (``PosterRef.hidden_in_poster``):
-the stop list of Botera survives the night.
+shown or hidden only when Poster changes its mind (``PosterRef.hidden_in_poster``,
+and the stock when it counts): the stop list of Botera survives the night.
 
 Locks: ``PosterConnection`` → the venue's linked ``MenuItem`` rows by id →
 their ``MenuItemVariant`` rows by id (``no_key``, as orders take them); then
@@ -192,6 +197,13 @@ def sync_menu(*, connection_id, user=None) -> SyncReport:
             "last_synced_at", "last_error", "last_error_at", "updated_at",
         ])
     report.floor = floor_sync.sync_floor(connection_id=connection.pk)
+    if connection.hide_out_of_stock:
+        from apps.integrations.poster import stock_sync
+
+        try:
+            stock_sync.sync_stock(connection_id=connection.pk)
+        except PosterSyncError as exc:
+            report.warnings.append(str(exc))
     logger.debug(
         "Poster menu synced for partner %s: %s created, %s updated, %s removed",
         connection.partner_id, *(
@@ -270,6 +282,15 @@ class _Variant:
     price: Decimal | None
     visible: bool
     order: int
+    stock_id: str = ""
+    out: bool = False  # nothing on Poster's stock at the last reading
+
+
+def _stock_id(value) -> str:
+    """Poster's ``ingredient_id``: ``0`` and nothing are no stock."""
+
+    value = str(value or "").strip()
+    return value if value not in ("", "0") and len(value) <= 32 else ""
 
 
 def _load_refs(partner_id) -> dict:
@@ -288,6 +309,7 @@ class _MenuWriter:
     def __init__(self, connection: PosterConnection) -> None:
         self.partner_id = connection.partner_id
         self.spot = str(connection.spot_id)
+        self.stock = connection.hide_out_of_stock
         self.report = SyncReport()
         self.refs = _load_refs(self.partner_id)
         self.seen: set = set()
@@ -346,16 +368,22 @@ class _MenuWriter:
         ref = self.refs.get(key)
         return key, ref, (objects.get(ref.object_id) if ref is not None else None)
 
-    def _link(self, key, ref, obj, *, hidden: bool = False, no_discount: bool = False) -> None:
+    def _link(self, key, ref, obj, *, hidden: bool = False, no_discount: bool = False,
+              stock_id: str = "", out: bool | None = None) -> None:
         if ref is None:
             self.refs[key] = PosterRef.objects.create(
                 partner_id=self.partner_id, kind=key[0], poster_id=key[1], object_id=obj.pk,
-                hidden_in_poster=hidden, no_discount=no_discount,
+                hidden_in_poster=hidden, no_discount=no_discount, stock_id=stock_id,
+                out_of_stock=bool(out),
             )
             return
+        values = [("object_id", obj.pk), ("removed_in_poster", False),
+                  ("hidden_in_poster", hidden), ("no_discount", no_discount),
+                  ("stock_id", stock_id)]
+        if out is not None:
+            values.append(("out_of_stock", out))
         changed = []
-        for name, value in (("object_id", obj.pk), ("removed_in_poster", False),
-                            ("hidden_in_poster", hidden), ("no_discount", no_discount)):
+        for name, value in values:
             if getattr(ref, name) != value:
                 setattr(ref, name, value)
                 changed.append(name)
@@ -369,13 +397,22 @@ class _MenuWriter:
 
         return ref is None or ref.removed_in_poster or ref.object_id != obj.pk
 
-    def _shown_now(self, ref, obj, visible: bool, current: bool) -> bool:
-        """Poster's visibility, but only when Poster changed it; otherwise
-        what Botera has (its stop list)."""
+    def _shown_now(self, ref, obj, visible: bool, current: bool, out: bool = False) -> bool:
+        """Poster's visibility (and its stock: ``out`` — nothing left), but
+        only when Poster changed it; otherwise what Botera has (its stop
+        list)."""
 
-        if self._fresh(ref, obj) or ref.hidden_in_poster == visible:
-            return visible
-        return current
+        wanted = visible and not out
+        if self._fresh(ref, obj):
+            return wanted
+        before = not ref.hidden_in_poster and not (self.stock and ref.out_of_stock)
+        return wanted if wanted != before else current
+
+    def _out(self, kind, poster_id) -> bool:
+        """What Poster's stock said last, while the venue hides by it."""
+
+        ref = self.refs.get((kind, str(poster_id)))
+        return bool(self.stock and ref is not None and ref.out_of_stock)
 
     def _save(self, obj, kind, changed: list[str]) -> None:
         if changed:
@@ -559,12 +596,15 @@ class _MenuWriter:
             if not isinstance(entry, dict) or not str(entry.get("modificator_id") or ""):
                 continue
             spot = _spot_entry(entry.get("spots"), self.spot)
+            key = PosterRef.variant_key(product_id, entry["modificator_id"])
             variants.append(_Variant(
-                key=PosterRef.variant_key(product_id, entry["modificator_id"]),
+                key=key,
                 name=_clip(entry.get("modificator_name"), MenuItemVariant, "name"),
                 price=_kopecks(spot.get("price")) if spot is not None else None,
                 visible=spot is not None and _shown(spot),
                 order=index + 1,
+                stock_id=_stock_id(entry.get("ingredient_id")),
+                out=self._out(Kind.VARIANT, key),
             ))
         return [variant for variant in variants if variant.name]
 
@@ -580,13 +620,18 @@ class _MenuWriter:
                 continue
             shown = self._product_shown(row)
             variants = self._variant_rows(product_id, row)
+            stock_id, out = "", None  # None: what the stock said of the item last
             if row.get("modifications"):
                 priced = [variant for variant in variants if variant.price is not None]
                 on_sale = [variant for variant in priced if variant.visible]
                 price = min((variant.price for variant in on_sale or priced), default=None)
                 shown = shown and bool(on_sale)
+                # By stock the item has no size left.
+                out = bool(on_sale) and all(variant.out for variant in on_sale)
             else:
                 price = self._price(row)
+                if str(row.get("type")) == "3":  # a tech card has no stock of its own
+                    stock_id = _stock_id(row.get("ingredient_id"))
             if price is None:
                 self.report.skipped.append(_("«{name}» — нет цены для этой точки", name=name))
                 continue
@@ -595,7 +640,8 @@ class _MenuWriter:
             if self.hidden_branch.get(category_id):
                 shown = False
             item = self._item(product_id, name, category, price, _photo(row), shown,
-                              no_discount=str(row.get("nodiscount") or "0") == "1")
+                              no_discount=str(row.get("nodiscount") or "0") == "1",
+                              stock_id=stock_id, out=out)
             self._variants(item, variants)
             for entry in row.get("group_modifications") or []:
                 if not isinstance(entry, dict) or _int(entry.get("is_deleted")):
@@ -605,12 +651,17 @@ class _MenuWriter:
                     groups.setdefault(group_id, (entry, []))[1].append(item)
         self._groups(groups)
 
-    def _item(self, product_id, name, category, price, photo, visible, *, no_discount=False):
+    def _item(self, product_id, name, category, price, photo, visible, *, no_discount=False,
+              stock_id="", out=None):
         key, ref, obj = self._linked(Kind.PRODUCT, product_id, self.items)
+        if out is None:
+            out = self._out(Kind.PRODUCT, product_id) if stock_id else False
+        else:
+            out = self.stock and out
         if obj is None:
             obj = MenuItem(
                 partner_id=self.partner_id, category=category, name=name, price=price,
-                image_url=photo, is_available=visible,
+                image_url=photo, is_available=visible and not out,
             )
             obj.save()
             self.items[obj.pk] = obj
@@ -619,12 +670,13 @@ class _MenuWriter:
             changed = self._assign(obj, {
                 "name": name, "category": category, "price": price, "image_url": photo,
             })
-            shown = self._shown_now(ref, obj, visible, obj.is_available)
+            shown = self._shown_now(ref, obj, visible, obj.is_available, out)
             if obj.is_available != shown:
                 obj.is_available = shown
                 changed.append("is_available")
             self._save(obj, Kind.PRODUCT, changed)
-        self._link(key, ref, obj, hidden=not visible, no_discount=no_discount)
+        self._link(key, ref, obj, hidden=not visible, no_discount=no_discount,
+                   stock_id=stock_id, out=out)
         return obj
 
     def _variants(self, item, variants: list[_Variant]) -> None:
@@ -635,20 +687,22 @@ class _MenuWriter:
             key, ref, obj = self._linked(Kind.VARIANT, variant.key, self.variants)
             if obj is not None and obj.item_id != item.pk:
                 obj = None
+            on_sale = variant.visible and not variant.out
             if obj is None:
                 obj = MenuItemVariant(
                     partner_id=self.partner_id, item=item, name=variant.name,
-                    price=variant.price, is_available=variant.visible, sort_order=variant.order,
+                    price=variant.price, is_available=on_sale, sort_order=variant.order,
                 )
                 obj.save()
                 self.variants[obj.pk] = obj
                 self.report.created[Kind.VARIANT] += 1
             else:
                 self._save(obj, Kind.VARIANT, self._assign(obj, {
-                    "name": variant.name, "price": variant.price,
-                    "is_available": variant.visible,
+                    "name": variant.name, "price": variant.price, "is_available": on_sale,
                 }))
-            self._link(key, ref, obj)
+            # A size's availability is Poster's (``POSTER_FIELDS``): the stock
+            # reading needs what Poster shows.
+            self._link(key, ref, obj, hidden=not variant.visible, stock_id=variant.stock_id)
 
     # --- add-ons --------------------------------------------------------------
 

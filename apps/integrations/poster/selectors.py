@@ -176,7 +176,12 @@ def poster_fields(obj) -> tuple[str, ...]:
         linked = poster_menu_on(obj.partner_id) and PosterRef.objects.filter(
             partner_id=obj.partner_id, kind=KINDS[label], object_id=obj.pk,
         ).exists()
-        obj.__dict__[_CACHE] = POSTER_FIELDS[label] if linked else ()
+        fields = POSTER_FIELDS[label] if linked else ()
+        if linked and label == "menu.menuitem" and _working(obj.partner_id).filter(
+            hide_out_of_stock=True,
+        ).exists():
+            fields = (*fields, "track_stock")  # Poster's stock wins (owner 2026-12-10)
+        obj.__dict__[_CACHE] = fields
     return obj.__dict__[_CACHE]
 
 

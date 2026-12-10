@@ -2681,6 +2681,22 @@ msgid "Гости увидят и позиции Botera, которых нет �
 msgstr "Гості побачать і позиції Botera, яких немає в Poster. Замовлення з ними до Poster не піде: персонал отримає повідомлення і внесе його на касу сам. Показувати?"
 
 #: apps/integrations/poster/admin.py
+msgid "Не скрывать по складу Poster"
+msgstr "Не приховувати за складом Poster"
+
+#: apps/integrations/poster/admin.py
+msgid "Товары, которые скрыл склад Poster, снова будут в продаже. «Учитывать остаток» Botera у позиций из Poster останется выключенным — включите его у нужных позиций сами. Не скрывать?"
+msgstr "Товари, які приховав склад Poster, знову будуть у продажу. «Враховувати залишок» Botera у позицій з Poster залишиться вимкненим — увімкніть його в потрібних позицій самі. Не приховувати?"
+
+#: apps/integrations/poster/admin.py apps/integrations/poster/models.py
+msgid "Скрывать то, чего нет на складе Poster"
+msgstr "Приховувати те, чого немає на складі Poster"
+
+#: apps/integrations/poster/admin.py
+msgid "Товары Poster и их размеры с остатком 0 и меньше на складе точки гость не увидит, пока их снова не станет; блюда по техкарте — как раньше. Остаток Botera у позиций из Poster перестанет учитываться — его ведёт Poster. Включайте, если ведёте склад в Poster. Включить?"
+msgstr "Товари Poster та їхні розміри із залишком 0 і менше на складі точки гість не побачить, доки їх знову не стане; страви за техкартою — як раніше. Залишок Botera у позицій з Poster перестане враховуватися — його веде Poster. Вмикайте, якщо ведете склад у Poster. Увімкнути?"
+
+#: apps/integrations/poster/admin.py
 msgid "Заказ со стола — ждёт «Прийняти»"
 msgstr "Замовлення зі столу — чекає «Прийняти»"
 
@@ -2715,6 +2731,14 @@ msgstr "Працівників Poster з доступом до каси: {count}
 #: apps/integrations/poster/admin.py
 msgid "Официант заказов со стола: {name}."
 msgstr "Офіціант замовлень зі столу: {name}."
+
+#: apps/integrations/poster/admin.py
+msgid "Склад Poster включён: товары без остатка скрываются. Склад читается после меню и через минуту после изменений в Poster."
+msgstr "Склад Poster увімкнено: товари без залишку приховуються. Склад читається після меню і за хвилину після змін у Poster."
+
+#: apps/integrations/poster/admin.py
+msgid "Склад Poster больше не скрывает позиции."
+msgstr "Склад Poster більше не приховує позиції."
 
 #: apps/integrations/poster/admin.py
 msgid "Меню в боте: {mode}."
@@ -2776,7 +2800,7 @@ msgstr "Не перенесено з Poster: {names}."
 msgid "Poster не подключён — меню из него не обновить."
 msgstr "Poster не підключено — меню з нього не оновити."
 
-#: apps/integrations/poster/menu_sync.py
+#: apps/integrations/poster/menu_sync.py apps/integrations/poster/stock_sync.py
 msgid "Подключение к Poster не найдено."
 msgstr "Підключення до Poster не знайдено."
 
@@ -2904,6 +2928,18 @@ msgstr "Працівники Poster"
 msgid "Официант заказов со стола (ID в Poster)"
 msgstr "Офіціант замовлень зі столу (ID у Poster)"
 
+#: apps/integrations/poster/models.py
+msgid "Товары Poster и их размеры с остатком 0 и меньше гость не видит, пока их снова не станет на складе точки. Блюда по техкарте — как раньше, скрытием в Poster. Включайте, если ведёте склад в Poster."
+msgstr "Товари Poster та їхні розміри із залишком 0 і менше гість не бачить, доки їх знову не стане на складі точки. Страви за техкартою — як раніше, приховуванням у Poster. Вмикайте, якщо ведете склад у Poster."
+
+#: apps/integrations/poster/models.py
+msgid "Склад Poster прочитан"
+msgstr "Склад Poster прочитано"
+
+#: apps/integrations/poster/models.py
+msgid "Склад прочитать в"
+msgstr "Склад прочитати о"
+
 #: apps/integrations/poster/models.py apps/notifications/models.py
 msgid "Последняя ошибка"
 msgstr "Остання помилка"
@@ -3019,6 +3055,14 @@ msgstr "Приховано в Poster"
 #: apps/integrations/poster/models.py
 msgid "Без скидки в Poster"
 msgstr "Без знижки в Poster"
+
+#: apps/integrations/poster/models.py
+msgid "ID на складе Poster"
+msgstr "ID на складі Poster"
+
+#: apps/integrations/poster/models.py
+msgid "Нет на складе Poster"
+msgstr "Немає на складі Poster"
 
 #: apps/integrations/poster/models.py
 msgid "соответствие Poster"
@@ -3440,6 +3484,22 @@ msgstr "Каса Poster, чек №{check}"
 msgid "заказ отклонён на кассе Poster, а в Botera его закрыть нельзя ({reason})"
 msgstr "замовлення відхилено на касі Poster, а в Botera його закрити не можна ({reason})"
 
+#: apps/integrations/poster/stock_sync.py
+msgid "Склад Poster прочитан: скрыто — {hidden}, снова в продаже — {returned}."
+msgstr "Склад Poster прочитано: приховано — {hidden}, знову в продажу — {returned}."
+
+#: apps/integrations/poster/stock_sync.py
+msgid "Читать склад Poster может владелец заведения."
+msgstr "Читати склад Poster може власник закладу."
+
+#: apps/integrations/poster/stock_sync.py
+msgid "Poster не отдал склад: {reason}. Если пишет про права — добавьте приложению доступ к складу в кабинете разработчика Poster и подключите Poster заново."
+msgstr "Poster не віддав склад: {reason}. Якщо пише про права — додайте застосунку доступ до складу в кабінеті розробника Poster і підключіть Poster знову."
+
+#: apps/integrations/poster/stock_sync.py
+msgid "Склад Poster включает и выключает владелец заведения."
+msgstr "Склад Poster вмикає і вимикає власник закладу."
+
 #: apps/integrations/poster/views.py
 msgid "Меню из Poster не загрузилось: {reason}. Нажмите «Обновить меню» позже."
 msgstr "Меню з Poster не завантажилося: {reason}. Натисніть «Оновити меню» пізніше."
@@ -3483,6 +3543,10 @@ msgstr "Цей вебхук Botera не потрібен."
 #: apps/integrations/poster/webhooks.py
 msgid "Этот онлайн-заказ или чек — не заказ Botera."
 msgstr "Це онлайн-замовлення чи чек — не замовлення Botera."
+
+#: apps/integrations/poster/webhooks.py
+msgid "Склад Poster в этом заведении не скрывает позиции."
+msgstr "Склад Poster у цьому закладі не приховує позиції."
 
 #: apps/menu/admin.py
 msgid "Гость видит перевод на своём языке; пусто — текст на основном языке. Языки — включённые для гостей в настройках бота, кроме основного. Персонал, экраны кухни и счета — на основном языке."
