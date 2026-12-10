@@ -3585,6 +3585,18 @@ msgid "Сколько есть сейчас. Меньше нуля — прод�
 msgstr "How many there are now. Below zero means the till sold more than the records show: correct it."
 
 #: apps/menu/admin.py apps/menu/models.py
+msgid "Товар склада"
+msgstr "Stock item"
+
+#: apps/menu/admin.py
+msgid "— свой товар —"
+msgstr "— its own goods —"
+
+#: apps/menu/admin.py
+msgid "Что продаёт позиция: свой товар или уже заведённый на складе (в штуках, 1 шт за 1 шт). Две позиции могут продавать один товар."
+msgstr "What the item sells: its own goods or goods already in the warehouse (in pieces, 1 for 1). Two items may sell the same goods."
+
+#: apps/menu/admin.py apps/menu/models.py
 msgid "Метки"
 msgstr "Labels"
 
@@ -3993,10 +4005,6 @@ msgid "Заказ списывает при оформлении, отмена �
 msgstr "An order takes stock when placed, a cancel puts it back. An item with variants keeps stock per variant."
 
 #: apps/menu/models.py
-msgid "Товар склада"
-msgstr "Stock item"
-
-#: apps/menu/models.py
 msgid "позиция меню"
 msgstr "menu item"
 
@@ -4131,6 +4139,18 @@ msgstr "Add-ons"
 #: apps/menu/models.py
 msgid "Меньше нуля — продано на кассе больше, чем по учёту: поправьте."
 msgstr "Below zero means the register sold more than was counted: correct it."
+
+#: apps/menu/models.py
+msgid "«Осталось мало» — не больше"
+msgstr "«Only a few left» — up to"
+
+#: apps/menu/models.py
+msgid "Гость видит «Осталось мало», когда остаток не больше этого числа."
+msgstr "The guest sees «Only a few left» when no more than this is left."
+
+#: apps/menu/models.py
+msgid "Имя — как у позиции меню"
+msgstr "Named after its menu item"
 
 #: apps/menu/models.py
 msgid "Себестоимость единицы"
@@ -4311,6 +4331,10 @@ msgstr "«{name}» is out of stock."
 #: apps/menu/stock.py
 msgid "Больше «{name}» нет в наличии."
 msgstr "There is no more «{name}» in stock."
+
+#: apps/menu/stock.py
+msgid "Позиция продаёт товар склада своего заведения в штуках."
+msgstr "An item sells its own venue's stock goods in pieces."
 
 #: apps/menu/stock.py
 msgid "«{name}» закончился — уберите его из корзины."

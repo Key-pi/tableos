@@ -9,7 +9,7 @@ def set_stock(row, quantity):
     """Give an item or variant ``quantity`` left, creating its stock item."""
 
     stock = row.stock_item if row.stock_item_id else StockItem(
-        partner_id=row.partner_id, name=str(row)[:255]
+        partner_id=row.partner_id, name=str(row)[:255], menu_named=True
     )
     stock.quantity = quantity
     stock.save()
