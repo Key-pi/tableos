@@ -336,6 +336,16 @@ class PartnerBotSettings(TimeStampedModel):
             "у ингредиента. Требует меню.",
         ),
     )
+    # Step 4 (owner 2026-12-10): off by default — a new venue's counts are
+    # rough, selling may take ingredients below zero.
+    tech_cards_hide_short = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Блюдо — «нет в наличии», когда ингредиента не хватает на порцию"),
+        help_text=_lazy(
+            "Гость видит «нет в наличии», онлайн-заказ не оформится; на кассе продать можно — "
+            "ингредиенты уйдут в минус. Выключено — продаём всегда. Нужны «Склад» и «Техкарты».",
+        ),
+    )
     module_tables_enabled = models.BooleanField(
         default=False,
         verbose_name=_lazy("Столы и QR-сессии"),

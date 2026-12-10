@@ -52,15 +52,33 @@ def stock_on(partner_id) -> bool:
 
 
 def counted(item, *, on: bool | None = None) -> bool:
-    if not item.track_stock:
+    """Its own goods counted, or a dish marked by ``tech_cards.mark_dishes``."""
+
+    if not item.track_stock and not getattr(item, "dish", False):
         return False
     return stock_on(item.partner_id) if on is None else on
 
 
+def counted_with_dishes(item, choices, *, staff: bool = False) -> bool:
+    """``counted`` for one item and its ``ItemChoices`` (the bot's screen of
+    an item), its dishes marked first (``tech_cards.mark_dishes``, warehouse
+    step 4)."""
+
+    from apps.menu.tech_cards import mark_dishes
+
+    if stock_on(item.partner_id):
+        mark_dishes(item.partner_id, [item], {item.id: choices}, staff=staff)
+    return counted(item)
+
+
 def left(row) -> int | Decimal:
     """What is left of an item's or variant's stock item (none — nothing);
-    a whole number of pieces as an int. Readers load ``stock_item``."""
+    a whole number of pieces as an int. Readers load ``stock_item``. A dish
+    (``dish_left``) — how many portions its ingredients make."""
 
+    dish = getattr(row, "dish_left", None)
+    if dish is not None:
+        return dish
     if row.stock_item_id is None:
         return 0
     value = Decimal(row.stock_item.quantity)
@@ -72,7 +90,14 @@ def level(item, variant=None, *, on: bool | None = None) -> int | Decimal | None
 
     if not counted(item, on=on):
         return None
-    return left(variant if variant is not None else item)
+    return shown_left(variant if variant is not None else item)
+
+
+def shown_left(row) -> int | Decimal | None:
+    """``left``, or None for a row sold without counting: a dish while the
+    venue sells by cards and does not hide them (step 4)."""
+
+    return None if getattr(row, "free", False) else left(row)
 
 
 def state_of(value: int | None, low=LOW_STOCK) -> str:
@@ -89,13 +114,16 @@ def low_of(row):
     """Up to what a row's stock is «осталось мало»: its stock item's own
     level (warehouse step 2, owner 2026-12-10)."""
 
+    if getattr(row, "dish_left", None) is not None:
+        return 0  # a dish is out or on sale, never «осталось мало»
     return row.stock_item.low_level if row.stock_item_id is not None else LOW_STOCK
 
 
 def row_state(row) -> str:
     """What the guest is told of an item's or variant's own stock."""
 
-    return state_of(left(row), low_of(row))
+    value = shown_left(row)
+    return "" if value is None else state_of(value, low_of(row))
 
 
 def item_state(item, variants=(), *, on: bool | None = None) -> str:
@@ -124,6 +152,12 @@ def _name(item, variant) -> str:
 def check_room(item, variant, wanted: int) -> None:
     """``wanted`` — how many the cart would hold after the change."""
 
+    from apps.menu.options import ItemChoices
+    from apps.menu.tech_cards import mark_dishes
+
+    if stock_on(item.partner_id):
+        chosen = ItemChoices(variants=[variant] if variant is not None else [])
+        mark_dishes(item.partner_id, [item], {item.id: chosen})
     value = level(item, variant)
     if value is None:
         return
@@ -152,6 +186,14 @@ def _lock(keys) -> dict:
     """{(item id, variant id | None): its stock item}, locked; a row without
     one gets it first."""
 
+    return _lock_stock(_lock_rows(keys))
+
+
+def _lock_rows(keys) -> dict:
+    """{key: its stock item id}: the menu rows locked, a row without one
+    linked to a new one; the stock items are locked after, all together
+    (``_lock_stock``) — an order also takes ingredients (step 4)."""
+
     from apps.menu.models import MenuItem, MenuItemVariant
 
     item_ids = sorted({item_id for item_id, variant_id in keys if variant_id is None})
@@ -173,7 +215,7 @@ def _lock(keys) -> dict:
         elif row.stock_item_id is None:
             # Rare (the first change): the variant's item is read, not locked.
             _link(row, row.item, row)
-    return _lock_stock({key: row.stock_item_id for key, row in rows.items()})
+    return {key: row.stock_item_id for key, row in rows.items()}
 
 
 def _lock_stock(stock_ids: dict) -> dict:
@@ -278,62 +320,107 @@ def choose_stock_item(*, item, variant=None, stock_item=None) -> None:
         row.save(update_fields=["stock_item", "updated_at"])
 
 
-def _wanted(lines) -> tuple[dict, dict]:
-    """{key: quantity} and {key: name} of counted lines (``menu_item`` and
-    ``variant`` loaded, ``track_stock`` on)."""
+def _wanted(lines, *, cards: bool = False) -> tuple[dict, dict, dict]:
+    """What counted lines take (``menu_item`` and ``variant`` loaded):
+    {key: quantity} of their own goods, {(key, stock item id): amount} of
+    ingredients by tech cards (``cards`` — the venue sells by them; the
+    card wins over the row's own goods, an add-on's card adds, step 4) and
+    {key: name}."""
 
-    wanted, names = {}, {}
+    from apps.menu.tech_cards import add_on_card, card_for
+
+    wanted, ingredients, names = {}, {}, {}
     for line in lines:
-        if not line.menu_item_id or not line.menu_item.track_stock:
+        if not line.menu_item_id:
             continue
         key = (line.menu_item_id, line.variant_id)
-        wanted[key] = wanted.get(key, 0) + line.quantity
-        names[key] = _name(line.menu_item, line.variant)
-    return wanted, names
+        cards_of_line = []
+        if cards:
+            card = card_for(line.menu_item, line.variant)
+            if card is not None:
+                cards_of_line.append(card)
+            for row in line.modifiers or ():
+                add_on = add_on_card(row.get("id"))
+                if add_on is not None:
+                    cards_of_line.append(add_on)
+        by_card = bool(cards_of_line) and cards_of_line[0].modifier_id is None
+        if line.menu_item.track_stock and not by_card:
+            wanted[key] = wanted.get(key, 0) + line.quantity
+        for card in cards_of_line:
+            for part in card.lines.all():
+                needed = (key, part.stock_item_id)
+                ingredients[needed] = ingredients.get(needed, 0) + part.amount * line.quantity
+        if key in wanted or cards_of_line:
+            names[key] = _name(line.menu_item, line.variant)
+    return wanted, ingredients, names
+
+
+def _ingredient_name(stock) -> str:
+    return stock.name
 
 
 def reserve_for_order(order) -> None:
     """Take an order's goods at checkout; ``StockError`` when there is not
     enough of something (nothing is taken then). A sale at the counter
-    (PQ-054) takes them as the quick sale did: below zero if need be."""
+    (PQ-054) takes them as the quick sale did: below zero if need be. A
+    portion made by a tech card takes its ingredients (step 4): online it is
+    refused for want of one only while the venue hides such dishes."""
 
     from apps.menu.models import StockMovement
+    from apps.menu.tech_cards import selling_by_cards
 
     if not stock_on(order.partner_id):
         return
+    cards, hide_short = selling_by_cards(order.partner_id)
     lines = order.items.filter(kind="item").select_related("menu_item", "variant")
-    wanted, names = _wanted(lines)
-    if not wanted:
+    wanted, ingredients, names = _wanted(lines, cards=cards)
+    if not wanted and not ingredients:
         return
-    rows = _lock(wanted)
-    if order.channel == "counter":
-        for key in _sorted(wanted):
+    stock_ids = _lock_rows(wanted)
+    stock_ids.update({needed: needed[1] for needed in ingredients})
+    rows = _lock_stock(stock_ids)
+    source = (ORDER_SOURCE, str(order.id))
+    counter = order.channel == "counter"
+    if not counter:
+        # Rows selling the same stock item take from it together (step 2),
+        # and so do the ingredients of the portions that are checked.
+        together: dict = {}
+        for key, quantity in wanted.items():
             if key in rows:
-                _record(rows[key], key, -wanted[key], StockMovement.Reason.QUICK_SALE,
-                        (ORDER_SOURCE, str(order.id)), order.assigned_employee.user)
-        return
-    # Rows selling the same stock item take from it together (step 2).
-    together: dict = {}
-    for key, quantity in wanted.items():
-        if key in rows:
-            together[rows[key].id] = together.get(rows[key].id, 0) + quantity
-    for key in wanted:
-        row = rows.get(key)
-        if row is None:
-            continue
-        if row.quantity <= 0:
-            raise StockError(
-                _("«{name}» закончился — уберите его из корзины.", name=names[key])
-            )
-        if row.quantity < together[row.id]:
-            raise StockError(
-                _("«{name}» осталось меньше, чем в корзине — уменьшите количество.",
-                  name=names[key])
-            )
+                together[rows[key].id] = together.get(rows[key].id, 0) + quantity
+        if hide_short:
+            for needed, amount in ingredients.items():
+                stock_id = rows[needed].id
+                together[stock_id] = together.get(stock_id, 0) + amount
+        for key in wanted:
+            row = rows.get(key)
+            if row is None:
+                continue
+            if row.quantity <= 0:
+                raise StockError(
+                    _("«{name}» закончился — уберите его из корзины.", name=names[key])
+                )
+            if row.quantity < together[row.id]:
+                raise StockError(
+                    _("«{name}» осталось меньше, чем в корзине — уменьшите количество.",
+                      name=names[key])
+                )
+        if hide_short:
+            for needed in sorted(ingredients, key=str):
+                key, stock = needed[0], rows[needed]
+                if stock.quantity < together[stock.id]:
+                    raise StockError(_(
+                        "«{name}» сейчас не приготовить — не хватает «{ingredient}». "
+                        "Уберите его из корзины или уменьшите количество.",
+                        name=names[key], ingredient=_ingredient_name(stock),
+                    ))
+    reason = StockMovement.Reason.QUICK_SALE if counter else StockMovement.Reason.ORDER
+    actor = order.assigned_employee.user if counter else None
     for key in _sorted(wanted):
         if key in rows:
-            _record(rows[key], key, -wanted[key], StockMovement.Reason.ORDER,
-                    (ORDER_SOURCE, str(order.id)))
+            _record(rows[key], key, -wanted[key], reason, source, actor)
+    for (key, stock_id), amount in sorted(ingredients.items(), key=str):
+        _record(rows[(key, stock_id)], key, -amount, reason, source, actor)
 
 
 def held_by_order(order_id) -> dict:
@@ -372,9 +459,28 @@ def release_order(order, actor=None) -> None:
     _put_back(held, StockMovement.Reason.CANCEL, actor)
 
 
+def _taken_by_order(order_id) -> dict:
+    """{(stock item id, item id, variant id): quantity} the order took."""
+
+    from apps.menu.models import StockMovement
+
+    taken: dict = {}
+    for row in StockMovement.objects.filter(
+        source_type=ORDER_SOURCE, source_id=str(order_id), delta__lt=0
+    ).values_list("stock_item_id", "item_id", "variant_id", "delta"):
+        taken[row[:3]] = taken.get(row[:3], 0) - row[3]
+    return taken
+
+
 def _returnable(bill_items) -> dict:
     """{(stock item id, item id, variant id, order id): quantity} refunded
-    lines can give back: no more than their order still holds."""
+    lines can give back: their share of what the order took for their item
+    — a portion's ingredients too (step 4) — and no more than it still
+    holds."""
+
+    from django.db.models import Sum
+
+    from apps.orders.models import OrderItem
 
     by_order: dict = {}
     for bill_item in bill_items:
@@ -386,8 +492,17 @@ def _returnable(bill_items) -> dict:
         wanted[key] = wanted.get(key, 0) + line.quantity
     back: dict = {}
     for order_id, wanted in by_order.items():
+        taken = _taken_by_order(order_id)
         for (stock_id, item_id, variant_id), held in held_by_order(order_id).items():
-            amount = min(wanted.get((item_id, variant_id), 0), held)
+            key = (item_id, variant_id)
+            if key not in wanted:
+                continue
+            ordered = OrderItem.objects.filter(
+                order_id=order_id, kind="item", menu_item_id=item_id, variant_id=variant_id
+            ).aggregate(total=Sum("quantity"))["total"] or 0
+            share = Decimal(min(wanted[key], ordered)) / ordered if ordered else Decimal(0)
+            took = Decimal(taken.get((stock_id, item_id, variant_id), 0))
+            amount = min(Decimal(held), (took * share).quantize(Decimal("0.001")))
             if amount > 0:
                 back[(stock_id, item_id, variant_id, order_id)] = amount
     return back

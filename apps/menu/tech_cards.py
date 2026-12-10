@@ -7,13 +7,17 @@ a portion; a variant's own card replaces the item's, an add-on's card is
 added; the price of an ingredient is the average of receipts while «Склад»
 is on, else the one written on the ingredient (``StockItem.price``).
 
-Selling takes nothing here yet: that is step 4.
+Step 4 (owner 2026-12-10): selling takes the ingredients whenever the
+portion has a card — the card wins over the row's own goods —
+(``apps/menu/stock.py:reserve_for_order``); with «Блюдо — «нет в наличии»…»
+(``tech_cards_hide_short``, off by default) a dish short of an ingredient
+is out for guests and online checkout (``mark_dishes``), the till may sell.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
 
@@ -109,3 +113,95 @@ def card_costing(card, *, stock_on: bool) -> Costing:
     else:
         price = card.item.price
     return Costing(cost=card_cost(card, stock_on=stock_on), price=Decimal(price))
+
+
+# --- step 4: selling by the cards ---------------------------------------------
+
+
+def selling_by_cards(partner_id) -> tuple[bool, bool]:
+    """(sells by cards, hides a dish short of an ingredient): both need
+    «Склад» and «Техкарты» on."""
+
+    from apps.partners.models import PartnerBotSettings
+
+    row = PartnerBotSettings.objects.filter(
+        partner_id=partner_id, module_stock_enabled=True, module_tech_cards_enabled=True
+    ).values_list("tech_cards_hide_short", flat=True).first()
+    return row is not None, bool(row)
+
+
+def portions(card) -> int | None:
+    """How many portions the ingredients left make (None — a card without
+    ingredients). Lines and their stock items loaded."""
+
+    counts = [
+        max((Decimal(line.stock_item.quantity) / line.amount).to_integral_value(ROUND_DOWN), 0)
+        for line in card.lines.all()
+    ]
+    return int(min(counts)) if counts else None
+
+
+def add_on_card(modifier_id):
+    """An add-on's card; none for a line without an add-on id."""
+
+    from apps.menu.models import TechCard
+
+    if not modifier_id:
+        return None
+    return TechCard.objects.filter(modifier_id=modifier_id).first()
+
+
+def mark_dishes(partner_id, items, choices, *, staff: bool = False) -> None:
+    """While the venue sells by cards, an item or variant made by one is a
+    dish (its item gets ``dish``): it is sold always (``free``) or, while
+    the venue hides dishes short of an ingredient — and always for the staff
+    (``staff``), who see what is left — it gets ``dish_left``, how many
+    portions there are (``apps/menu/stock.py:left`` reads it). A variant of
+    a dish without a card of its own or of the item is ``free`` unless the
+    item counts its goods. ``choices`` — {item id: ItemChoices}."""
+
+    from django.db.models import Prefetch
+
+    from apps.menu.models import TechCard, TechCardLine
+
+    items = list(items)
+    if not items:
+        return
+    sells, hide_short = selling_by_cards(partner_id)
+    if not sells:
+        return
+    counting = staff or hide_short
+    cards = TechCard.objects.filter(item_id__in=[item.id for item in items]).prefetch_related(
+        Prefetch("lines", queryset=TechCardLine.objects.select_related("stock_item"))
+    )
+    of_item, of_variant = {}, {}
+    for card in cards:
+        if card.variant_id:
+            of_variant[card.variant_id] = card
+        else:
+            of_item[card.item_id] = card
+
+    def mark(row, card) -> None:
+        count = portions(card) if counting else None
+        if count is None:
+            row.free = True
+        else:
+            row.dish_left = count
+
+    for item in items:
+        own = of_item.get(item.id)
+        entry = choices.get(item.id)
+        variants = entry.variants if entry is not None else ()
+        made = [(variant, of_variant.get(variant.id) or own) for variant in variants]
+        if own is None and not any(card for _variant, card in made):
+            continue
+        item.dish = True
+        if own is not None:
+            mark(item, own)
+        elif not item.track_stock:
+            item.free = True
+        for variant, card in made:
+            if card is not None:
+                mark(variant, card)
+            elif not item.track_stock:
+                variant.free = True

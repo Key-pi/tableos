@@ -4441,6 +4441,10 @@ msgid "«{name}» осталось меньше, чем в корзине — у
 msgstr "Fewer «{name}» are left than in the cart — reduce the quantity."
 
 #: apps/menu/stock.py
+msgid "«{name}» сейчас не приготовить — не хватает «{ingredient}». Уберите его из корзины или уменьшите количество."
+msgstr "«{name}» can't be made right now — not enough «{ingredient}». Remove it from the cart or reduce the quantity."
+
+#: apps/menu/stock.py
 msgid "Сначала включите у позиции «Учитывать остаток»."
 msgstr "First turn on «Track stock» for the item."
 
@@ -6215,6 +6219,14 @@ msgstr "Stock of items and variants marked «Track stock»: an order takes it at
 #: apps/partners/models.py
 msgid "Состав позиций, вариантов и добавок из ингредиентов, себестоимость и наценка. Цена ингредиента — со «Складом» средняя из приходов, без него — та, что указана у ингредиента. Требует меню."
 msgstr "What items, variants and add-ons are made of, their cost and markup. An ingredient's price is the average of receipts with «Warehouse», else the one written on it. Needs the menu."
+
+#: apps/partners/models.py
+msgid "Блюдо — «нет в наличии», когда ингредиента не хватает на порцию"
+msgstr "Dish — «out of stock» when an ingredient is short for a portion"
+
+#: apps/partners/models.py
+msgid "Гость видит «нет в наличии», онлайн-заказ не оформится; на кассе продать можно — ингредиенты уйдут в минус. Выключено — продаём всегда. Нужны «Склад» и «Техкарты»."
+msgstr "The guest sees «out of stock» and an online order won't go through; the till can still sell — ingredients go below zero. Off — always on sale. Needs «Warehouse» and «Tech cards»."
 
 #: apps/partners/models.py
 msgid "Столы и QR-сессии"
