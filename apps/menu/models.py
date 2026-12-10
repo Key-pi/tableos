@@ -578,6 +578,16 @@ class StockItem(PartnerBoundModel):
         verbose_name=_lazy("Остаток"),
         help_text=_lazy("Меньше нуля — продано на кассе больше, чем по учёту: поправьте."),
     )
+    # Warehouse step 2 (owner 2026-12-10): each stock item has its own.
+    low_level = models.DecimalField(
+        max_digits=14, decimal_places=3, default=5, validators=[MinValueValidator(Decimal(0))],
+        verbose_name=_lazy("«Осталось мало» — не больше"),
+        help_text=_lazy("Гость видит «Осталось мало», когда остаток не больше этого числа."),
+    )
+    # Made for a menu row: its name follows the row's (``ensure_stock_items``).
+    menu_named = models.BooleanField(
+        default=False, editable=False, verbose_name=_lazy("Имя — как у позиции меню"),
+    )
     # The average purchase price of what is left (a receipt recounts it).
     cost = models.DecimalField(
         max_digits=14, decimal_places=4, default=0, editable=False,

@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from apps.menu.stock import LOW_STOCK, left
+from apps.menu.stock import left, row_state
 from apps.menu.translations import translated
 from bot.keyboards.menu import CART_CALLBACK, cart_button_text
 from core.i18n import _
@@ -176,7 +176,7 @@ def _variant_text(variant, mark: str, *, staff: bool, stock: bool) -> str:
     if staff:
         # The staff see how many are left (the till may go below zero).
         return text + _(" · ост. {count}", count=left(variant))
-    if left(variant) <= LOW_STOCK:
+    if row_state(variant) == "low":
         return text + _(" · осталось мало")
     return text
 

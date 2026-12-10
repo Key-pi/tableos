@@ -2,12 +2,13 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count
+from django.db.models import Count, F
 from django.forms.models import BaseInlineFormSet
 from unfold.admin import TabularInline
 from unfold.widgets import (
     UnfoldAdminCheckboxSelectMultipleWidget,
     UnfoldAdminIntegerFieldWidget,
+    UnfoldAdminSelectWidget,
     UnfoldAdminTextareaWidget,
     UnfoldAdminTextInputWidget,
 )
@@ -38,7 +39,7 @@ from apps.menu.models import (
     StockWriteOff,
 )
 from apps.menu.options import options_on
-from apps.menu.stock import count_stock, ensure_stock_items, left
+from apps.menu.stock import choose_stock_item, count_stock, ensure_stock_items, left
 from apps.menu.translations import fields_of, set_translation, translation_languages
 from apps.menu.warehouse import WarehouseError, post_document, shown
 from apps.orders.kitchen import missing_screen_warnings
@@ -318,6 +319,8 @@ class StockSeenMixin(forms.Form):
                         "по учёту: поправьте."),
     )
     stock_seen = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    # Replaced per page by the venue's goods (``stock_choice_field``).
+    stock_choice = forms.ModelChoiceField(queryset=StockItem.objects.none(), required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -325,6 +328,20 @@ class StockSeenMixin(forms.Form):
             level = left(self.instance) if self.instance.pk else 0
             self.fields["stock_quantity"].initial = level
             self.fields["stock_seen"].initial = level
+        if "stock_choice" in self.fields:
+            self.fields["stock_choice"].initial = self.instance.stock_item_id
+
+    def chosen_stock(self):
+        """(True, stock item | None) when the owner chose what the row
+        sells (warehouse step 2), else (False, None)."""
+
+        if "stock_choice" not in self.fields:
+            return False, None
+        if self.add_prefix("stock_choice") not in self.data:
+            return False, None
+        if "stock_choice" not in self.changed_data:
+            return False, None
+        return True, self.cleaned_data.get("stock_choice")
 
     def counted_level(self) -> int | None:
         """The new level when the owner typed one, else None (also when the
@@ -343,6 +360,21 @@ class StockSeenMixin(forms.Form):
         return level if level != seen else None
 
 
+def stock_choice_field(partner_id) -> forms.ModelChoiceField:
+    """What a row sells: its own goods or the venue's goods in pieces
+    (warehouse step 2, owner 2026-12-10). A new field each page: the class's
+    own is shared between requests."""
+
+    goods = StockItem.objects.filter(unit=StockItem.Unit.PIECE)
+    goods = goods.filter(partner_id=partner_id) if partner_id else goods.none()
+    return forms.ModelChoiceField(
+        queryset=goods.order_by("name"), required=False, label=_lazy("Товар склада"),
+        empty_label=_lazy("— свой товар —"), widget=UnfoldAdminSelectWidget,
+        help_text=_lazy("Что продаёт позиция: свой товар или уже заведённый на складе "
+                        "(в штуках, 1 шт за 1 шт). Две позиции могут продавать один товар."),
+    )
+
+
 class MenuItemForm(StockSeenMixin, forms.ModelForm):
     badges = ChoiceListField(
         choices=[
@@ -358,7 +390,7 @@ class MenuItemForm(StockSeenMixin, forms.ModelForm):
             "item_type", "is_available", "sort_order", "available_at_table",
             "available_for_pickup", "available_for_delivery", "available_for_shipping",
             "portion", "portion_unit", "old_price", "badges", "custom_badges", "sku", "barcode",
-            "track_stock", "stock_quantity",
+            "track_stock", "stock_quantity", "stock_choice",
         )
 
 
@@ -391,12 +423,19 @@ class StockVariantFormSet(KeepStockLinkFormSet):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.counts: list = []
+        self.choices: list = []
+
+    def _remember_choice(self, form, obj) -> None:
+        changed, stock = form.chosen_stock()
+        if changed and self.instance.track_stock:
+            self.choices.append((obj, stock))
 
     def save_existing(self, form, obj, commit=True):
         level = form.counted_level() if self.instance.track_stock else None
         obj = super().save_existing(form, obj, commit=commit)
         if level is not None:
             self.counts.append((obj, level))
+        self._remember_choice(form, obj)
         return obj
 
     def save_new(self, form, commit=True):
@@ -404,13 +443,14 @@ class StockVariantFormSet(KeepStockLinkFormSet):
         obj = super().save_new(form, commit=commit)
         if level:
             self.counts.append((obj, level))
+        self._remember_choice(form, obj)
         return obj
 
 
 class StockVariantForm(StockSeenMixin, forms.ModelForm):
     class Meta:
         model = MenuItemVariant
-        fields = ("name", "price", "is_available", "sort_order", "stock_quantity")
+        fields = ("name", "price", "is_available", "sort_order", "stock_quantity", "stock_choice")
 
 
 class MenuItemPhotoInline(SectionInlineMixin, TabularInline):
@@ -443,15 +483,23 @@ class MenuItemVariantInline(PosterRowsInlineMixin, TranslatedInlineMixin, Sectio
 class MenuItemVariantStockInline(MenuItemVariantInline):
     """The same with each variant's level (module «Остатки»)."""
 
-    fields = ("name", "price", "is_available", "sort_order", "stock_quantity", "stock_seen")
+    fields = ("name", "price", "is_available", "sort_order", "stock_quantity", "stock_choice",
+              "stock_seen")
     form = StockVariantForm
     formset = StockVariantFormSet
+
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        page = self.admin_site._registry[self.parent_model]
+        partner_id = obj.partner_id if obj is not None else page.get_partner_scope_id(request)
+        formset.form.base_fields["stock_choice"] = stock_choice_field(partner_id)
+        return formset
 
 
 SHOWCASE_FIELDS = (
     "portion", "portion_unit", "old_price", "badges", "custom_badges", "sku", "barcode",
 )
-STOCK_FIELDS = ("track_stock", "stock_quantity", "stock_seen")
+STOCK_FIELDS = ("track_stock", "stock_quantity", "stock_choice", "stock_seen")
 
 
 def module_on_for(admin_page, request, field: str) -> bool:
@@ -633,8 +681,11 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
         form = super().get_form(request, obj, change=change, **kwargs)
         if not self.stock_on_for(request):
             # The level is the form's own field: drop it with the module.
-            for name in ("stock_quantity", "stock_seen"):
+            for name in ("stock_quantity", "stock_seen", "stock_choice"):
                 form.base_fields.pop(name, None)
+        elif "stock_choice" in form.base_fields:
+            partner_id = obj.partner_id if obj is not None else self.get_partner_scope_id(request)
+            form.base_fields["stock_choice"] = stock_choice_field(partner_id)
         return form
 
     def get_exclude(self, request, obj=None):
@@ -679,7 +730,14 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
         super().save_related(request, form, formsets, change)
         item = form.instance
         if item.track_stock and self.stock_on_for(request):
-            # Every counted row has its stock item (warehouse step 1).
+            # What each row sells (step 2), then every counted row has its
+            # stock item (step 1).
+            changed, stock = form.chosen_stock()
+            if changed:
+                choose_stock_item(item=item, stock_item=stock)
+            for formset in formsets:
+                for variant, chosen in getattr(formset, "choices", ()):
+                    choose_stock_item(item=item, variant=variant, stock_item=chosen)
             ensure_stock_items(item)
             level = form.counted_level()
             if level is not None:
@@ -727,17 +785,42 @@ class StockMovementAdmin(ScopedAdminMixin):
 # --- «Склад» (warehouse step 1, PQ-064) --------------------------------------
 
 
+class StockItemStateFilter(admin.SimpleListFilter):
+    """«Остаток» of the venue's goods: out, low (up to each one's own
+    «осталось мало», warehouse step 2) or below zero."""
+
+    title = _lazy("Остаток")
+    parameter_name = "left"
+
+    def lookups(self, request, model_admin):
+        return (
+            (stock_levels.OUT, _lazy("Нет в наличии")),
+            (stock_levels.LOW, _lazy("Осталось мало")),
+            (stock_levels.BELOW_ZERO, _lazy("Ниже нуля")),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == stock_levels.OUT:
+            return queryset.filter(quantity__lte=0)
+        if self.value() == stock_levels.LOW:
+            return queryset.filter(quantity__gt=0, quantity__lte=F("low_level"))
+        if self.value() == stock_levels.BELOW_ZERO:
+            return queryset.filter(quantity__lt=0)
+        return queryset
+
+
 @admin.register(StockItem)
 class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
     """«Товары и ингредиенты»: what is kept in stock. What is left and its
-    cost change only by documents, orders and counts; the stock item of a
-    menu row keeps the row's name and is counted in pieces."""
+    cost change only by documents, orders and counts. The stock item made
+    for a menu row keeps the row's name; one sold by menu rows stays in
+    pieces. «Осталось мало» is each one's own (step 2)."""
 
     admin_section = AdminSection.WAREHOUSE
-    list_display = ("name", "unit", "left", "cost", "menu_row", "partner")
-    list_filter = ("partner", "unit")
+    list_display = ("name", "unit", "left", "low_level", "cost", "menu_row", "partner")
+    list_filter = ("partner", StockItemStateFilter, "unit")
     search_fields = ("name",)
-    fields = ("partner", "name", "unit", "left", "cost", "menu_row")
+    fields = ("partner", "name", "unit", "low_level", "left", "cost", "menu_row")
     readonly_fields = ("left", "cost", "menu_row")
 
     def get_queryset(self, request):
@@ -747,8 +830,10 @@ class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
 
     def get_readonly_fields(self, request, obj=None):
         readonly = tuple(super().get_readonly_fields(request, obj))
+        if obj is not None and obj.menu_named:
+            readonly = (*readonly, "name")
         if obj is not None and self._menu_rows(obj):
-            return (*readonly, "name", "unit")
+            readonly = (*readonly, "unit")
         return readonly
 
     @staticmethod

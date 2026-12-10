@@ -75,25 +75,41 @@ def level(item, variant=None, *, on: bool | None = None) -> int | Decimal | None
     return left(variant if variant is not None else item)
 
 
-def state_of(value: int | None) -> str:
-    """What the guest is told: "out", "low" or nothing."""
+def state_of(value: int | None, low=LOW_STOCK) -> str:
+    """What the guest is told: "out", "low" (up to ``low``) or nothing."""
 
     if value is None:
         return ""
     if value <= 0:
         return "out"
-    return "low" if value <= LOW_STOCK else ""
+    return "low" if value <= low else ""
+
+
+def low_of(row):
+    """Up to what a row's stock is «осталось мало»: its stock item's own
+    level (warehouse step 2, owner 2026-12-10)."""
+
+    return row.stock_item.low_level if row.stock_item_id is not None else LOW_STOCK
+
+
+def row_state(row) -> str:
+    """What the guest is told of an item's or variant's own stock."""
+
+    return state_of(left(row), low_of(row))
 
 
 def item_state(item, variants=(), *, on: bool | None = None) -> str:
     """For a card: out when nothing is left (of any variant on sale), low
-    when every one has little."""
+    when none of them has plenty."""
 
     if not counted(item, on=on):
         return ""
     if variants:
-        return state_of(max(left(variant) for variant in variants))
-    return state_of(left(item))
+        states = {row_state(variant) for variant in variants}
+        if states == {"out"}:
+            return "out"
+        return "" if "" in states else "low"
+    return row_state(item)
 
 
 def _name(item, variant) -> str:
@@ -127,7 +143,7 @@ def _link(row, item, variant):
     from apps.menu.models import StockItem
 
     row.stock_item = StockItem.objects.create(
-        partner_id=row.partner_id, name=_stock_name(item, variant)
+        partner_id=row.partner_id, name=_stock_name(item, variant), menu_named=True,
     )
     row.save(update_fields=["stock_item", "updated_at"])
 
@@ -196,10 +212,18 @@ def _sorted(keys):
     return sorted(keys, key=lambda key: (key[1] is not None, str(key[1] or key[0])))
 
 
+def _menu_rows(stock_id) -> int:
+    from apps.menu.models import MenuItem, MenuItemVariant
+
+    return (MenuItem.objects.filter(stock_item_id=stock_id).count()
+            + MenuItemVariant.objects.filter(stock_item_id=stock_id).count())
+
+
 def ensure_stock_items(item) -> None:
-    """Every row of a counted item has its stock item, named as the row
-    (Admin turned counting on, added or renamed variants; warehouse step 1).
-    Under the same locks as an order."""
+    """Every row of a counted item has its stock item; one made for the row
+    alone keeps the row's name (Admin turned counting on, added or renamed
+    variants; warehouse steps 1–2). A stock item the row chose from the
+    warehouse keeps its own. Under the same locks as an order."""
 
     from apps.menu.models import MenuItemVariant
 
@@ -208,9 +232,50 @@ def ensure_stock_items(item) -> None:
     names[(item.id, None)] = _stock_name(item, None)
     rows = _lock(set(names))
     for key, stock in rows.items():
-        if key in names and stock.name != names[key]:
+        if (key in names and stock.menu_named and stock.name != names[key]
+                and _menu_rows(stock.id) == 1):
             stock.name = names[key]
             stock.save(update_fields=["name", "updated_at"])
+
+
+def choose_stock_item(*, item, variant=None, stock_item=None) -> None:
+    """The row sells ``stock_item`` from the warehouse, one piece a piece
+    (warehouse step 2, owner 2026-12-10): two rows may sell the same goods.
+    None — its own again: a new one, if it sold another's. What is left of
+    the one it sold before stays there; an order gives back to what it took
+    from. Locks as an order: the menu row, then the stock items."""
+
+    from django.db import transaction
+
+    from apps.menu.models import MenuItem, MenuItemVariant, StockItem
+
+    if stock_item is not None and (
+        stock_item.partner_id != item.partner_id or stock_item.unit != StockItem.Unit.PIECE
+    ):
+        raise StockError(_("Позиция продаёт товар склада своего заведения в штуках."))
+    with transaction.atomic():
+        if variant is None:
+            row = MenuItem.objects.select_for_update(no_key=True).get(id=item.id)
+        else:
+            row = MenuItemVariant.objects.select_for_update(no_key=True).get(id=variant.id)
+        current = row.stock_item_id
+        _lock_stock({key: stock_id for key, stock_id in (
+            ("current", current), ("chosen", stock_item.id if stock_item else None)
+        ) if stock_id})
+        if stock_item is None:
+            own = current is not None and StockItem.objects.filter(
+                id=current, menu_named=True
+            ).exists() and _menu_rows(current) == 1
+            if own:
+                return
+            row.stock_item = StockItem.objects.create(
+                partner_id=item.partner_id, name=_stock_name(item, variant), menu_named=True,
+            )
+        elif current == stock_item.id:
+            return
+        else:
+            row.stock_item = stock_item
+        row.save(update_fields=["stock_item", "updated_at"])
 
 
 def _wanted(lines) -> tuple[dict, dict]:
@@ -247,7 +312,12 @@ def reserve_for_order(order) -> None:
                 _record(rows[key], key, -wanted[key], StockMovement.Reason.QUICK_SALE,
                         (ORDER_SOURCE, str(order.id)), order.assigned_employee.user)
         return
+    # Rows selling the same stock item take from it together (step 2).
+    together: dict = {}
     for key, quantity in wanted.items():
+        if key in rows:
+            together[rows[key].id] = together.get(rows[key].id, 0) + quantity
+    for key in wanted:
         row = rows.get(key)
         if row is None:
             continue
@@ -255,7 +325,7 @@ def reserve_for_order(order) -> None:
             raise StockError(
                 _("«{name}» закончился — уберите его из корзины.", name=names[key])
             )
-        if row.quantity < quantity:
+        if row.quantity < together[row.id]:
             raise StockError(
                 _("«{name}» осталось меньше, чем в корзине — уменьшите количество.",
                   name=names[key])
@@ -383,14 +453,26 @@ def with_stock_bounds(queryset, *, variants: bool = True):
 
 
 def items_in_stock_state(queryset, state: str, *, variants: bool = True):
-    """Counted items that are out (nothing of any variant on sale), low (up
-    to ``LOW_STOCK``) or below zero (a quick sale took more than was counted)."""
+    """Counted items that are out (nothing of any variant on sale), low (none
+    on sale has more than its stock item's «осталось мало», warehouse step 2)
+    or below zero (a quick sale took more than was counted)."""
+
+    from django.db.models import Exists, F, OuterRef, Q
+
+    from apps.menu.models import MenuItemVariant
 
     counted = with_stock_bounds(queryset.filter(track_stock=True), variants=variants)
     if state == OUT:
         return counted.filter(stock_most__lte=0)
     if state == LOW:
-        return counted.filter(stock_most__gt=0, stock_most__lte=LOW_STOCK)
+        own_low = Q(stock_item__quantity__lte=F("stock_item__low_level"))
+        if not variants:
+            return counted.filter(own_low, stock_most__gt=0)
+        on_sale = MenuItemVariant.objects.filter(item=OuterRef("pk"), is_available=True)
+        plenty = on_sale.filter(stock_item__quantity__gt=F("stock_item__low_level"))
+        return counted.filter(stock_most__gt=0).filter(
+            (Q(Exists(on_sale)) & ~Q(Exists(plenty))) | (~Q(Exists(on_sale)) & own_low)
+        )
     if state == BELOW_ZERO:
         return counted.filter(stock_least__lt=0)
     return queryset.none()

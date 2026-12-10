@@ -2,7 +2,7 @@
 menu says «нет в наличии» or «осталось мало», never the number; the cart does
 not take more than there is."""
 
-from apps.menu.models import MenuItem, MenuItemVariant
+from apps.menu.models import MenuItem, MenuItemVariant, StockItem
 from apps.menu.stock import LOW_STOCK
 from tests.apps.menu.test_options import options_module
 from tests.apps.menu.test_stock import stock_module
@@ -50,6 +50,14 @@ class MenuStockTests(StockMiniAppFixture):
     def test_plenty_says_nothing(self):
         set_stock(self.m, LOW_STOCK + 1)
         self.assertEqual(self.item_json(self.shirt)["stock"], "")
+
+    def test_low_by_the_stock_items_own_level(self):
+        # Warehouse step 2 (owner 2026-12-10): each stock item has its own.
+        set_stock(self.m, LOW_STOCK + 3)
+        self.assertEqual(self.item_json(self.shirt)["stock"], "")
+        StockItem.objects.filter(pk=self.m.stock_item_id).update(low_level=LOW_STOCK + 3)
+        shirt = self.item_json(self.shirt)
+        self.assertEqual((shirt["stock"], shirt["variants"][0]["stock"]), ("low", "low"))
 
     def test_nothing_while_the_module_is_off(self):
         stock_module(self.partner, on=False)

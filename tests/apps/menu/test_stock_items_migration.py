@@ -111,3 +111,40 @@ class StockItemsMigrationTests(TransactionTestCase):
         self.assertEqual(MenuItemVariant.objects.get(id=ids["m"]).stock_quantity, 2)
         self.assertEqual(MenuItem.objects.get(id=ids["left_over"]).stock_quantity, 3)
         self.assertEqual(StockMovement.objects.count(), 3)
+
+
+class MenuNamedMigrationTests(TransactionTestCase):
+    """Warehouse step 2: stock items made for menu rows so far follow the
+    rows' names; goods made in the warehouse keep theirs."""
+
+    def setUp(self):
+        self.partner = Partner.objects.create(name="Migr", slug="migr-named", status="active")
+        executor = MigrationExecutor(connection)
+        executor.migrate([("menu", "0017_stock_documents")])
+        apps = executor.loader.project_state([("menu", "0017_stock_documents")]).apps
+        StockItem = apps.get_model("menu", "StockItem")
+        MenuCategory = apps.get_model("menu", "MenuCategory")
+        MenuItem = apps.get_model("menu", "MenuItem")
+        own = StockItem.objects.create(partner_id=self.partner.id, name="Mouthpiece")
+        self.ids = {
+            "own": own.id,
+            "warehouse": StockItem.objects.create(partner_id=self.partner.id, name="Cheese").id,
+        }
+        category = MenuCategory.objects.create(partner_id=self.partner.id, name="Goods")
+        MenuItem.objects.create(partner_id=self.partner.id, category=category, name="Mouthpiece",
+                                price="10.00", public_id="MOUTH", stock_item=own)
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_linked_ones_follow_the_menu(self):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate([("menu", "0018_stock_low_level")])
+        StockItem = executor.loader.project_state([("menu", "0018_stock_low_level")]).apps \
+            .get_model("menu", "StockItem")
+        named = dict(StockItem.objects.values_list("id", "menu_named"))
+        self.assertEqual((named[self.ids["own"]], named[self.ids["warehouse"]]), (True, False))
+        self.assertEqual(StockItem.objects.get(id=self.ids["own"]).low_level, 5)
