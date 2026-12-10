@@ -252,6 +252,17 @@ def form_data(response):
             data[name] = [str(item) for item in value]
         elif value is not None:
             data[name] = str(value)
+    # The rows of the page's inlines, as the browser posts them (the zones
+    # of the bot settings, PQ-063).
+    for inline in response.context.get("inline_admin_formsets") or ():
+        formset = inline.formset
+        for name, value in formset.management_form.initial.items():
+            data[f"{formset.prefix}-{name}"] = str(value)
+        for row in formset.initial_forms:
+            for name in row.fields:
+                value = row[name].value()
+                if value is not None and not isinstance(value, bool):
+                    data[row.add_prefix(name)] = str(value)
     return data
 
 

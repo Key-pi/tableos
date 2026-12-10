@@ -1,3 +1,7 @@
+import json
+import re
+from decimal import Decimal
+
 from django import forms
 from unfold.widgets import (
     UnfoldAdminPasswordToggleWidget,
@@ -7,7 +11,7 @@ from unfold.widgets import (
 )
 
 from apps.partners.bot_texts import GROUP_LABELS, editable_texts
-from apps.partners.models import BotInstance, BotText, text_key
+from apps.partners.models import BotInstance, BotText, DeliveryZone, PartnerBotSettings, text_key
 from core.i18n import _, gettext_in, placeholders
 from core.i18n import gettext_lazy as _lazy
 
@@ -142,6 +146,90 @@ class BotTextForm(forms.ModelForm):
                     _("Для этого текста и языка уже есть свой вариант — измените его.")
                 )
         return cleaned
+
+
+POINT_RE = re.compile(r"^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
+
+
+class MapPointWidget(UnfoldAdminTextInputWidget):
+    """«широта, долгота» with a map under it (``partners/point-map.js``):
+    a click or the dragged pin fills the field; pasted coordinates (from
+    Google Maps too) move the pin. The zones' rings are drawn around it."""
+
+    class Media:
+        css = {"all": ("vendor/leaflet-1.9.4/leaflet.css",)}
+        js = ("vendor/leaflet-1.9.4/leaflet.js", "partners/point-map.js")
+
+
+def parse_point(value: str) -> tuple[Decimal, Decimal] | None:
+    match = POINT_RE.match(value or "")
+    if match is None:
+        return None
+    latitude, longitude = (Decimal(part).quantize(Decimal("0.000001")) for part in match.groups())
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return None
+    return latitude, longitude
+
+
+class PartnerBotSettingsForm(forms.ModelForm):
+    """Bot settings, plus the venue's point for delivery zones (PQ-063)."""
+
+    delivery_origin = forms.CharField(
+        required=False,
+        label=_lazy("Точка заведения"),
+        help_text=_lazy(
+            "Откуда считаются зоны доставки. Нажмите на карте или перетащите метку; можно "
+            "вставить координаты «широта, долгота» из Google Maps.",
+        ),
+        widget=MapPointWidget(attrs={"data-point-map": "1", "placeholder": "50.450100, 30.523400"}),
+    )
+
+    class Meta:
+        model = PartnerBotSettings
+        fields = ()  # Admin gives the fields: its fieldsets
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        instance = self.instance
+        if instance.delivery_origin_latitude is not None:
+            self.initial.setdefault(
+                "delivery_origin",
+                f"{instance.delivery_origin_latitude}, {instance.delivery_origin_longitude}",
+            )
+        radii = (
+            [float(radius) for radius in DeliveryZone.objects.filter(settings=instance)
+             .order_by("radius_km").values_list("radius_km", flat=True)]
+            if instance.pk else []
+        )
+        self.fields["delivery_origin"].widget.attrs["data-zones"] = json.dumps(radii)
+
+    def clean_delivery_origin(self):
+        value = (self.cleaned_data.get("delivery_origin") or "").strip()
+        if not value:
+            return None
+        point = parse_point(value)
+        if point is None:
+            raise forms.ValidationError(_(
+                "Координаты — «широта, долгота», например 50.450100, 30.523400.",
+            ))
+        return point
+
+    def clean(self):
+        cleaned_data = super().clean()
+        zones_on = cleaned_data.get("delivery_zones_enabled")
+        if (zones_on and cleaned_data.get("module_delivery_enabled")
+                and "delivery_origin" not in self.errors
+                and cleaned_data.get("delivery_origin") is None):
+            self.add_error("delivery_origin", _(
+                "Для доставки по зонам отметьте точку заведения на карте.",
+            ))
+        return cleaned_data
+
+    def save(self, commit=True):
+        latitude, longitude = self.cleaned_data.get("delivery_origin") or (None, None)
+        self.instance.delivery_origin_latitude = latitude
+        self.instance.delivery_origin_longitude = longitude
+        return super().save(commit)
 
 
 def _short(text: str, limit: int = 90) -> str:

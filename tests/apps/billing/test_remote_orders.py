@@ -191,14 +191,16 @@ class OpeningHoursTests(PickupFixtureMixin, TestCase):
 
     def test_no_hours_means_always_open(self):
         self.assertTrue(is_open_at(self.partner, NOON))
-        self.assertEqual(available_slots(self.partner, NOON), ("now", "30", "60"))
+        slots = available_slots(self.partner, NOON)
+        # As soon as possible, then by 15 minutes from 12:30 (PQ-063) to tomorrow's end.
+        self.assertEqual((slots[:2], slots[-1]), (("now", "2610211230"), "2610222345"))
 
     def test_daytime_interval_in_venue_timezone(self):
         self._hours(2, time(10, 0), time(12, 45))  # Wednesday, Kyiv time
         self.assertTrue(is_open_at(self.partner, NOON))
         self.assertFalse(is_open_at(self.partner, NOON + timedelta(hours=1)))
-        # 12:30 is still open, 13:00 is not.
-        self.assertEqual(available_slots(self.partner, NOON), ("now", "30"))
+        # 12:30 is still open, 12:45 is not; no hours on Thursday.
+        self.assertEqual(available_slots(self.partner, NOON), ("now", "2610211230"))
 
     def test_overnight_interval_covers_the_next_morning(self):
         self._hours(1, time(18, 0), time(3, 0))  # Tuesday 18:00 - Wednesday 03:00
@@ -250,7 +252,7 @@ class PickupPlacementTests(PickupFixtureMixin, TestCase):
         self.assertIn("ФОП Тест", quote.payment_details)
 
     def test_order_waits_for_payment_check(self):
-        order = self._place(slot="30")
+        order = self._place(slot="2610211230")
 
         self.assertEqual(order.channel, Order.Channel.PICKUP)
         self.assertIsNone(order.table_id)

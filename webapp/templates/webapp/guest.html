@@ -26,7 +26,9 @@
   <link rel="stylesheet" href="{% asset 'webapp/guest.css' %}">
 </head>
 <body>
-  <main id="app" data-api="{% url 'webapp:guest' bot_hex %}api/" aria-live="polite">
+  <main id="app" data-api="{% url 'webapp:guest' bot_hex %}api/" aria-live="polite"
+        data-leaflet-js="{% asset 'vendor/leaflet-1.9.4/leaflet.js' %}"
+        data-leaflet-css="{% asset 'vendor/leaflet-1.9.4/leaflet.css' %}">
     <div class="center"><div class="spinner" role="status"></div></div>
   </main>
   <div id="toast" class="toast" role="alert" hidden></div>

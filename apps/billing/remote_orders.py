@@ -16,7 +16,10 @@ with a tracking link. Orders are accepted at any time (no opening hours).
 Delivery (PQ-032, docs/architecture/DELIVERY.md): the guest gives an address
 as text (a Telegram location is optional), the last one is remembered; the
 fee is the venue's fixed price, free from a set order sum, with an optional
-minimum order; the fee is an ordinary order line «Доставка».
+minimum order; the fee is an ordinary order line «Доставка». By zones
+(PQ-063, step 2, ``delivery_price``): the guest's point is required, and the
+fee, free-from sum, minimum and the earliest time are those of their zone;
+past the last zone there is no delivery.
 
 Owner decisions (2026-10-23, docs/architecture/PICKUP.md):
 
@@ -25,9 +28,11 @@ Owner decisions (2026-10-23, docs/architecture/PICKUP.md):
   (``PartnerBotSettings.transfer_payment_details``) and/or on receipt (cash
   or card at the venue, to the courier); with both on, the guest chooses; the
   guest may spend bonuses either way;
-- time: as soon as possible, or in 30 / 60 minutes (``Order.requested_for``);
+- time: as soon as possible, or a chosen day and time within the module's
+  hours (``Order.requested_for``; PQ-063, ``apps/billing/order_time.py``);
 - the guest's phone is required (shared once through Telegram);
-- orders are accepted only within the venue's opening hours.
+- orders are accepted only within the venue's opening hours — while closed,
+  for a time after opening if the module allows it (PQ-063).
 
 A venue on Poster (PQ-058, step 7; owner 2026-11-20): pickup and
 delivery go to the register, so they are paid without bonuses
@@ -57,7 +62,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from apps.billing.delivery_zones import find_zone, zones_of
 from apps.billing.models import Bill, BillAdjustment, BillOrder, Payment, Refund, RefundLine
+from apps.billing.order_time import ASAP, TimeOptions, slot_moment, time_options
 from apps.billing.services import (
     BillingServiceError,
     _void_locked_bill,
@@ -90,14 +97,11 @@ from apps.orders.services import (
     stale_choice_message,
     transition_order_status,
 )
-from apps.partners.models import Partner, PartnerBotSettings
+from apps.partners.models import DeliveryZone, Partner, PartnerBotSettings
 from apps.partners.networks import acts_for_partner
-from apps.partners.opening_hours import describe_opening_hours, intervals_for, is_open_at
+from apps.partners.opening_hours import describe_opening_hours
 from apps.users.models import GuestProfile, User
 from core.i18n import N_, _
-
-# Slot code -> minutes from now. ``now`` means as soon as possible.
-TIME_SLOTS = {"now": 0, "30": 30, "60": 60}
 
 # Remote channels and the PartnerBotSettings flag that turns each one on.
 REMOTE_CHANNELS = {
@@ -176,7 +180,8 @@ class RemoteQuote:
     bonus_to_spend: Decimal
     to_pay: Decimal
     payment_details: str
-    slots: tuple[str, ...]
+    # «Как можно скорее» and the times by day (PQ-063); none for shipping.
+    time: TimeOptions
     items_total: Decimal = Decimal("0.00")
     delivery_fee: Decimal = Decimal("0.00")
     delivery_address: str = ""
@@ -192,6 +197,9 @@ class RemoteQuote:
     client_discount: Decimal = Decimal("0.00")
     client_discount_percent: Decimal = Decimal("0.00")
     client_discount_unchecked: bool = False
+    # By zones (PQ-063, step 2): the guest's zone, or why there is no price.
+    delivery_zone: DeliveryZone | None = None
+    delivery_problem: str = ""
 
 
 def _money(value) -> Decimal:
@@ -355,13 +363,64 @@ def _active_cart(partner_id, guest: GuestProfile, channel: str, *, lock: bool = 
     return cart
 
 
-def delivery_fee_for(settings: PartnerBotSettings, items_total: Decimal) -> Decimal:
-    """The venue's delivery fee for an order of ``items_total``."""
+@dataclass(frozen=True)
+class DeliveryPrice:
+    """What delivery costs this guest: the module's price, or their zone's."""
 
-    free_from = settings.delivery_free_from
-    if free_from is not None and _money(items_total) >= _money(free_from):
+    fee: Decimal
+    free_from: Decimal | None
+    min_order: Decimal
+    zone: DeliveryZone | None = None
+    distance_km: float | None = None
+    # Why there is no price: the guest's point is missing, it is past the
+    # last zone, or zones are not set up. No order then.
+    problem: str = ""
+
+
+def delivery_price(settings: PartnerBotSettings, guest: GuestProfile | None) -> DeliveryPrice:
+    if not settings.delivery_zones_enabled:
+        return DeliveryPrice(
+            fee=_money(settings.delivery_fee or 0),
+            free_from=(_money(settings.delivery_free_from)
+                       if settings.delivery_free_from is not None else None),
+            min_order=_money(settings.delivery_min_order or 0),
+        )
+    none = {"fee": Decimal("0.00"), "free_from": None, "min_order": Decimal("0.00")}
+    if guest is None or guest.delivery_latitude is None or guest.delivery_longitude is None:
+        return DeliveryPrice(**none, problem=_(
+            "Отметьте точку доставки на карте — цена доставки зависит от зоны.",
+        ))
+    match = find_zone(settings, guest.delivery_latitude, guest.delivery_longitude)
+    if match.zone is None:
+        zones = zones_of(settings)
+        if match.distance_km is None or not zones:
+            problem = _("Доставка по зонам ещё не настроена — выберите другой способ.")
+        else:
+            problem = _(
+                "Сюда не доставляем: точка дальше {radius} км от заведения.",
+                radius=zones[-1].radius_km,
+            )
+        return DeliveryPrice(**none, distance_km=match.distance_km, problem=problem)
+    zone = match.zone
+    return DeliveryPrice(
+        fee=_money(zone.fee or 0),
+        free_from=_money(zone.free_from) if zone.free_from is not None else None,
+        min_order=_money(zone.min_order or 0),
+        zone=zone,
+        distance_km=match.distance_km,
+    )
+
+
+def delivery_fee_for(
+    settings: PartnerBotSettings, items_total: Decimal, price: DeliveryPrice | None = None
+) -> Decimal:
+    """The delivery fee for an order of ``items_total``: the module's, or
+    the zone's in ``price``."""
+
+    price = price or delivery_price(settings, None)
+    if price.free_from is not None and _money(items_total) >= price.free_from:
         return Decimal("0.00")
-    return _money(settings.delivery_fee or 0)
+    return price.fee
 
 
 def shipping_fee_for(settings: PartnerBotSettings, items_total: Decimal, cost: str) -> Decimal:
@@ -380,9 +439,11 @@ def _channel_fee(
     channel: str,
     items_total: Decimal,
     shipping_cost: str = "",
+    price: DeliveryPrice | None = None,
 ) -> Decimal:
     if channel == Order.Channel.DELIVERY:
-        minimum, word = _money(settings.delivery_min_order or 0), _("доставку")
+        price = price or delivery_price(settings, None)
+        minimum, word = price.min_order, _("доставку")
     elif channel == Order.Channel.SHIPPING:
         minimum, word = _money(settings.shipping_min_order or 0), _("отправку")
     else:
@@ -399,7 +460,7 @@ def _channel_fee(
         )
     if channel == Order.Channel.SHIPPING:
         return shipping_fee_for(settings, items_total, shipping_cost)
-    return delivery_fee_for(settings, items_total)
+    return delivery_fee_for(settings, items_total, price)
 
 
 def carriers_for(settings: PartnerBotSettings) -> tuple[str, ...]:
@@ -481,10 +542,41 @@ class DeliveryTerms:
     fee: Decimal
     free_from: Decimal | None
     min_order: Decimal
+    # By zones (PQ-063): all the rings, and the guest's own if their point is in one.
+    by_zones: bool = False
+    zones: tuple[DeliveryZone, ...] = ()
+    zone: DeliveryZone | None = None
+    problem: str = ""
 
     def describe(self) -> str:
         """«Доставка 60 грн, бесплатно от 1000 грн. Минимальный заказ 150 грн.»"""
 
+        if self.by_zones and self.zone is None:
+            return self._describe_zones()
+        text = self._describe_price()
+        if self.zone is not None:
+            text = _(
+                "Ваша зона — до {radius} км. {price} Доставка — около {minutes} минут.",
+                radius=self.zone.radius_km, price=text, minutes=self.zone.delivery_minutes,
+            )
+        return text
+
+    def _describe_zones(self) -> str:
+        if not self.zones:
+            return _("Доставка по зонам ещё не настроена — выберите другой способ.")
+        lines = [_("Доставка по зонам от заведения:")]
+        for zone in self.zones:
+            line = _("до {radius} км — {fee} грн", radius=zone.radius_km, fee=_money(zone.fee))
+            if zone.free_from is not None:
+                line += _(", бесплатно от {free_from} грн", free_from=_money(zone.free_from))
+            if zone.min_order:
+                line += _(", минимальный заказ {min_order} грн",
+                          min_order=_money(zone.min_order))
+            lines.append(line + _(", около {minutes} минут", minutes=zone.delivery_minutes))
+        lines.append(self.problem or _("Цена — по точке доставки, которую вы отметите."))
+        return "\n".join(lines)
+
+    def _describe_price(self) -> str:
         if self.fee <= 0:
             text = _("Доставка бесплатная.")
         elif self.free_from is not None:
@@ -500,16 +592,24 @@ class DeliveryTerms:
         return text
 
 
-def get_delivery_terms(partner_id) -> DeliveryTerms:
+def get_delivery_terms(partner_id, telegram_id: int | None = None) -> DeliveryTerms:
+    """The module's price, or by zones — the guest's zone if their point is
+    in one, otherwise every ring."""
+
     settings = _settings(partner_id, Order.Channel.DELIVERY)
+    if not settings.delivery_zones_enabled:
+        price = delivery_price(settings, None)
+        return DeliveryTerms(fee=price.fee, free_from=price.free_from, min_order=price.min_order)
+    guest = None
+    if telegram_id is not None:
+        guest = GuestProfile.objects.filter(
+            partner_id=partner_id, telegram_account__telegram_id=telegram_id
+        ).first()
+    price = delivery_price(settings, guest)
+    problem = price.problem if guest is not None and guest.delivery_latitude is not None else ""
     return DeliveryTerms(
-        fee=_money(settings.delivery_fee or 0),
-        free_from=(
-            _money(settings.delivery_free_from)
-            if settings.delivery_free_from is not None
-            else None
-        ),
-        min_order=_money(settings.delivery_min_order or 0),
+        fee=price.fee, free_from=price.free_from, min_order=price.min_order,
+        by_zones=True, zones=tuple(zones_of(settings)), zone=price.zone, problem=problem,
     )
 
 
@@ -541,20 +641,61 @@ def closed_message(partner: Partner, channel: str = "") -> str:
 
 
 def available_slots(
-    partner: Partner, now: datetime | None = None, *, channel: str = ""
+    partner: Partner, now: datetime | None = None, *, channel: str = "", lead: int | None = None
 ) -> tuple[str, ...]:
-    """Slots whose moment falls within the module's hours; none if closed now."""
+    """The times the guest may pick now (``order_time.py``): ``now`` while
+    open, then the codes of the chosen times; none — no orders now."""
 
-    now = now or timezone.now()
-    intervals = intervals_for(partner, channel)
-    if not is_open_at(partner, now, intervals=intervals):
-        return ()
-    return tuple(
-        code
-        for code, minutes in TIME_SLOTS.items()
-        if is_open_at(partner, now + timedelta(minutes=minutes), intervals=intervals)
-    )
+    return time_options(partner, channel, now, lead=lead).codes(partner)
 
+
+def _zone_lead(settings: PartnerBotSettings, channel: str, guest: GuestProfile | None):
+    """By zones the zone's delivery time is the first one to pick (PQ-063)."""
+
+    if channel != Order.Channel.DELIVERY or not settings.delivery_zones_enabled:
+        return None
+    zone = delivery_price(settings, guest).zone
+    return zone.delivery_minutes if zone is not None else None
+
+
+def _guest_lead(partner: Partner, telegram_id: int, channel: str) -> int | None:
+    settings = PartnerBotSettings.objects.filter(partner=partner).first()
+    if settings is None:
+        return None
+    guest = GuestProfile.objects.filter(
+        partner=partner, telegram_account__telegram_id=telegram_id
+    ).first()
+    return _zone_lead(settings, channel, guest)
+
+
+def guest_time_options(
+    partner: Partner, telegram_id: int, channel: str, now: datetime | None = None
+) -> TimeOptions:
+    """What this guest may pick: by zones, not sooner than their zone's time."""
+
+    return time_options(partner, channel, now, lead=_guest_lead(partner, telegram_id, channel))
+
+
+def check_guest_time_slot(
+    partner: Partner, telegram_id: int, channel: str, slot: str, now: datetime | None = None
+) -> None:
+    check_time_slot(partner, channel, slot, now, lead=_guest_lead(partner, telegram_id, channel))
+
+
+def check_time_slot(
+    partner: Partner, channel: str, slot: str, now: datetime | None = None, *,
+    lead: int | None = None,
+) -> None:
+    """The guest may still pick this time (``now`` or a time's code); the
+    bot asks right after the pick, the order — again when placed."""
+
+    if slot != ASAP and slot_moment(partner, slot) is None:
+        raise RemoteOrderError(_("Выберите время ещё раз."))
+    slots = available_slots(partner, now, channel=channel, lead=lead)
+    if slot not in slots:
+        if not slots or slot == ASAP:
+            raise RemoteOrderError(closed_message(partner, channel))
+        raise RemoteOrderError(_("Это время уже недоступно — выберите другое."))
 
 
 def get_remote_quote(
@@ -573,7 +714,12 @@ def get_remote_quote(
     cost_options = shipping_cost_options_for(settings) if is_shipping else ()
     if is_shipping and shipping_cost not in cost_options:
         shipping_cost = cost_options[0] if cost_options else ""
-    fee = _channel_fee(settings, channel, items_total, shipping_cost)
+    price = delivery_price(settings, guest) if channel == Order.Channel.DELIVERY else None
+    if price is not None and price.problem:
+        # Shown to the guest instead of a fee; the order is refused.
+        fee = Decimal("0.00")
+    else:
+        fee = _channel_fee(settings, channel, items_total, shipping_cost, price)
     discount = _register_discount(partner_id, channel, guest, cart.items.all(), timezone.now())
     total = _money(items_total + fee - discount.amount)
     bonus_available = (
@@ -587,7 +733,9 @@ def get_remote_quote(
         bonus_to_spend=bonus_to_spend,
         to_pay=_money(total - bonus_to_spend),
         payment_details=settings.transfer_payment_details.strip(),
-        slots=available_slots(settings.partner, channel=channel),
+        time=(time_options(settings.partner, channel,
+                           lead=_zone_lead(settings, channel, guest))
+              if channel in TIMED_CHANNELS else TimeOptions(asap=False)),
         items_total=items_total,
         delivery_fee=fee,
         delivery_address=guest.delivery_address if channel == Order.Channel.DELIVERY else "",
@@ -602,6 +750,8 @@ def get_remote_quote(
         client_discount=discount.amount,
         client_discount_percent=discount.percent,
         client_discount_unchecked=discount.unchecked,
+        delivery_zone=price.zone if price is not None else None,
+        delivery_problem=price.problem if price is not None else "",
     )
 
 
@@ -726,16 +876,17 @@ def place_remote_order(
         ))
     is_delivery = channel == Order.Channel.DELIVERY
     is_shipping = channel == Order.Channel.SHIPPING
-    if channel in TIMED_CHANNELS:
-        if slot not in TIME_SLOTS:
-            raise RemoteOrderError(_("Выберите время ещё раз."))
-        if slot not in available_slots(partner, now, channel=channel):
-            raise RemoteOrderError(closed_message(partner, channel))
-    elif shipping_cost not in shipping_cost_options_for(settings):
+    if is_shipping and shipping_cost not in shipping_cost_options_for(settings):
         raise RemoteOrderError(_(
             "Этот вариант оплаты пересылки сейчас недоступен — выберите другой.",
         ))
     guest = _guest(partner_id, telegram_id, lock=True)
+    # By zones the guest's point decides the price and the first time (PQ-063).
+    price = delivery_price(settings, guest) if is_delivery else None
+    if price is not None and price.problem:
+        raise RemoteOrderError(price.problem)
+    if channel in TIMED_CHANNELS:
+        check_time_slot(partner, channel, slot, now, lead=_zone_lead(settings, channel, guest))
     if not guest.phone:
         raise RemoteOrderError(_("Поделитесь номером телефона, чтобы оформить заказ."))
     # AA-037 (PQ-036): the guest lock serialises this count with other
@@ -761,20 +912,20 @@ def place_remote_order(
     items_total = _money(
         sum((item.unit_price * item.quantity for item in cart_items), Decimal("0"))
     )
-    fee = _channel_fee(settings, channel, items_total, shipping_cost)
+    fee = _channel_fee(settings, channel, items_total, shipping_cost, price)
     discount = _register_discount(partner_id, channel, guest, cart_items, now)
     total = _money(items_total + fee - discount.amount)
     if total != _money(expected_total):
         raise StaleQuoteError(_("Корзина изменилась — проверьте новую сумму."))
 
-    minutes = TIME_SLOTS[slot] if channel in TIMED_CHANNELS else 0
+    requested_for = slot_moment(partner, slot) if channel in TIMED_CHANNELS else None
     order = create_order(
         partner_id=partner_id,
         guest=guest,
         items=[cart_line_payload(item) for item in cart_items],
         comment=cart.comment,
         channel=channel,
-        requested_for=now + timedelta(minutes=minutes) if minutes else None,
+        requested_for=requested_for,
         notify_staff=False,
         payment_timing=payment,
         **(
@@ -850,6 +1001,11 @@ def place_remote_order(
             lines.append(_("Адрес: {delivery_address}.", delivery_address=address))
             if point:
                 lines.append(_("На карте: {map_link}", map_link=point))
+            if price.zone is not None:
+                lines.append(_(
+                    "Зона: до {radius} км ({distance} км от заведения).",
+                    radius=price.zone.radius_km, distance=f"{price.distance_km:.1f}",
+                ))
         if is_shipping:
             lines.append(
                 _(
@@ -1523,16 +1679,20 @@ def mark_order_shipped(*, order: Order, actor, tracking_number: str) -> Order:
 __all__ = [
     "CHANNEL_TITLES",
     "REMOTE_CHANNELS",
-    "TIME_SLOTS",
     "RemoteOrderError",
     "RemoteQuote",
     "StaleQuoteError",
     "available_slots",
+    "check_guest_time_slot",
+    "check_time_slot",
+    "delivery_price",
     "closed_message",
     "confirm_transfer",
+    "DeliveryPrice",
     "DeliveryTerms",
     "delivery_fee_for",
     "get_delivery_terms",
+    "guest_time_options",
     "map_link",
     "get_remote_quote",
     "awaits_payment_on_receipt",

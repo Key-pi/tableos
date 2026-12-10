@@ -246,7 +246,7 @@ async def _choose_remote_flow(message: Message, bot: Bot, channel: str, *, user=
                 channel=channel,
             )
             if channel == Order.Channel.DELIVERY:
-                terms = (await sync_to_async(get_delivery_terms)(partner.id)).describe()
+                terms = (await sync_to_async(get_delivery_terms)(partner.id, user.id)).describe()
             elif channel == Order.Channel.SHIPPING:
                 terms = (await sync_to_async(get_shipping_terms)(partner.id)).describe()
             else:

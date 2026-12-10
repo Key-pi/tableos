@@ -2,14 +2,25 @@
 
 import json
 import time
+from datetime import datetime
+from datetime import time as dt_time
+from datetime import timezone as dt_timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
 
 from apps.menu.models import MenuCategory, MenuItem
 from apps.orders.models import Cart, Order
-from apps.partners.models import BotInstance, Network, Partner, PartnerBotSettings
+from apps.partners.models import (
+    BotInstance,
+    DeliveryZone,
+    Network,
+    OpeningHours,
+    Partner,
+    PartnerBotSettings,
+)
 from apps.tables.models import Table
 from apps.tables.services import activate_table_session
 from apps.users.models import GuestProfile
@@ -233,7 +244,7 @@ class CheckoutTests(MiniAppFixture):
         quote = self.quote()
         self.assertEqual(quote["to_pay"], "80.00")
         self.assertIn("4149", quote["payment_details"])
-        self.assertEqual([slot["code"] for slot in quote["slots"]][:1], ["now"])
+        self.assertTrue(quote["time"]["asap"])
         status, body = self.call("place", {
             "slot": "now", "use_bonuses": False, "payment": "prepaid",
             "expected_total": quote["total"], "expected_to_pay": quote["to_pay"],
@@ -287,7 +298,7 @@ class CheckoutTests(MiniAppFixture):
         quote = self.quote()
         self.assertEqual(quote["carriers"][0]["code"], "nova_poshta")
         # No «when» by post: a parcel has no pickup time (PQ-034).
-        self.assertEqual((quote["slots"], quote["closed"]), ([], ""))
+        self.assertEqual((quote["time"], quote["closed"]), (None, ""))
         status, body = self.call("place", {
             "payment": "prepaid", "shipping_cost": quote["shipping_cost"],
             "expected_total": quote["total"], "expected_to_pay": quote["to_pay"],
@@ -295,6 +306,93 @@ class CheckoutTests(MiniAppFixture):
         self.assertEqual(status, 200, body)
         order = Order.objects.get(public_id=body["order"])
         self.assertEqual(order.shipping_carrier, "nova_poshta")
+
+    def test_a_chosen_time(self):
+        """PQ-063: the days and their times; the chosen one is the order's."""
+
+        self.choose("pickup")
+        self.add_latte()
+        self.details()
+        noon = datetime(2026, 10, 21, 9, 0, tzinfo=dt_timezone.utc)  # 12:00 in Kyiv
+        with patch("django.utils.timezone.now", return_value=noon):
+            quote = self.quote()
+            today, tomorrow = quote["time"]["days"]
+            self.assertEqual((today["code"], today["label"], tomorrow["label"]),
+                             ("261021", "Сьогодні", "Завтра"))  # uk, PQ-040
+            self.assertEqual(today["times"][0], {"code": "2610211230", "label": "12:30"})
+            status, body = self.call("place", {
+                "slot": "2610221000", "payment": "prepaid",
+                "expected_total": quote["total"], "expected_to_pay": quote["to_pay"],
+            })
+        self.assertEqual(status, 200, body)
+        order = Order.objects.get(public_id=body["order"])
+        self.assertEqual(order.requested_for,
+                         datetime(2026, 10, 22, 7, 0, tzinfo=dt_timezone.utc))
+
+    def test_closed_a_time_after_opening_if_the_module_takes_it(self):
+        OpeningHours.objects.bulk_create(
+            OpeningHours(partner=self.partner, weekday=day, opens_at=dt_time(10),
+                         closes_at=dt_time(22))
+            for day in range(7)
+        )
+        self.choose("pickup")
+        self.add_latte()
+        self.details()
+        late = datetime(2026, 10, 21, 20, 0, tzinfo=dt_timezone.utc)  # 23:00 in Kyiv
+        with patch("django.utils.timezone.now", return_value=late):
+            quote = self.quote()
+            self.assertEqual((quote["time"], quote["time_note"]),
+                             ({"asap": False, "days": []}, ""))
+            self.assertIn("10:00", quote["closed"])
+            PartnerBotSettings.objects.filter(partner=self.partner).update(
+                pickup_when_closed=True
+            )
+            quote = self.quote()
+        self.assertEqual(quote["closed"], "")  # the order may be placed
+        self.assertIn("10:00", quote["time_note"])
+        [tomorrow] = quote["time"]["days"]
+        self.assertEqual(tomorrow["times"][0]["code"], "2610221000")
+
+    def test_delivery_by_zones_with_a_point_on_the_map(self):
+        """PQ-063, step 2: the rings and the venue's point for the map; the
+        guest's point gives the zone's price; past the last zone — refused."""
+
+        settings = PartnerBotSettings.objects.get(partner=self.partner)
+        PartnerBotSettings.objects.filter(pk=settings.pk).update(
+            delivery_pay_on_receipt=True, delivery_zones_enabled=True,
+            delivery_origin_latitude=Decimal("50.450100"),
+            delivery_origin_longitude=Decimal("30.523400"),
+        )
+        DeliveryZone.objects.create(settings=settings, radius_km=Decimal("3.0"),
+                                    fee=Decimal("40.00"), delivery_minutes=45)
+        self.choose("delivery")
+        self.add_latte()
+        self.details(address="Хрещатик, 1, кв. 5")
+        quote = self.quote()
+        self.assertEqual(quote["zones"], {"origin": [50.4501, 30.5234], "rings": [3.0]})
+        self.assertIsNone(quote["location"])
+        self.assertIn("точку", quote["delivery_problem"])
+
+        far = {"latitude": 50.5581, "longitude": 30.5234}
+        self.assertEqual(self.call("location", far)[0], 200)
+        self.assertIn("3.0 км", self.quote()["delivery_problem"])  # past the last zone
+
+        # The address and the point together, as the page sends them.
+        self.details(address="Хрещатик, 1, кв. 5", latitude=50.4591, longitude=30.5234)
+        quote = self.quote()
+        self.assertEqual((quote["delivery_problem"], quote["delivery_fee"]), ("", "40.00"))
+        self.assertEqual(quote["location"], [50.4591, 30.5234])
+        self.assertIn("до 3.0 км", quote["terms"])
+        status, body = self.call("place", {
+            "slot": "now", "payment": "on_receipt",
+            "expected_total": quote["total"], "expected_to_pay": quote["to_pay"],
+        })
+        self.assertEqual(status, 200, body)
+
+    def test_a_bad_point_is_refused(self):
+        self.choose("delivery")
+        status, _body = self.call("location", {"latitude": "north", "longitude": 30})
+        self.assertEqual(status, 400)
 
     def test_at_the_table(self):
         table = Table.objects.create(partner=self.partner, number=5)

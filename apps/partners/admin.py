@@ -1,8 +1,9 @@
 from urllib.parse import urlencode
 
 from django.contrib import admin
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.forms.models import BaseInlineFormSet
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
@@ -11,11 +12,17 @@ from unfold.admin import StackedInline, TabularInline
 from apps.analytics.selectors import network_summary
 from apps.notifications.services import notify_owners_about_transfer_details_change
 from apps.partners.bot_texts import GROUP_LABELS, editable_texts
-from apps.partners.forms import BotInstanceAdminForm, BotTextForm, _short
+from apps.partners.forms import (
+    BotInstanceAdminForm,
+    BotTextForm,
+    PartnerBotSettingsForm,
+    _short,
+)
 from apps.partners.languages import enabled_languages, text_overrides
 from apps.partners.models import (
     BotInstance,
     BotText,
+    DeliveryZone,
     Network,
     OpeningHours,
     Partner,
@@ -24,7 +31,7 @@ from apps.partners.models import (
 )
 from apps.partners.networks import admin_partner_ids, owns_partner
 from apps.users.constants import AdminSection
-from core.admin_mixins import BoteraModelAdmin, ScopedAdminMixin
+from core.admin_mixins import BoteraModelAdmin, ScopedAdminMixin, SectionInlineMixin
 from core.i18n import LANGUAGE_NAMES, _, texts
 from core.i18n import gettext_lazy as _lazy
 
@@ -90,20 +97,30 @@ BOT_SETTINGS_GROUPS = (
     )),
     (_lazy("Самовывоз"), _lazy(
         "Гость заказывает заранее и забирает сам. Включите хотя бы один способ оплаты; "
-        "если включены оба, гость выбирает. Часы самовывоза — в разделе «Часы работы».",
+        "если включены оба, гость выбирает. Время — «Как можно скорее» или выбранное "
+        "гостем в часах самовывоза (раздел «Часы работы»).",
     ), (
         "module_pickup_enabled",
         ("pickup_pay_transfer", "pickup_pay_on_receipt"),
+        "pickup_time_choice",
+        ("pickup_time_step", "pickup_lead_minutes", "pickup_days_ahead"),
+        "pickup_when_closed",
     )),
     (_lazy("Доставка"), _lazy(
         "Заказ везёт курьер. Включите хотя бы один способ оплаты; если включены оба, "
-        "гость выбирает. Часы доставки — в разделе «Часы работы».",
+        "гость выбирает. Время — «Как можно скорее» или выбранное гостем в часах "
+        "доставки (раздел «Часы работы»).",
     ), (
         "module_delivery_enabled",
         ("delivery_pay_transfer", "delivery_pay_on_receipt"),
+        "delivery_zones_enabled",
+        "delivery_origin",
         "delivery_fee",
         "delivery_free_from",
         "delivery_min_order",
+        "delivery_time_choice",
+        ("delivery_time_step", "delivery_lead_minutes", "delivery_days_ahead"),
+        "delivery_when_closed",
     )),
     (_lazy("Почта"), _lazy(
         "Отправка почтой: гость выбирает службу и способ оплаты пересылки из "
@@ -152,13 +169,19 @@ BOT_SETTINGS_SHOWN_WHEN = {
          "staff_call_hookah_enabled"),
         ("module_staff_call_enabled",),
     ),
-    **dict.fromkeys(("pickup_pay_transfer", "pickup_pay_on_receipt"),
+    **dict.fromkeys(("pickup_pay_transfer", "pickup_pay_on_receipt", "pickup_time_choice"),
                     ("module_pickup_enabled",)),
     **dict.fromkeys(
         ("delivery_pay_transfer", "delivery_pay_on_receipt", "delivery_fee",
-         "delivery_free_from", "delivery_min_order"),
+         "delivery_free_from", "delivery_min_order", "delivery_time_choice"),
         ("module_delivery_enabled",),
     ),
+    # The time's settings (PQ-063) — while the guest may choose a time.
+    **{
+        f"{channel}_{name}": (f"module_{channel}_enabled", f"{channel}_time_choice")
+        for channel in ("pickup", "delivery")
+        for name in ("time_step", "lead_minutes", "days_ahead", "when_closed")
+    },
     **dict.fromkeys(
         ("shipping_nova_poshta", "shipping_ukrposhta", "shipping_meest",
          "shipping_pay_transfer", "shipping_pay_on_receipt", "shipping_cost_carrier",
@@ -166,7 +189,23 @@ BOT_SETTINGS_SHOWN_WHEN = {
         ("module_shipping_enabled",),
     ),
     "shipping_fee": ("module_shipping_enabled", "shipping_cost_fixed"),
+    "delivery_zones_enabled": ("module_delivery_enabled",),
+    "delivery_origin": ("module_delivery_enabled", "delivery_zones_enabled"),
 }
+# By zones (PQ-063, step 2) the zone's price and time replace these.
+BOT_SETTINGS_HIDDEN_WHEN = dict.fromkeys(
+    ("delivery_fee", "delivery_free_from", "delivery_min_order", "delivery_lead_minutes"),
+    ("delivery_zones_enabled",),
+)
+# Fields of the settings form that are not the model's own.
+BOT_SETTINGS_FORM_FIELDS = ("delivery_origin",)
+
+
+def _shown_when(field: str) -> str:
+    return " && ".join(
+        [f"{switch} == true" for switch in BOT_SETTINGS_SHOWN_WHEN.get(field, ())]
+        + [f"{switch} == false" for switch in BOT_SETTINGS_HIDDEN_WHEN.get(field, ())]
+    )
 
 
 def bot_settings_fieldsets(*, tabs: bool):
@@ -179,9 +218,35 @@ def bot_settings_fieldsets(*, tabs: bool):
 
 class PartnerBotSettingsInline(StackedInline):
     model = PartnerBotSettings
+    form = PartnerBotSettingsForm
     extra = 0
     max_num = 1
     fieldsets = bot_settings_fieldsets(tabs=False)
+
+
+class DeliveryZoneFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        settings = self.instance
+        kept = [form for form in self.forms
+                if form.cleaned_data and not form.cleaned_data.get("DELETE")]
+        if settings.module_delivery_enabled and settings.delivery_zones_enabled and not kept:
+            raise ValidationError(_("Для доставки по зонам добавьте хотя бы одну зону."))
+
+
+class DeliveryZoneInline(SectionInlineMixin, TabularInline):
+    """Rings around the venue's point (PQ-063, step 2): up to N km — the
+    fee, free from a sum, minimum order and delivery time. Changed by whoever
+    may change the bot settings."""
+
+    admin_section = AdminSection.BOT_CONTENT
+    model = DeliveryZone
+    formset = DeliveryZoneFormSet
+    tab = True
+    extra = 0
+    fields = ("radius_km", "fee", "free_from", "min_order", "delivery_minutes")
+    verbose_name = _lazy("Зона доставки")
+    verbose_name_plural = _lazy("Зоны доставки")
 
 
 @admin.register(Partner)
@@ -334,10 +399,12 @@ class PartnerBotSettingsAdmin(ScopedAdminMixin):
         "allow_menu_without_session",
     )
     search_fields = ("partner__name", "partner__slug")
+    form = PartnerBotSettingsForm
     fieldsets = bot_settings_fieldsets(tabs=True)
+    inlines = [DeliveryZoneInline]
     conditional_fields = {
-        field: " && ".join(f"{switch} == true" for switch in switches)
-        for field, switches in BOT_SETTINGS_SHOWN_WHEN.items()
+        field: _shown_when(field)
+        for field in (*BOT_SETTINGS_SHOWN_WHEN, *BOT_SETTINGS_HIDDEN_WHEN)
     }
 
     def get_search_fields(self, request):

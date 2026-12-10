@@ -14,12 +14,13 @@ from apps.billing.services import create_bill_from_orders, record_payment
 from apps.menu.models import MenuItem
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
 from apps.partners.admin import (
+    BOT_SETTINGS_FORM_FIELDS,
     BOT_SETTINGS_GROUPS,
     BOT_SETTINGS_SHOWN_WHEN,
     PartnerBotSettingsAdmin,
     PartnerBotSettingsInline,
 )
-from apps.partners.models import PartnerBotSettings
+from apps.partners.models import DeliveryZone, PartnerBotSettings
 from apps.users.constants import AdminAccessPreset
 from apps.users.models import User
 from tests.apps.analytics.test_dashboard import ON_RECEIPT, order
@@ -43,7 +44,8 @@ class BotSettingsGroupsTests(TestCase):
             field.name for field in PartnerBotSettings._meta.fields
             if field.editable and not field.primary_key and field.name != "partner"
         }
-        self.assertEqual(set(grouped), editable)
+        # The venue's point is one form field over two columns (PQ-063).
+        self.assertEqual(set(grouped) - set(BOT_SETTINGS_FORM_FIELDS), editable)
 
     def test_the_card_inline_and_the_page_show_the_same_settings(self):
         page = [name for _t, options in PartnerBotSettingsAdmin.fieldsets
@@ -67,6 +69,11 @@ class BotSettingsGroupsTests(TestCase):
             PartnerBotSettingsAdmin.conditional_fields["shipping_fee"],
             "module_shipping_enabled == true && shipping_cost_fixed == true",
         )
+        # By zones the zone's price replaces the module's (PQ-063).
+        self.assertEqual(
+            PartnerBotSettingsAdmin.conditional_fields["delivery_fee"],
+            "module_delivery_enabled == true && delivery_zones_enabled == false",
+        )
 
 
 class BotSettingsPageTests(TestCase):
@@ -85,13 +92,11 @@ class BotSettingsPageTests(TestCase):
         self.assertContains(response, 'x-show="module_delivery_enabled == true"')
         self.assertContains(response, "transfer_payment_details")
 
-    def test_saving_keeps_what_is_not_shown(self):
-        """A switched-off module's settings are hidden, not lost."""
+    def page_data(self, zones=()):
+        """What the page posts as it is, plus new delivery zones."""
 
-        PartnerBotSettings.objects.filter(pk=self.settings.pk).update(
-            module_delivery_enabled=False, delivery_fee=Decimal("70.00")
-        )
-        form = self.client.get(self.url).context["adminform"].form
+        response = self.client.get(self.url)
+        form = response.context["adminform"].form
         data = {}
         for name, field in form.fields.items():
             value = form.initial.get(name, field.initial)
@@ -100,6 +105,73 @@ class BotSettingsPageTests(TestCase):
                     data[name] = "on"
             elif value is not None:
                 data[name] = str(value)
+        [zones_formset] = response.context["inline_admin_formsets"]
+        formset = zones_formset.formset
+        for name, value in formset.management_form.initial.items():
+            data[f"{formset.prefix}-{name}"] = str(value)
+        for number, zone in enumerate(zones, start=int(data[f"{formset.prefix}-TOTAL_FORMS"])):
+            for name, value in zone.items():
+                data[f"{formset.prefix}-{number}-{name}"] = str(value)
+        data[f"{formset.prefix}-TOTAL_FORMS"] = str(
+            int(data[f"{formset.prefix}-TOTAL_FORMS"]) + len(zones)
+        )
+        return data
+
+    def errors(self, response):
+        if response.status_code == 302:
+            return None
+        return (response.context["adminform"].form.errors,
+                [formset.formset.non_form_errors()
+                 for formset in response.context["inline_admin_formsets"]])
+
+    def test_zones_tab_and_the_venues_point_on_a_map(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "Зоны доставки")
+        self.assertContains(response, "data-point-map")
+        self.assertContains(response, "vendor/leaflet-1.9.4/leaflet.js")
+        self.assertContains(response, "partners/point-map.js")
+
+    def test_zones_need_the_venues_point_and_a_ring(self):
+        data = self.page_data()
+        data.update(module_delivery_enabled="on", delivery_zones_enabled="on",
+                    delivery_pay_transfer="on")
+        response = self.client.post(self.url, data)
+        form_errors, _formset_errors = self.errors(response)
+        self.assertIn("delivery_origin", form_errors)
+
+        data["delivery_origin"] = "50.4501, 30.5234"
+        response = self.client.post(self.url, data)
+        self.assertIn("зону", str(self.errors(response)[1]))
+
+        data = self.page_data(zones=[{"radius_km": "3", "fee": "50", "min_order": "0",
+                                      "delivery_minutes": "45"}])
+        data.update(module_delivery_enabled="on", delivery_zones_enabled="on",
+                    delivery_pay_transfer="on", delivery_origin="50.4501 30.5234")
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302, self.errors(response))
+        self.settings.refresh_from_db()
+        self.assertEqual(
+            (self.settings.delivery_origin_latitude, self.settings.delivery_origin_longitude),
+            (Decimal("50.450100"), Decimal("30.523400")),
+        )
+        zone = DeliveryZone.objects.get(settings=self.settings)
+        self.assertEqual((zone.radius_km, zone.fee, zone.delivery_minutes),
+                         (Decimal("3.0"), Decimal("50.00"), 45))
+
+    def test_coordinates_must_be_a_point(self):
+        data = self.page_data()
+        data["delivery_origin"] = "Хрещатик, 1"
+        response = self.client.post(self.url, data)
+        self.assertIn("delivery_origin", self.errors(response)[0])
+
+    def test_saving_keeps_what_is_not_shown(self):
+        """A switched-off module's settings are hidden, not lost."""
+
+        PartnerBotSettings.objects.filter(pk=self.settings.pk).update(
+            module_delivery_enabled=False, delivery_fee=Decimal("70.00"),
+            delivery_origin_latitude=Decimal("50.1"), delivery_origin_longitude=Decimal("30.2"),
+        )
+        data = self.page_data()
         data["duplicate_request_cooldown_seconds"] = "9"
         response = self.client.post(self.url, data)
         self.assertEqual(response.status_code, 302, getattr(response, "context", None)
@@ -107,6 +179,7 @@ class BotSettingsPageTests(TestCase):
         self.settings.refresh_from_db()
         self.assertEqual(self.settings.duplicate_request_cooldown_seconds, 9)
         self.assertEqual(self.settings.delivery_fee, Decimal("70.00"))
+        self.assertEqual(self.settings.delivery_origin_latitude, Decimal("50.100000"))
         self.assertFalse(self.settings.module_delivery_enabled)
 
     def test_a_venue_neither_adds_nor_deletes_its_settings(self):

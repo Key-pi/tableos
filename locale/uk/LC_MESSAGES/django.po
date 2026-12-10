@@ -312,7 +312,7 @@ msgstr "замовлення без прив'язки до столу"
 msgid "Сутки"
 msgstr "Доба"
 
-#: apps/analytics/system_load.py
+#: apps/analytics/system_load.py apps/partners/models.py
 msgid "Неделя"
 msgstr "Тиждень"
 
@@ -508,7 +508,7 @@ msgstr "Скасовано запитів рахунку: {updated}."
 msgid "Суммы"
 msgstr "Суми"
 
-#: apps/billing/admin.py apps/orders/admin.py apps/tables/models.py webapp/staff_views.py
+#: apps/billing/admin.py apps/orders/admin.py apps/tables/models.py webapp/staff_views.py webapp/texts.py
 msgid "Время"
 msgstr "Час"
 
@@ -1236,6 +1236,54 @@ msgstr "рядок повернення"
 msgid "Строки возвратов"
 msgstr "Рядки повернень"
 
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Пн"
+msgstr "Пн"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Вт"
+msgstr "Вт"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Ср"
+msgstr "Ср"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Чт"
+msgstr "Чт"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Пт"
+msgstr "Пт"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Сб"
+msgstr "Сб"
+
+#: apps/billing/order_time.py apps/partners/opening_hours.py
+msgid "Вс"
+msgstr "Нд"
+
+#: apps/billing/order_time.py apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
+msgid "Сегодня"
+msgstr "Сьогодні"
+
+#: apps/billing/order_time.py
+msgid "Завтра"
+msgstr "Завтра"
+
+#: apps/billing/order_time.py bot/handlers/remote_checkout.py webapp/texts.py
+msgid "Как можно скорее"
+msgstr "Якнайшвидше"
+
+#: apps/billing/order_time.py
+msgid "к {time}"
+msgstr "на {time}"
+
+#: apps/billing/order_time.py
+msgid "к {time}, {day}"
+msgstr "на {time}, {day}"
+
 #: apps/billing/remote_orders.py bot/handlers/order.py
 msgid "самовывоз"
 msgstr "самовивіз"
@@ -1275,6 +1323,18 @@ msgstr "Кошик зібрано для іншого способу замов�
 #: apps/billing/remote_orders.py
 msgid "Недоступно ({channel}): {not_sold}."
 msgstr "Недоступно ({channel}): {not_sold}."
+
+#: apps/billing/remote_orders.py
+msgid "Отметьте точку доставки на карте — цена доставки зависит от зоны."
+msgstr "Позначте точку доставки на мапі — ціна доставки залежить від зони."
+
+#: apps/billing/remote_orders.py
+msgid "Доставка по зонам ещё не настроена — выберите другой способ."
+msgstr "Доставку за зонами ще не налаштовано — оберіть інший спосіб."
+
+#: apps/billing/remote_orders.py
+msgid "Сюда не доставляем: точка дальше {radius} км от заведения."
+msgstr "Сюди не доставляємо: точка далі ніж {radius} км від закладу."
 
 #: apps/billing/remote_orders.py
 msgid "доставку"
@@ -1321,6 +1381,34 @@ msgid " Минимальный заказ {min_order} грн."
 msgstr " Мінімальне замовлення {min_order} грн."
 
 #: apps/billing/remote_orders.py
+msgid "Ваша зона — до {radius} км. {price} Доставка — около {minutes} минут."
+msgstr "Ваша зона — до {radius} км. {price} Доставка — близько {minutes} хвилин."
+
+#: apps/billing/remote_orders.py
+msgid "Доставка по зонам от заведения:"
+msgstr "Доставка за зонами від закладу:"
+
+#: apps/billing/remote_orders.py
+msgid "до {radius} км — {fee} грн"
+msgstr "до {radius} км — {fee} грн"
+
+#: apps/billing/remote_orders.py
+msgid ", бесплатно от {free_from} грн"
+msgstr ", безкоштовно від {free_from} грн"
+
+#: apps/billing/remote_orders.py
+msgid ", минимальный заказ {min_order} грн"
+msgstr ", мінімальне замовлення {min_order} грн"
+
+#: apps/billing/remote_orders.py
+msgid ", около {minutes} минут"
+msgstr ", близько {minutes} хвилин"
+
+#: apps/billing/remote_orders.py
+msgid "Цена — по точке доставки, которую вы отметите."
+msgstr "Ціна — за точкою доставки, яку ви позначите."
+
+#: apps/billing/remote_orders.py
 msgid "Доставка бесплатная."
 msgstr "Доставка безкоштовна."
 
@@ -1355,6 +1443,14 @@ msgstr "Зараз замовлення не приймаємо. Години р
 #: apps/billing/remote_orders.py
 msgid "Сейчас заказы не принимаем."
 msgstr "Зараз замовлення не приймаємо."
+
+#: apps/billing/remote_orders.py bot/handlers/remote_checkout.py
+msgid "Выберите время ещё раз."
+msgstr "Виберіть час ще раз."
+
+#: apps/billing/remote_orders.py bot/handlers/remote_checkout.py
+msgid "Это время уже недоступно — выберите другое."
+msgstr "Цей час уже недоступний — оберіть інший."
 
 #: apps/billing/remote_orders.py
 msgid "Номер телефона пустой."
@@ -1391,10 +1487,6 @@ msgstr "Цей спосіб оплати зараз недоступний — �
 #: apps/billing/remote_orders.py
 msgid "Бонусы в этом заказе не списываются — оформите его без бонусов."
 msgstr "Бонуси в цьому замовленні не списуються — оформіть його без бонусів."
-
-#: apps/billing/remote_orders.py
-msgid "Выберите время ещё раз."
-msgstr "Виберіть час ще раз."
 
 #: apps/billing/remote_orders.py
 msgid "Этот вариант оплаты пересылки сейчас недоступен — выберите другой."
@@ -1435,6 +1527,10 @@ msgstr "Адреса: {delivery_address}."
 #: apps/billing/remote_orders.py
 msgid "На карте: {map_link}"
 msgstr "На мапі: {map_link}"
+
+#: apps/billing/remote_orders.py
+msgid "Зона: до {radius} км ({distance} км от заведения)."
+msgstr "Зона: до {radius} км ({distance} км від закладу)."
 
 #: apps/billing/remote_orders.py
 msgid "{carrier}: {shipping_destination}."
@@ -5171,10 +5267,6 @@ msgid "как можно скорее"
 msgstr "якомога швидше"
 
 #: apps/orders/services.py
-msgid "к {local:%H:%M}"
-msgstr "на {local:%H:%M}"
-
-#: apps/orders/services.py
 msgid "Новый заказ #{public_id}"
 msgstr "Нове замовлення #{public_id}"
 
@@ -5243,12 +5335,12 @@ msgid "Гость сканирует QR-код стола и заказывае�
 msgstr "Гість сканує QR-код столу й замовляє з місця. Столи та їхні QR-коди — у розділі «Столи». Виклик персоналу потребує столів."
 
 #: apps/partners/admin.py
-msgid "Гость заказывает заранее и забирает сам. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Часы самовывоза — в разделе «Часы работы»."
-msgstr "Гість замовляє заздалегідь і забирає сам. Увімкніть хоча б один спосіб оплати; якщо увімкнено обидва, гість обирає. Години самовивозу — у розділі «Години роботи»."
+msgid "Гость заказывает заранее и забирает сам. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Время — «Как можно скорее» или выбранное гостем в часах самовывоза (раздел «Часы работы»)."
+msgstr "Гість замовляє заздалегідь і забирає сам. Увімкніть хоча б один спосіб оплати; якщо увімкнено обидва, гість обирає. Час — «Якнайшвидше» або обраний гостем у годинах самовивозу (розділ «Години роботи»)."
 
 #: apps/partners/admin.py
-msgid "Заказ везёт курьер. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Часы доставки — в разделе «Часы работы»."
-msgstr "Замовлення везе кур'єр. Увімкніть хоча б один спосіб оплати; якщо увімкнено обидва, гість обирає. Години доставки — у розділі «Години роботи»."
+msgid "Заказ везёт курьер. Включите хотя бы один способ оплаты; если включены оба, гость выбирает. Время — «Как можно скорее» или выбранное гостем в часах доставки (раздел «Часы работы»)."
+msgstr "Замовлення везе кур'єр. Увімкніть хоча б один спосіб оплати; якщо увімкнено обидва, гість обирає. Час — «Якнайшвидше» або обраний гостем у годинах доставки (розділ «Години роботи»)."
 
 #: apps/partners/admin.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
 msgid "Почта"
@@ -5277,6 +5369,18 @@ msgstr "Мови й бот"
 #: apps/partners/admin.py
 msgid "Гость видит язык своего Telegram, если он включён, иначе основной, и может переключить язык в «Мой профиль». Кнопки и сообщения бота на каждом языке меняются в разделе «Тексты бота»."
 msgstr "Гість бачить мову свого Telegram, якщо її ввімкнено, інакше основну, і може змінити мову в «Мій профіль». Кнопки й повідомлення бота кожною мовою змінюються в розділі «Тексти бота»."
+
+#: apps/partners/admin.py
+msgid "Для доставки по зонам добавьте хотя бы одну зону."
+msgstr "Для доставки за зонами додайте хоча б одну зону."
+
+#: apps/partners/admin.py apps/partners/models.py
+msgid "Зона доставки"
+msgstr "Зона доставки"
+
+#: apps/partners/admin.py apps/partners/models.py
+msgid "Зоны доставки"
+msgstr "Зони доставки"
 
 #: apps/partners/admin.py
 msgid "Токен"
@@ -5309,10 +5413,6 @@ msgstr "Звіт"
 #: apps/partners/admin.py
 msgid "Отчёт по сети"
 msgstr "Звіт по мережі"
-
-#: apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
-msgid "Сегодня"
-msgstr "Сьогодні"
 
 #: apps/partners/apps.py apps/partners/models.py
 msgid "Заведения"
@@ -5528,6 +5628,22 @@ msgstr "Підстановки: "
 msgid "Для этого текста и языка уже есть свой вариант — измените его."
 msgstr "Для цього тексту й мови вже є свій варіант — змініть його."
 
+#: apps/partners/forms.py
+msgid "Точка заведения"
+msgstr "Точка закладу"
+
+#: apps/partners/forms.py
+msgid "Откуда считаются зоны доставки. Нажмите на карте или перетащите метку; можно вставить координаты «широта, долгота» из Google Maps."
+msgstr "Звідки рахуються зони доставки. Натисніть на мапі або перетягніть мітку; можна вставити координати «широта, довгота» з Google Maps."
+
+#: apps/partners/forms.py
+msgid "Координаты — «широта, долгота», например 50.450100, 30.523400."
+msgstr "Координати — «широта, довгота», наприклад 50.450100, 30.523400."
+
+#: apps/partners/forms.py
+msgid "Для доставки по зонам отметьте точку заведения на карте."
+msgstr "Для доставки за зонами позначте точку закладу на мапі."
+
 #: apps/partners/mini_app.py
 msgid "Меню и заказ"
 msgstr "Меню і замовлення"
@@ -5681,6 +5797,38 @@ msgid "Выключен"
 msgstr "Вимкнено"
 
 #: apps/partners/models.py
+msgid "10 минут"
+msgstr "10 хвилин"
+
+#: apps/partners/models.py
+msgid "15 минут"
+msgstr "15 хвилин"
+
+#: apps/partners/models.py
+msgid "20 минут"
+msgstr "20 хвилин"
+
+#: apps/partners/models.py
+msgid "30 минут"
+msgstr "30 хвилин"
+
+#: apps/partners/models.py
+msgid "1 час"
+msgstr "1 година"
+
+#: apps/partners/models.py
+msgid "Только сегодня"
+msgstr "Лише сьогодні"
+
+#: apps/partners/models.py
+msgid "Сегодня и завтра"
+msgstr "Сьогодні й завтра"
+
+#: apps/partners/models.py
+msgid "3 дня"
+msgstr "3 дні"
+
+#: apps/partners/models.py
 msgid "Категории и позиции. Нужен для заказов и быстрых продаж."
 msgstr "Категорії й позиції. Потрібне для замовлень і швидких продажів."
 
@@ -5761,6 +5909,38 @@ msgid "Гость платит на месте наличными или кар�
 msgstr "Гість платить на місці готівкою або карткою, замовлення одразу йде в роботу."
 
 #: apps/partners/models.py
+msgid "Самовывоз: гость выбирает время"
+msgstr "Самовивіз: гість обирає час"
+
+#: apps/partners/models.py
+msgid "Кроме «Как можно скорее» — день и время в часах работы. Выключено — только «Как можно скорее»."
+msgstr "Окрім «Якнайшвидше» — день і час у години роботи. Вимкнено — лише «Якнайшвидше»."
+
+#: apps/partners/models.py
+msgid "Самовывоз: шаг времени"
+msgstr "Самовивіз: крок часу"
+
+#: apps/partners/models.py
+msgid "Самовывоз: ближайшее время — через, минут"
+msgstr "Самовивіз: найближчий час — через, хвилин"
+
+#: apps/partners/models.py
+msgid "Сколько нужно, чтобы заказ был готов. «Как можно скорее» — без этого."
+msgstr "Скільки потрібно, щоб замовлення було готове. «Якнайшвидше» — без цього."
+
+#: apps/partners/models.py
+msgid "Самовывоз: на сколько дней вперёд"
+msgstr "Самовивіз: на скільки днів наперед"
+
+#: apps/partners/models.py
+msgid "Самовывоз: заказ, когда закрыто"
+msgstr "Самовивіз: замовлення, коли зачинено"
+
+#: apps/partners/models.py
+msgid "Пока закрыто, гость выбирает время после открытия. Выключено — пока закрыто, заказ не принимается."
+msgstr "Поки зачинено, гість обирає час після відкриття. Вимкнено — поки зачинено, замовлення не приймається."
+
+#: apps/partners/models.py
 msgid "Доставка: оплата переводом заранее"
 msgstr "Доставка: оплата переказом заздалегідь"
 
@@ -5771,6 +5951,46 @@ msgstr "Доставка: оплата кур'єру при отриманні"
 #: apps/partners/models.py
 msgid "Гость платит курьеру наличными или картой, заказ сразу идёт в работу."
 msgstr "Гість платить кур'єру готівкою або карткою, замовлення одразу йде в роботу."
+
+#: apps/partners/models.py
+msgid "Доставка: гость выбирает время"
+msgstr "Доставка: гість обирає час"
+
+#: apps/partners/models.py
+msgid "Доставка: шаг времени"
+msgstr "Доставка: крок часу"
+
+#: apps/partners/models.py
+msgid "Доставка: ближайшее время — через, минут"
+msgstr "Доставка: найближчий час — через, хвилин"
+
+#: apps/partners/models.py
+msgid "Сколько нужно, чтобы приготовить и довезти. «Как можно скорее» — без этого."
+msgstr "Скільки потрібно, щоб приготувати й довезти. «Якнайшвидше» — без цього."
+
+#: apps/partners/models.py
+msgid "Доставка: на сколько дней вперёд"
+msgstr "Доставка: на скільки днів наперед"
+
+#: apps/partners/models.py
+msgid "Доставка: заказ, когда закрыто"
+msgstr "Доставка: замовлення, коли зачинено"
+
+#: apps/partners/models.py
+msgid "Доставка по зонам"
+msgstr "Доставка за зонами"
+
+#: apps/partners/models.py
+msgid "Цена, бесплатно от суммы, минимальный заказ и время доставки — по зоне гостя (вкладка «Зоны доставки»); гость обязательно отмечает точку на карте. Дальше последней зоны не доставляем."
+msgstr "Ціна, безкоштовно від суми, мінімальне замовлення й час доставки — за зоною гостя (вкладка «Зони доставки»); гість обов'язково позначає точку на мапі. Далі останньої зони не доставляємо."
+
+#: apps/partners/models.py
+msgid "Точка заведения: широта"
+msgstr "Точка закладу: широта"
+
+#: apps/partners/models.py
+msgid "Точка заведения: долгота"
+msgstr "Точка закладу: довгота"
 
 #: apps/partners/models.py
 msgid "Сценарий отправки заказа почтовой службой: гость выбирает службу и отделение, персонал отправляет и вводит ТТН. Без часов работы."
@@ -6140,6 +6360,46 @@ msgstr "Години роботи"
 msgid "Время закрытия совпадает со временем открытия."
 msgstr "Час закриття збігається з часом відкриття."
 
+#: apps/partners/models.py apps/users/admin_navigation.py
+msgid "Настройки бота"
+msgstr "Налаштування бота"
+
+#: apps/partners/models.py
+msgid "До, км"
+msgstr "До, км"
+
+#: apps/partners/models.py
+msgid "По прямой от точки заведения."
+msgstr "По прямій від точки закладу."
+
+#: apps/partners/models.py
+msgid "Цена доставки, грн"
+msgstr "Ціна доставки, грн"
+
+#: apps/partners/models.py
+msgid "Бесплатно от суммы, грн"
+msgstr "Безкоштовно від суми, грн"
+
+#: apps/partners/models.py
+msgid "Пусто — всегда платная."
+msgstr "Порожньо — завжди платна."
+
+#: apps/partners/models.py
+msgid "Минимальный заказ, грн"
+msgstr "Мінімальне замовлення, грн"
+
+#: apps/partners/models.py
+msgid "Время доставки, минут"
+msgstr "Час доставки, хвилин"
+
+#: apps/partners/models.py
+msgid "Ближайшее время, которое гость может выбрать, — не раньше."
+msgstr "Найближчий час, який гість може обрати, — не раніше."
+
+#: apps/partners/models.py
+msgid "до {radius} км"
+msgstr "до {radius} км"
+
 #: apps/partners/models.py apps/users/models.py
 msgid "Язык"
 msgstr "Мова"
@@ -6243,34 +6503,6 @@ msgstr "Бот @{bot} уже підключено до «{venue}»."
 #: apps/partners/onboarding.py
 msgid "Бот @{bot} уже подключён."
 msgstr "Бот @{bot} уже підключено."
-
-#: apps/partners/opening_hours.py
-msgid "Пн"
-msgstr "Пн"
-
-#: apps/partners/opening_hours.py
-msgid "Вт"
-msgstr "Вт"
-
-#: apps/partners/opening_hours.py
-msgid "Ср"
-msgstr "Ср"
-
-#: apps/partners/opening_hours.py
-msgid "Чт"
-msgstr "Чт"
-
-#: apps/partners/opening_hours.py
-msgid "Пт"
-msgstr "Пт"
-
-#: apps/partners/opening_hours.py
-msgid "Сб"
-msgstr "Сб"
-
-#: apps/partners/opening_hours.py
-msgid "Вс"
-msgstr "Нд"
 
 #: apps/partners/opening_hours.py
 msgid "ежедневно {hours}"
@@ -7229,10 +7461,6 @@ msgid "Настройки"
 msgstr "Налаштування"
 
 #: apps/users/admin_navigation.py
-msgid "Настройки бота"
-msgstr "Налаштування бота"
-
-#: apps/users/admin_navigation.py
 msgid "Poster"
 msgstr "Poster"
 
@@ -7872,18 +8100,6 @@ msgstr "Спершу відкрийте бота командою /start."
 msgid "Готово, язык бота: {language}."
 msgstr "Готово, мова бота: {language}."
 
-#: bot/handlers/remote_checkout.py webapp/views.py
-msgid "Как можно скорее"
-msgstr "Якнайшвидше"
-
-#: bot/handlers/remote_checkout.py webapp/views.py
-msgid "Через 30 минут"
-msgstr "Через 30 хвилин"
-
-#: bot/handlers/remote_checkout.py webapp/views.py
-msgid "Через 1 час"
-msgstr "Через 1 годину"
-
 #: bot/handlers/remote_checkout.py
 msgid "📱 Поделиться номером"
 msgstr "📱 Поділитися номером"
@@ -8033,6 +8249,38 @@ msgid "✏️ Другой адрес"
 msgstr "✏️ Інша адреса"
 
 #: bot/handlers/remote_checkout.py
+msgid "Отправьте другую точку или выберите другой способ заказа."
+msgstr "Надішліть іншу точку або оберіть інший спосіб замовлення."
+
+#: bot/handlers/remote_checkout.py
+msgid "Отправьте точку доставки кнопкой ниже — по ней считается цена."
+msgstr "Надішліть точку доставки кнопкою нижче — за нею рахується ціна."
+
+#: bot/handlers/remote_checkout.py webapp/texts.py
+msgid "🕒 Выбрать время"
+msgstr "🕒 Обрати час"
+
+#: bot/handlers/remote_checkout.py
+msgid "Выберите день."
+msgstr "Оберіть день."
+
+#: bot/handlers/remote_checkout.py
+msgid "◀ Раньше"
+msgstr "◀ Раніше"
+
+#: bot/handlers/remote_checkout.py
+msgid "Позже ▶"
+msgstr "Пізніше ▶"
+
+#: bot/handlers/remote_checkout.py
+msgid "← Другой день"
+msgstr "← Інший день"
+
+#: bot/handlers/remote_checkout.py
+msgid "{day}: выберите время."
+msgstr "{day}: оберіть час."
+
+#: bot/handlers/remote_checkout.py
 msgid "Служба: {carrier_title}"
 msgstr "Служба: {carrier_title}"
 
@@ -8149,6 +8397,14 @@ msgid "Спасибо, номер сохранён."
 msgstr "Дякуємо, номер збережено."
 
 #: bot/handlers/remote_checkout.py
+msgid "Адрес сохранён."
+msgstr "Адресу збережено."
+
+#: bot/handlers/remote_checkout.py
+msgid "Адрес сохранён. {terms}"
+msgstr "Адресу збережено. {terms}"
+
+#: bot/handlers/remote_checkout.py
 msgid "Адрес сохранён. Курьеру поможет точка на карте — отправьте геолокацию кнопкой ниже (по желанию)."
 msgstr "Адресу збережено. Кур'єру допоможе точка на мапі — надішліть геолокацію кнопкою нижче (за бажанням)."
 
@@ -8159,6 +8415,10 @@ msgstr "Добре, без точки на мапі. Оберіть час до�
 #: bot/handlers/remote_checkout.py
 msgid "Геолокация нужна только для доставки."
 msgstr "Геолокація потрібна лише для доставки."
+
+#: bot/handlers/remote_checkout.py
+msgid "📍 Точка сохранена. {terms}"
+msgstr "📍 Точку збережено. {terms}"
 
 #: bot/handlers/remote_checkout.py
 msgid "📍 Точка сохранена — курьер увидит её на карте."
@@ -10929,6 +11189,26 @@ msgid "Когда"
 msgstr "Коли"
 
 #: webapp/texts.py
+msgid "Точка доставки"
+msgstr "Точка доставки"
+
+#: webapp/texts.py
+msgid "Нажмите на карте, куда доставить: цена доставки — по зоне."
+msgstr "Натисніть на мапі, куди доставити: ціна доставки — за зоною."
+
+#: webapp/texts.py
+msgid "По желанию: нажмите на карте, куда доставить, — курьеру будет проще."
+msgstr "За бажанням: натисніть на мапі, куди доставити, — кур'єру буде простіше."
+
+#: webapp/texts.py
+msgid "📍 Моё местоположение"
+msgstr "📍 Моє місцезнаходження"
+
+#: webapp/texts.py
+msgid "Не удалось узнать ваше местоположение — отметьте точку на карте."
+msgstr "Не вдалося визначити ваше місцезнаходження — позначте точку на мапі."
+
+#: webapp/texts.py
 msgid "💵 При получении"
 msgstr "💵 При отриманні"
 
@@ -10967,6 +11247,10 @@ msgstr "Оберіть заклад ще раз."
 #: webapp/views.py
 msgid "Скидка клиента {percent} %"
 msgstr "Знижка клієнта {percent} %"
+
+#: webapp/views.py
+msgid "Точка на карте нужна только для доставки."
+msgstr "Точка на мапі потрібна лише для доставки."
 
 #: webapp/views.py
 msgid "Заказ #{public_id} принят: {total} грн. Статус — «{status}»."

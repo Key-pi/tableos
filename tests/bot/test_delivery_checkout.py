@@ -14,7 +14,7 @@ from apps.orders.services import (
     switch_cart_channel_for_telegram_user,
     transition_order_status,
 )
-from apps.partners.models import BotInstance, Partner, PartnerBotSettings
+from apps.partners.models import BotInstance, DeliveryZone, Partner, PartnerBotSettings
 from apps.users.models import GuestProfile
 from apps.users.services import get_or_create_guest_profile
 from bot.handlers import order as order_handlers
@@ -209,6 +209,81 @@ class GuestDeliveryFlowTests(DeliveryBotFixture):
         async_to_sync(remote_checkout.location_handler)(location, self.bot)
         self.guest.refresh_from_db()
         self.assertIsNone(self.guest.delivery_latitude)
+
+
+class GuestDeliveryZonesTests(DeliveryBotFixture):
+    """PQ-063, step 2 (owner 2026-12-09): by zones the point is required, the
+    price and the first time are the zone's, past the last zone — no delivery."""
+
+    def setUp(self):
+        super().setUp()
+        PartnerBotSettings.objects.filter(pk=self.settings.pk).update(
+            delivery_zones_enabled=True,
+            delivery_origin_latitude=Decimal("50.450100"),
+            delivery_origin_longitude=Decimal("30.523400"),
+        )
+        DeliveryZone.objects.create(
+            settings=self.settings, radius_km=Decimal("3.0"), fee=Decimal("40.00"),
+            delivery_minutes=45,
+        )
+
+    def _location(self, latitude, longitude=30.5234):
+        message = SimpleNamespace(
+            from_user=_user(),
+            location=SimpleNamespace(latitude=latitude, longitude=longitude),
+            answer=AsyncMock(),
+        )
+        async_to_sync(remote_checkout.location_handler)(message, self.bot)
+        return message
+
+    def _texts(self, message):
+        return [call.args[0] for call in message.answer.call_args_list]
+
+    def test_the_delivery_button_lists_the_zones(self):
+        message = SimpleNamespace(from_user=_user(), answer=AsyncMock())
+        with patch("bot.handlers.order.send_menu_view", new=AsyncMock()):
+            async_to_sync(order_handlers.delivery_handler)(message, self.bot)
+        self.assertIn("до 3.0 км — 40.00 грн", message.answer.call_args_list[0].args[0])
+
+    def test_after_the_address_the_point_is_required_not_the_time(self):
+        reply = self._address_reply("ул. Хрещатик 1, кв. 5")
+        async_to_sync(remote_checkout.address_handler)(reply, self.bot)
+        [(args, kwargs)] = [(call.args, call.kwargs) for call in reply.answer.call_args_list]
+        self.assertIn("точку", args[0])
+        keyboard = kwargs["reply_markup"].keyboard
+        self.assertEqual([button.request_location for row in keyboard for button in row], [True])
+
+    def test_a_point_in_a_zone_shows_its_price_then_the_time(self):
+        GuestProfile.objects.filter(id=self.guest.id).update(delivery_address="ул. Банковая 2")
+        message = self._location(50.4591)  # 1 km
+        texts = self._texts(message)
+        self.assertIn("Ваша зона — до 3.0 км", texts[0])
+        self.assertIn("45 минут", texts[0])
+        codes = [b.callback_data for b in _buttons(message.answer.call_args.kwargs["reply_markup"])]
+        self.assertIn("rc:d:t:now", codes)
+
+        callback = self._press("rc:d:t:now")
+        self.assertIn("Доставка: 40.00 грн", callback.message.edit_text.call_args.args[0])
+
+    def test_a_point_past_the_last_zone_is_refused(self):
+        GuestProfile.objects.filter(id=self.guest.id).update(delivery_address="ул. Банковая 2")
+        message = self._location(50.5581)  # 12 km
+        [text] = self._texts(message)
+        self.assertIn("не доставляем", text)
+        self.assertTrue(message.answer.call_args.kwargs["reply_markup"].keyboard[0][0]
+                        .request_location)
+        callback = self._press("rc:d:t:now")
+        self.assertIn("не доставляем", callback.answer.call_args.args[0])
+
+    def test_the_saved_address_without_a_point_asks_for_it(self):
+        GuestProfile.objects.filter(id=self.guest.id).update(delivery_address="ул. Банковая 2")
+        callback = self._press("rc:d:a:ok")
+        text = callback.message.answer.call_args.args[0]
+        self.assertIn("точку", text)
+        self.assertTrue(
+            callback.message.answer.call_args.kwargs["reply_markup"].keyboard[0][0]
+            .request_location
+        )
 
 
 class StaffDeliveryCardTests(DeliveryBotFixture):

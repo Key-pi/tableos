@@ -106,16 +106,19 @@ input, textarea { font: inherit; color: var(--text); }
 .sum.total { font-weight: 700; font-size: 17px; padding-top: 10px; }
 .field { display: block; padding: 8px 0; }
 .field span { display: block; font-size: 13px; color: var(--hint); margin-bottom: 4px; }
-.field input, .field textarea {
+.field input, .field textarea, .field select {
   width: 100%; border: 1px solid var(--separator); border-radius: 10px; padding: 10px 12px;
   background: var(--bg); outline: none; resize: vertical;
 }
-.field input:focus, .field textarea:focus { border-color: var(--accent); }
+.field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); }
+.field select { font: inherit; color: var(--text); }
 .options { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 10px; }
 .switch { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; gap: 12px; }
 .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
 .details { white-space: pre-wrap; background: var(--bg2); border-radius: 10px; padding: 10px 12px; margin: 6px 0 10px; user-select: all; }
-.notice { color: var(--hint); font-size: 13px; padding: 4px 0 10px; }
+.notice { color: var(--hint); font-size: 13px; padding: 4px 0 10px; white-space: pre-line; }
+.point-map { height: 240px; border-radius: 10px; margin: 6px 0 8px; z-index: 0; background: var(--bg2); }
+.point-pin { font-size: 26px; line-height: 30px; text-align: center; background: none; border: 0; }
 .warn { color: var(--danger); font-size: 14px; padding: 6px 0 10px; }
 .danger-button { border: 0; background: none; color: var(--danger); padding: 12px 0; }
 

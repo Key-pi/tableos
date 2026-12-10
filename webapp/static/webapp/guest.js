@@ -23,7 +23,7 @@
   var query = "";
   var selected = null; // the item open in full (view "item")
   var form = { phone: "", address: "", carrier: "", destination: "", slot: "", payment: "",
-               shippingCost: "", useBonuses: false };
+               shippingCost: "", useBonuses: false, location: null, mapZoom: 0 };
   var busy = false;
   var mainHandler = null;
   var backHandler = null;
@@ -744,8 +744,17 @@
       if (!form.carrier) form.carrier = checkout.shipping_carrier ||
         (checkout.carriers && checkout.carriers.length ? checkout.carriers[0].code : "");
       if (!form.destination) form.destination = checkout.shipping_destination || "";
+      if (!form.location && checkout.location) form.location = checkout.location;
       form.shippingCost = checkout.shipping_cost || "";
-      var slots = (checkout.slots || []).map(function (slot) { return slot.code; });
+      // «Как можно скорее» or a chosen time's code (PQ-063): a time gone by
+      // falls back to the first one there is.
+      var slots = [];
+      if (checkout.time) {
+        if (checkout.time.asap) slots.push("now");
+        checkout.time.days.forEach(function (day) {
+          day.times.forEach(function (time) { slots.push(time.code); });
+        });
+      }
       if (slots.indexOf(form.slot) === -1) form.slot = slots[0] || "";
       var modes = (checkout.payment_modes || []).map(function (mode) { return mode.code; });
       if (modes.indexOf(form.payment) === -1) form.payment = modes[0] || "";
@@ -760,6 +769,128 @@
                                      "aria-pressed": String(option.code === current),
                                      onclick: function () { onPick(option.code); } }));
     });
+    return box;
+  }
+
+  // --- the delivery point on a map (PQ-063, zones) ---------------------------
+
+  var leaflet = null;  // a promise: Leaflet is loaded once, only for delivery
+
+  function withLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (leaflet) return leaflet;
+    leaflet = new Promise(function (resolve, reject) {
+      document.head.appendChild(el("link", { rel: "stylesheet", href: root.dataset.leafletCss }));
+      var script = el("script", { src: root.dataset.leafletJs });
+      script.onload = function () { resolve(window.L); };
+      script.onerror = function () { leaflet = null; reject(new Error("leaflet")); };
+      document.head.appendChild(script);
+    });
+    return leaflet;
+  }
+
+  // The guest's point: saved at once, then the quote shows the zone's price.
+  function putPoint(latlng) {
+    form.location = [Number(latlng[0].toFixed(6)), Number(latlng[1].toFixed(6))];
+    haptic("light");
+    api("location", { latitude: form.location[0], longitude: form.location[1] }).then(function (result) {
+      if (!result.ok) { refused(result); return; }
+      checkout = null;
+      renderCheckout();
+    });
+  }
+
+  function pointMap(data) {
+    var box = el("div");
+    box.appendChild(el("h3", { text: T.delivery_point }));
+    box.appendChild(el("div", { class: "notice", text: data.zones ? T.point_hint_zones : T.point_hint }));
+    var holder = el("div", { class: "point-map" });
+    box.appendChild(holder);
+    if (navigator.geolocation) {
+      box.appendChild(el("button", { type: "button", class: "chip", text: T.my_location, onclick: function () {
+        navigator.geolocation.getCurrentPosition(function (position) {
+          form.mapZoom = 16;
+          putPoint([position.coords.latitude, position.coords.longitude]);
+        }, function () { toast(T.no_location); }, { timeout: 15000 });
+      } }));
+    }
+    withLeaflet().then(function (L) {
+      var origin = data.zones && data.zones.origin;
+      var center = form.location || origin || [50.4501, 30.5234];
+      var map = L.map(holder, { attributionControl: true }).setView(center, form.mapZoom || (form.location ? 15 : 12));
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+      var outer = null;
+      if (origin) {
+        (data.zones.rings || []).forEach(function (km) {
+          outer = L.circle(origin, { radius: km * 1000, weight: 1, fillOpacity: 0.04, interactive: false }).addTo(map);
+        });
+        L.circleMarker(origin, { radius: 5, weight: 2, interactive: false }).addTo(map);
+      }
+      if (form.location) {
+        // No image files: Leaflet's own icons are lost under hashed static names.
+        L.marker(form.location, { interactive: false, icon: L.divIcon({
+          className: "point-pin", html: "📍", iconSize: [30, 30], iconAnchor: [15, 28] }) }).addTo(map);
+      }
+      // The zones in view: before a point, and when it is past the last one;
+      // once the map has a size, or they are framed at zoom 0.
+      var framed = false;
+      function frame() {
+        if (framed || !holder.offsetWidth) return;
+        framed = true;
+        map.invalidateSize();
+        if (outer && !form.mapZoom && (!form.location || data.delivery_problem)) {
+          var bounds = outer.getBounds();
+          if (form.location) bounds.extend(form.location);
+          map.fitBounds(bounds, { padding: [44, 16] });  // room for the pin
+        }
+      }
+      frame();
+      map.on("click", function (event) {
+        form.mapZoom = map.getZoom();
+        putPoint([event.latlng.lat, event.latlng.lng]);
+      });
+      if (window.ResizeObserver) {
+        new ResizeObserver(function () { map.invalidateSize(); frame(); }).observe(holder);
+      }
+    }, function () { holder.remove(); });
+    return box;
+  }
+
+  // «Когда» (PQ-063): «Как можно скорее» / «Выбрать время» — a day, then a time.
+  function timeChoice(time, note) {
+    var box = el("div");
+    box.appendChild(el("h3", { text: T.time }));
+    var picking = form.slot !== "now";
+    var modes = [];
+    if (time.asap) modes.push({ code: "now", label: T.asap });
+    if (time.days.length) modes.push({ code: "pick", label: T.choose_time });
+    if (modes.length > 1) {
+      box.appendChild(optionChips(modes, picking ? "pick" : "now", function (code) {
+        form.slot = code === "now" ? "now" : time.days[0].times[0].code;
+        renderCheckout();
+      }));
+    }
+    if (note) box.appendChild(el("div", { class: "notice", text: note }));
+    if (!picking) return box;
+    var day = time.days.filter(function (one) {
+      return one.times.some(function (moment) { return moment.code === form.slot; });
+    })[0] || time.days[0];
+    if (time.days.length > 1) {
+      box.appendChild(optionChips(time.days, day.code, function (code) {
+        form.slot = time.days.filter(function (one) { return one.code === code; })[0].times[0].code;
+        renderCheckout();
+      }));
+    }
+    var select = el("select", { onchange: function (event) { form.slot = event.target.value; } });
+    day.times.forEach(function (moment) {
+      select.appendChild(el("option", { value: moment.code, text: moment.label }));
+    });
+    select.value = form.slot;
+    // One day: its name over the times — 10:00 may well be tomorrow's.
+    box.appendChild(el("label", { class: "field" },
+      el("span", { text: time.days.length > 1 ? T.pick_time : day.label }), select));
     return box;
   }
 
@@ -805,6 +936,7 @@
     if (data.channel === "delivery") {
       contact.appendChild(field(T.address, form.address, function (value) { form.address = value; },
                                 { multiline: true, input: { rows: "2", placeholder: T.address_hint } }));
+      contact.appendChild(pointMap(data));
     }
     if (data.channel === "shipping") {
       if (data.carriers.length > 1) {
@@ -816,12 +948,13 @@
                                 { multiline: true, input: { rows: "3", placeholder: T.destination_hint } }));
     }
     if (data.terms) contact.appendChild(el("div", { class: "notice", text: data.terms }));
+    // By zones: no point yet, or past the last zone — nothing to order (PQ-063).
+    if (data.delivery_problem) contact.appendChild(el("div", { class: "warn", text: data.delivery_problem }));
     page.appendChild(contact);
 
     var options = el("div", { class: "section" });
-    if (data.slots && data.slots.length) {
-      options.appendChild(el("h3", { text: T.time }));
-      options.appendChild(optionChips(data.slots, form.slot, function (code) { form.slot = code; renderCheckout(); }));
+    if (data.time && (data.time.asap || data.time.days.length)) {
+      options.appendChild(timeChoice(data.time, data.time_note));
     }
     if (data.closed) options.appendChild(el("div", { class: "warn", text: data.closed }));
     if (data.shipping_cost_options && data.shipping_cost_options.length > 1) {
@@ -875,10 +1008,14 @@
     page.appendChild(summary);
     show(page);
 
-    var closed = !!data.closed;
+    var closed = !!data.closed || !!data.delivery_problem;
     setMain(prepaid ? T.i_paid + " · " + money(data.to_pay) : T.confirm_order, function () {
       var body = { phone: form.phone };
-      if (data.channel === "delivery") body.address = form.address;
+      if (data.channel === "delivery") {
+        body.address = form.address;
+        // A new address drops the saved point on the server: send it again.
+        if (form.location) { body.latitude = form.location[0]; body.longitude = form.location[1]; }
+      }
       if (data.channel === "shipping") { body.carrier = form.carrier; body.destination = form.destination; }
       working(true);
       api("details", body).then(function (result) {
