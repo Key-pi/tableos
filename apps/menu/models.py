@@ -578,14 +578,20 @@ class StockItem(PartnerBoundModel):
         verbose_name=_lazy("Остаток"),
         help_text=_lazy("Меньше нуля — продано на кассе больше, чем по учёту: поправьте."),
     )
+    # The average purchase price of what is left (a receipt recounts it).
+    cost = models.DecimalField(
+        max_digits=14, decimal_places=4, default=0, editable=False,
+        verbose_name=_lazy("Себестоимость единицы"),
+        help_text=_lazy("Средняя цена закупки того, что осталось; считает приход."),
+    )
 
     class Meta:
         verbose_name = _lazy("товар склада")
-        verbose_name_plural = _lazy("Товары склада")
+        verbose_name_plural = _lazy("Товары и ингредиенты")
         ordering = ["name"]
 
     def __str__(self) -> str:
-        return venue_label(self, self.name)
+        return venue_label(self, f"{self.name}, {self.get_unit_display()}")
 
 
 class StockMovement(PartnerBoundModel):
@@ -601,6 +607,9 @@ class StockMovement(PartnerBoundModel):
         QUICK_SALE = "quick_sale", _lazy("Быстрая продажа")
         REFUND = "refund", _lazy("Возврат на склад")
         COUNT = "count", _lazy("Пересчёт в Admin")
+        RECEIPT = "receipt", _lazy("Приход")
+        WRITE_OFF = "write_off", _lazy("Списание")
+        INVENTORY = "inventory", _lazy("Инвентаризация")
 
     stock_item = models.ForeignKey(
         StockItem, on_delete=models.RESTRICT, related_name="movements",
@@ -634,3 +643,153 @@ class StockMovement(PartnerBoundModel):
 
     def __str__(self) -> str:
         return f"{self.stock_item.name}: {self.delta:+}"
+
+
+class StockDocument(PartnerBoundModel):
+    """A receipt, a write-off or an inventory (warehouse step 1, PQ-064): a
+    draft the staff fill in, then «Провести» changes the stock once
+    (``apps/menu/warehouse.py:post_document``). A posted one is not changed
+    or deleted: a mistake is put right by a new document."""
+
+    class Kind(models.TextChoices):
+        RECEIPT = "receipt", _lazy("Приход")
+        WRITE_OFF = "write_off", _lazy("Списание")
+        INVENTORY = "inventory", _lazy("Инвентаризация")
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", _lazy("Черновик")
+        POSTED = "posted", _lazy("Проведён")
+
+    class WriteOffReason(models.TextChoices):
+        SPOILED = "spoiled", _lazy("Порча")
+        DEFECT = "defect", _lazy("Брак")
+        OWN_NEEDS = "own_needs", _lazy("На нужды заведения")
+        OTHER = "other", _lazy("Другое")
+
+    kind = models.CharField(
+        max_length=16, choices=Kind.choices, editable=False, verbose_name=_lazy("Документ"),
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.DRAFT, editable=False,
+        verbose_name=_lazy("Статус"),
+    )
+    supplier = models.CharField(
+        max_length=255, blank=True, verbose_name=_lazy("Поставщик"),
+        help_text=_lazy("От кого товар — как удобно записать."),
+    )
+    reason = models.CharField(
+        max_length=16, choices=WriteOffReason.choices, blank=True,
+        verbose_name=_lazy("Причина"),
+    )
+    comment = models.TextField(blank=True, verbose_name=_lazy("Комментарий"))
+    posted_at = models.DateTimeField(
+        null=True, blank=True, editable=False, verbose_name=_lazy("Проведён"),
+    )
+    posted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False, related_name="+", verbose_name=_lazy("Кто провёл"),
+    )
+
+    class Meta:
+        verbose_name = _lazy("документ склада")
+        verbose_name_plural = _lazy("Документы склада")
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        created = self.created_at.strftime("%d.%m.%Y %H:%M") if self.created_at else ""
+        return venue_label(self, f"{self.get_kind_display()} {created}".strip())
+
+
+class DocumentKindManager(models.Manager):
+    def __init__(self, kind: str):
+        super().__init__()
+        self.kind = kind
+
+    def get_queryset(self):
+        return super().get_queryset().filter(kind=self.kind)
+
+
+class StockReceipt(StockDocument):
+    """«Приходы» in Admin: what came in, with its purchase price."""
+
+    objects = DocumentKindManager(StockDocument.Kind.RECEIPT)
+
+    class Meta:
+        proxy = True
+        verbose_name = _lazy("приход")
+        verbose_name_plural = _lazy("Приходы")
+
+    def save(self, *args, **kwargs):
+        self.kind = StockDocument.Kind.RECEIPT
+        return super().save(*args, **kwargs)
+
+
+class StockWriteOff(StockDocument):
+    """«Списания» in Admin: what was thrown away or used up, and why."""
+
+    objects = DocumentKindManager(StockDocument.Kind.WRITE_OFF)
+
+    class Meta:
+        proxy = True
+        verbose_name = _lazy("списание")
+        verbose_name_plural = _lazy("Списания")
+
+    def save(self, *args, **kwargs):
+        self.kind = StockDocument.Kind.WRITE_OFF
+        return super().save(*args, **kwargs)
+
+
+class StockInventory(StockDocument):
+    """«Инвентаризации» in Admin: what is really there."""
+
+    objects = DocumentKindManager(StockDocument.Kind.INVENTORY)
+
+    class Meta:
+        proxy = True
+        verbose_name = _lazy("инвентаризация")
+        verbose_name_plural = _lazy("Инвентаризации")
+
+    def save(self, *args, **kwargs):
+        self.kind = StockDocument.Kind.INVENTORY
+        return super().save(*args, **kwargs)
+
+
+class StockDocumentLine(PartnerBoundModel):
+    """One line of a stock document: how much of a stock item came in, was
+    written off or was counted; a receipt also has the purchase price of one
+    unit. ``expected`` — what an inventory found in the books when posted."""
+
+    document = models.ForeignKey(
+        StockDocument, on_delete=models.CASCADE, related_name="lines",
+        verbose_name=_lazy("Документ"),
+    )
+    stock_item = models.ForeignKey(
+        StockItem, on_delete=models.RESTRICT, related_name="document_lines",
+        verbose_name=_lazy("Товар склада"),
+    )
+    quantity = models.DecimalField(
+        max_digits=14, decimal_places=3, validators=[MinValueValidator(Decimal(0))],
+        verbose_name=_lazy("Количество"),
+    )
+    price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal(0))],
+        verbose_name=_lazy("Цена закупки"), help_text=_lazy("За единицу."),
+    )
+    expected = models.DecimalField(
+        max_digits=14, decimal_places=3, null=True, blank=True, editable=False,
+        verbose_name=_lazy("Было по учёту"),
+    )
+
+    class Meta:
+        verbose_name = _lazy("строка документа")
+        verbose_name_plural = _lazy("Строки")
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.stock_item.name}: {self.quantity}"
+
+    def save(self, *args, **kwargs):
+        if self.document_id and not self.partner_id:
+            self.partner_id = self.document.partner_id
+        return super().save(*args, **kwargs)

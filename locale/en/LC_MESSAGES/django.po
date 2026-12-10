@@ -768,7 +768,7 @@ msgstr "Pay with bonuses from the bill card, not through Admin."
 msgid "Сумма оплаты должна быть больше нуля."
 msgstr "The payment amount must be greater than zero."
 
-#: apps/billing/models.py apps/notifications/models.py apps/partners/models.py
+#: apps/billing/models.py apps/menu/models.py apps/notifications/models.py apps/partners/models.py
 msgid "Черновик"
 msgstr "Draft"
 
@@ -820,7 +820,7 @@ msgstr "Bill guest"
 msgid "Визит"
 msgstr "Visit"
 
-#: apps/billing/models.py apps/employees/models.py apps/integrations/poster/models.py apps/notifications/models.py apps/orders/models.py apps/partners/models.py apps/tables/models.py apps/users/admin.py
+#: apps/billing/models.py apps/employees/models.py apps/integrations/poster/models.py apps/menu/models.py apps/notifications/models.py apps/orders/models.py apps/partners/models.py apps/tables/models.py apps/users/admin.py
 msgid "Статус"
 msgstr "Status"
 
@@ -968,7 +968,7 @@ msgstr "Item"
 msgid "Цена"
 msgstr "Price"
 
-#: apps/billing/models.py apps/orders/models.py
+#: apps/billing/models.py apps/menu/models.py apps/orders/models.py
 msgid "Количество"
 msgstr "Quantity"
 
@@ -976,7 +976,7 @@ msgstr "Quantity"
 msgid "Сумма строки"
 msgstr "Line total"
 
-#: apps/billing/models.py apps/bonuses/models.py apps/integrations/poster/models.py apps/orders/models.py apps/tables/models.py bot/keyboards/staff.py templates/poster/install.html webapp/staff_views.py
+#: apps/billing/models.py apps/bonuses/models.py apps/integrations/poster/models.py apps/menu/models.py apps/orders/models.py apps/tables/models.py bot/keyboards/staff.py templates/poster/install.html webapp/staff_views.py
 msgid "Комментарий"
 msgstr "Comment"
 
@@ -1116,7 +1116,7 @@ msgstr "On the house"
 msgid "Оплата не поступила"
 msgstr "Payment not received"
 
-#: apps/billing/models.py bot/keyboards/staff.py
+#: apps/billing/models.py apps/menu/models.py bot/keyboards/staff.py
 msgid "Другое"
 msgstr "Other"
 
@@ -2208,7 +2208,7 @@ msgstr "Bonus programs"
 msgid "Начисление"
 msgstr "Accrual"
 
-#: apps/bonuses/models.py
+#: apps/bonuses/models.py apps/menu/models.py
 msgid "Списание"
 msgstr "Redemption"
 
@@ -3448,7 +3448,7 @@ msgstr "Showcase"
 msgid "Порция, старая цена, метки, артикул; ниже — ещё фото и характеристики."
 msgstr "Portion, old price, labels, SKU; below — more photos and characteristics."
 
-#: apps/menu/admin.py apps/partners/models.py apps/users/admin_dashboard.py
+#: apps/menu/admin.py apps/users/admin_dashboard.py
 msgid "Остатки"
 msgstr "Stock"
 
@@ -3479,6 +3479,38 @@ msgstr "From Poster"
 #: apps/menu/admin.py
 msgid "Стоп-лист"
 msgstr "Stop list"
+
+#: apps/menu/admin.py apps/orders/models.py
+msgid "Позиция меню"
+msgstr "Menu item"
+
+#: apps/menu/admin.py
+msgid "Фактически"
+msgstr "Actual"
+
+#: apps/menu/admin.py
+msgid "Строк"
+msgstr "Lines"
+
+#: apps/menu/admin.py apps/menu/models.py
+msgid "Документ"
+msgstr "Document"
+
+#: apps/menu/admin.py apps/menu/warehouse.py
+msgid "Документ уже проведён."
+msgstr "The document has already been posted."
+
+#: apps/menu/admin.py
+msgid "Провести"
+msgstr "Post"
+
+#: apps/menu/admin.py
+msgid "Провести документ? Остатки изменятся, документ станет только для чтения."
+msgstr "Post the document? Stock levels will change and the document will become read-only."
+
+#: apps/menu/admin.py
+msgid "Документ проведён, остатки изменились."
+msgstr "Document posted, stock levels changed."
 
 #: apps/menu/admin.py
 msgid "Гость выбирает добавки, пока включён модуль «Варианты и добавки». Группа без добавок в наличии не показывается."
@@ -3941,12 +3973,20 @@ msgid "Меньше нуля — продано на кассе больше, ч
 msgstr "Below zero means the register sold more than was counted: correct it."
 
 #: apps/menu/models.py
+msgid "Себестоимость единицы"
+msgstr "Unit cost"
+
+#: apps/menu/models.py
+msgid "Средняя цена закупки того, что осталось; считает приход."
+msgstr "Average purchase price of what is left; receipts recalculate it."
+
+#: apps/menu/models.py
 msgid "товар склада"
 msgstr "stock item"
 
 #: apps/menu/models.py
-msgid "Товары склада"
-msgstr "Stock items"
+msgid "Товары и ингредиенты"
+msgstr "Goods and ingredients"
 
 #: apps/menu/models.py
 msgid "Отмена заказа"
@@ -3963,6 +4003,14 @@ msgstr "Back in stock"
 #: apps/menu/models.py
 msgid "Пересчёт в Admin"
 msgstr "Count in Admin"
+
+#: apps/menu/models.py
+msgid "Приход"
+msgstr "Receipt"
+
+#: apps/menu/models.py
+msgid "Инвентаризация"
+msgstr "Stocktake"
 
 #: apps/menu/models.py apps/users/models.py
 msgid "Изменение"
@@ -3987,6 +4035,86 @@ msgstr "stock movement"
 #: apps/menu/models.py
 msgid "Движение остатков"
 msgstr "Stock movements"
+
+#: apps/menu/models.py
+msgid "Проведён"
+msgstr "Posted"
+
+#: apps/menu/models.py
+msgid "Порча"
+msgstr "Spoiled"
+
+#: apps/menu/models.py
+msgid "Брак"
+msgstr "Defective"
+
+#: apps/menu/models.py
+msgid "На нужды заведения"
+msgstr "Used by the venue"
+
+#: apps/menu/models.py
+msgid "Поставщик"
+msgstr "Supplier"
+
+#: apps/menu/models.py
+msgid "От кого товар — как удобно записать."
+msgstr "Who the goods came from — write it as you like."
+
+#: apps/menu/models.py
+msgid "Кто провёл"
+msgstr "Posted by"
+
+#: apps/menu/models.py
+msgid "документ склада"
+msgstr "stock document"
+
+#: apps/menu/models.py
+msgid "Документы склада"
+msgstr "Stock documents"
+
+#: apps/menu/models.py
+msgid "приход"
+msgstr "receipt"
+
+#: apps/menu/models.py
+msgid "Приходы"
+msgstr "Receipts"
+
+#: apps/menu/models.py
+msgid "списание"
+msgstr "write-off"
+
+#: apps/menu/models.py
+msgid "Списания"
+msgstr "Write-offs"
+
+#: apps/menu/models.py
+msgid "инвентаризация"
+msgstr "stocktake"
+
+#: apps/menu/models.py
+msgid "Инвентаризации"
+msgstr "Stocktakes"
+
+#: apps/menu/models.py
+msgid "Цена закупки"
+msgstr "Purchase price"
+
+#: apps/menu/models.py
+msgid "За единицу."
+msgstr "Per unit."
+
+#: apps/menu/models.py
+msgid "Было по учёту"
+msgstr "Was in the books"
+
+#: apps/menu/models.py
+msgid "строка документа"
+msgstr "document line"
+
+#: apps/menu/models.py
+msgid "Строки"
+msgstr "Lines"
 
 #: apps/menu/options.py
 msgid "Варианты и добавки сейчас не выбираются."
@@ -4055,6 +4183,42 @@ msgstr "This field is not translated: {field}."
 #: apps/menu/translations.py
 msgid "Перевод длиннее {limit} символов."
 msgstr "The translation is longer than {limit} characters."
+
+#: apps/menu/warehouse.py
+msgid "Добавьте в документ хотя бы одну строку."
+msgstr "Add at least one line to the document."
+
+#: apps/menu/warehouse.py
+msgid "Товар склада другого заведения."
+msgstr "A stock item of another venue."
+
+#: apps/menu/warehouse.py
+msgid "«{name}»: количество должно быть больше нуля."
+msgstr "«{name}»: the quantity must be above zero."
+
+#: apps/menu/warehouse.py
+msgid "«{name}» считается в штуках — без дробей."
+msgstr "«{name}» is counted in pieces — no fractions."
+
+#: apps/menu/warehouse.py
+msgid "«{name}»: укажите цену закупки."
+msgstr "«{name}»: enter the purchase price."
+
+#: apps/menu/warehouse.py
+msgid "«{name}» — в двух строках: оставьте одну."
+msgstr "«{name}» is on two lines: keep one."
+
+#: apps/menu/warehouse.py
+msgid "Документ не найден."
+msgstr "Document not found."
+
+#: apps/menu/warehouse.py
+msgid "Нет права «Склад» в этом заведении."
+msgstr "No «Warehouse» right at this venue."
+
+#: apps/menu/warehouse.py
+msgid "«{name}»: списать можно не больше, чем есть ({left}). Сначала инвентаризация."
+msgstr "«{name}»: you can write off no more than is left ({left}). Do a stocktake first."
 
 #: apps/notifications/admin.py
 msgid "Отправить выбранные рассылки"
@@ -4837,10 +5001,6 @@ msgstr "cart"
 #: apps/orders/models.py
 msgid "Корзины"
 msgstr "Carts"
-
-#: apps/orders/models.py
-msgid "Позиция меню"
-msgstr "Menu item"
 
 #: apps/orders/models.py
 msgid "Вид строки"
@@ -5712,9 +5872,13 @@ msgstr "Variants and add-ons"
 msgid "Варианты позиции со своей ценой (размер, цвет, фасовка: 250 мл, M, 500 г) и группы добавок (сиропы, соусы, «без лука»). Гость выбирает их при заказе, персонал — в быстрой продаже. Требует меню."
 msgstr "Item variants with their own price (size, colour, pack: 250 ml, M, 500 g) and add-on groups (syrups, sauces, “no onion”). Guests choose them when ordering, staff in the quick sale. Requires the menu."
 
+#: apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
+msgid "Склад"
+msgstr "Warehouse"
+
 #: apps/partners/models.py
-msgid "Сколько товара в наличии у позиций и вариантов с отметкой «Учитывать остаток»: заказ списывает при оформлении, отмена возвращает, быстрая продажа списывает; гость видит «нет в наличии» и «осталось мало». Требует меню."
-msgstr "How many are in stock for items and variants marked «Track stock»: an order takes them when placed, a cancel puts them back, a quick sale takes them; guests see «out of stock» and «only a few left». Needs the menu."
+msgid "Остатки позиций и вариантов с отметкой «Учитывать остаток»: заказ списывает при оформлении, отмена возвращает, продажа на кассе списывает; гость видит «нет в наличии» и «осталось мало». В разделе «Склад» — товары и ингредиенты, приходы с ценой закупки, списания и инвентаризации. Требует меню."
+msgstr "Stock of items and variants marked «Track stock»: an order takes it at checkout, a cancel gives it back, a sale at the register takes it; the guest sees «out of stock» and «only a few left». The «Warehouse» section has goods and ingredients, receipts with purchase prices, write-offs and stocktakes. Needs the menu."
 
 #: apps/partners/models.py
 msgid "Столы и QR-сессии"
@@ -7331,6 +7495,10 @@ msgstr "Custom set"
 #: apps/users/constants.py
 msgid "Контент-менеджер"
 msgstr "Content manager"
+
+#: apps/users/constants.py
+msgid "Кладовщик"
+msgstr "Storekeeper"
 
 #: apps/users/models.py
 msgid "Язык бота персонала и Admin для этого пользователя. Пусто — по умолчанию."

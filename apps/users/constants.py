@@ -25,6 +25,8 @@ class AdminSection(models.TextChoices):
     NOTIFICATIONS = "notifications", _lazy("Уведомления и рассылки")
     ANALYTICS = "analytics", _lazy("Аналитика")
     BILLING = "billing", _lazy("Счета и оплаты")
+    # Receipts, write-offs, inventories, purchase prices (warehouse, PQ-064).
+    WAREHOUSE = "warehouse", _lazy("Склад")
 
 
 class AdminAccessPreset(models.TextChoices):
@@ -33,6 +35,8 @@ class AdminAccessPreset(models.TextChoices):
     MANAGER = "manager", _lazy("Менеджер")
     CASHIER = "cashier", _lazy("Кассир")
     CONTENT_MANAGER = "content_manager", _lazy("Контент-менеджер")
+    # Keeps the stock without the rest of Admin (owner, 2026-12-10, PQ-064).
+    STOREKEEPER = "storekeeper", _lazy("Кладовщик")
 
 
 FULL_CRUD = {
@@ -48,6 +52,16 @@ VIEW_ONLY = {
     "can_add": False,
     "can_change": False,
     "can_delete": False,
+    "can_manage_sensitive": False,
+}
+
+# Receipts, write-offs and inventories: drafts may be deleted, posted ones
+# never (apps/menu/admin.py).
+KEEPS_STOCK = {
+    "can_view": True,
+    "can_add": True,
+    "can_change": True,
+    "can_delete": True,
     "can_manage_sensitive": False,
 }
 
@@ -116,6 +130,7 @@ ADMIN_ACCESS_PRESET_TEMPLATES: dict[str, dict[str, dict[str, bool]]] = {
             "can_delete": False,
             "can_manage_sensitive": False,
         },
+        AdminSection.WAREHOUSE: KEEPS_STOCK,
     },
     AdminAccessPreset.CASHIER: {
         AdminSection.ORDERS: {
@@ -162,5 +177,8 @@ ADMIN_ACCESS_PRESET_TEMPLATES: dict[str, dict[str, dict[str, bool]]] = {
             "can_delete": False,
             "can_manage_sensitive": False,
         },
+    },
+    AdminAccessPreset.STOREKEEPER: {
+        AdminSection.WAREHOUSE: KEEPS_STOCK,
     },
 }

@@ -1,6 +1,8 @@
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count
 from django.forms.models import BaseInlineFormSet
 from unfold.admin import TabularInline
 from unfold.widgets import (
@@ -27,11 +29,18 @@ from apps.menu.models import (
     MenuItemVariant,
     Modifier,
     ModifierGroup,
+    StockDocument,
+    StockDocumentLine,
+    StockInventory,
+    StockItem,
     StockMovement,
+    StockReceipt,
+    StockWriteOff,
 )
 from apps.menu.options import options_on
 from apps.menu.stock import count_stock, ensure_stock_items, left
 from apps.menu.translations import fields_of, set_translation, translation_languages
+from apps.menu.warehouse import WarehouseError, post_document, shown
 from apps.orders.kitchen import missing_screen_warnings
 from apps.users.constants import AdminSection
 from core.admin_mixins import ObjectAction, ObjectActionsMixin, ScopedAdminMixin, SectionInlineMixin
@@ -683,9 +692,10 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
 @admin.register(StockMovement)
 class StockMovementAdmin(ScopedAdminMixin):
     """«Движение остатков»: what took or gave back stock, read only (catalog
-    step 3). A count is made on the item's page."""
+    step 3). A count is made on the item's page; receipts, write-offs and
+    inventories are documents of «Склад» (warehouse step 1, PQ-064)."""
 
-    admin_section = AdminSection.MENU
+    admin_section = AdminSection.WAREHOUSE
     allow_partner_add = False
     allow_partner_delete = False
     list_display = (
@@ -712,6 +722,185 @@ class StockMovementAdmin(ScopedAdminMixin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+# --- «Склад» (warehouse step 1, PQ-064) --------------------------------------
+
+
+@admin.register(StockItem)
+class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
+    """«Товары и ингредиенты»: what is kept in stock. What is left and its
+    cost change only by documents, orders and counts; the stock item of a
+    menu row keeps the row's name and is counted in pieces."""
+
+    admin_section = AdminSection.WAREHOUSE
+    list_display = ("name", "unit", "left", "cost", "menu_row", "partner")
+    list_filter = ("partner", "unit")
+    search_fields = ("name",)
+    fields = ("partner", "name", "unit", "left", "cost", "menu_row")
+    readonly_fields = ("left", "cost", "menu_row")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related(
+            "menu_items", "menu_variants__item"
+        )
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = tuple(super().get_readonly_fields(request, obj))
+        if obj is not None and self._menu_rows(obj):
+            return (*readonly, "name", "unit")
+        return readonly
+
+    @staticmethod
+    def _menu_rows(obj) -> list[str]:
+        return [item.name for item in obj.menu_items.all()] + [
+            f"{variant.item.name}, {variant.name}" for variant in obj.menu_variants.all()
+        ]
+
+    @admin.display(description=_lazy("Остаток"), ordering="quantity")
+    def left(self, obj):
+        return f"{shown(obj.quantity)} {obj.get_unit_display()}"
+
+    @admin.display(description=_lazy("Позиция меню"))
+    def menu_row(self, obj):
+        return "; ".join(self._menu_rows(obj)) or "—"
+
+
+class StockLineInline(SectionInlineMixin, TabularInline):
+    """The lines of a draft; a posted document shows them read only."""
+
+    admin_section = AdminSection.WAREHOUSE
+    model = StockDocumentLine
+    fk_name = "document"
+    extra = 1
+    fields = ("stock_item", "quantity")
+
+    def _draft(self, obj) -> bool:
+        return obj is None or obj.status == StockDocument.Status.DRAFT
+
+    def has_add_permission(self, request, obj=None):
+        return self._draft(obj) and super().has_add_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return self._draft(obj) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return self._draft(obj) and super().has_delete_permission(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        if self._draft(obj):
+            return super().get_readonly_fields(request, obj)
+        return self.fields
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "stock_item":
+            page = self.admin_site._registry[self.parent_model]
+            kwargs["queryset"] = page._scoped_related_queryset(
+                request=request, queryset=StockItem.objects.all()
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class ReceiptLineInline(StockLineInline):
+    fields = ("stock_item", "quantity", "price")
+
+
+class InventoryLineInline(StockLineInline):
+    fields = ("stock_item", "quantity", "expected")
+    readonly_fields = ("expected",)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "quantity":
+            field.label = _("Фактически")
+        return field
+
+
+POST_DOCUMENT = "post"
+
+
+class StockDocumentAdmin(ObjectActionsMixin, VenueFormMixin, ScopedAdminMixin):
+    """A receipt, write-off or inventory: a draft, then «Провести» once
+    (``apps/menu/warehouse.py:post_document``); a posted one is read only and
+    stays — a mistake is put right by a new document."""
+
+    admin_section = AdminSection.WAREHOUSE
+    list_display = ("created_at", "status", "about", "lines_count", "posted_at", "partner")
+    list_filter = ("partner", "status")
+    readonly_fields = ("status", "posted_at", "posted_by")
+    head_fields: tuple[str, ...] = ()
+    object_action_errors = (WarehouseError,)
+
+    def get_fields(self, request, obj=None):
+        return ("partner", *self.head_fields, "comment", "status", "posted_at", "posted_by")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(lines_total=Count("lines"))
+
+    @admin.display(description=_lazy("Строк"), ordering="lines_total")
+    def lines_count(self, obj):
+        return obj.lines_total
+
+    @admin.display(description=_lazy("Документ"))
+    def about(self, obj):
+        return obj.supplier or obj.get_reason_display() or obj.comment[:60]
+
+    def _posted(self, obj) -> bool:
+        return obj is not None and obj.status != StockDocument.Status.DRAFT
+
+    def has_change_permission(self, request, obj=None):
+        return not self._posted(obj) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._posted(obj) and super().has_delete_permission(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            # «Провести» may have won the race: a posted document stays as it was.
+            locked = StockDocument.objects.select_for_update(no_key=True).get(pk=obj.pk)
+            if locked.status != StockDocument.Status.DRAFT:
+                raise PermissionDenied(_("Документ уже проведён."))
+        super().save_model(request, obj, form, change)
+
+    def get_object_actions(self, request, obj):
+        if self._posted(obj):
+            return []
+        return [ObjectAction(
+            POST_DOCUMENT, _("Провести"), "task_alt", style="primary",
+            confirm=_("Провести документ? Остатки изменятся, документ станет только "
+                      "для чтения."),
+        )]
+
+    def run_object_action(self, request, obj, code, data):
+        post_document(document_id=obj.pk, actor=request.user)
+        return _("Документ проведён, остатки изменились.")
+
+
+@admin.register(StockReceipt)
+class StockReceiptAdmin(StockDocumentAdmin):
+    head_fields = ("supplier",)
+    search_fields = ("supplier", "comment", "lines__stock_item__name")
+    inlines = [ReceiptLineInline]
+
+
+@admin.register(StockWriteOff)
+class StockWriteOffAdmin(StockDocumentAdmin):
+    head_fields = ("reason",)
+    list_filter = ("partner", "status", "reason")
+    search_fields = ("comment", "lines__stock_item__name")
+    inlines = [StockLineInline]
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        form = super().get_form(request, obj, change=change, **kwargs)
+        if "reason" in form.base_fields:
+            form.base_fields["reason"].required = True
+        return form
+
+
+@admin.register(StockInventory)
+class StockInventoryAdmin(StockDocumentAdmin):
+    search_fields = ("comment", "lines__stock_item__name")
+    inlines = [InventoryLineInline]
 
 
 class ModifierInline(PosterRowsInlineMixin, TranslatedInlineMixin, SectionInlineMixin,

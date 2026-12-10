@@ -735,7 +735,7 @@ MODULE_NAMES = (
     ("module_kitchen_screen_enabled", "экран кухни и бара"),
     ("module_showcase_enabled", "витрина"),
     ("module_options_enabled", "варианты и добавки"),
-    ("module_stock_enabled", "остатки"),
+    ("module_stock_enabled", "склад"),
     ("module_staff_call_enabled", "вызов персонала"),
     ("module_quick_sale_enabled", "быстрая продажа"),
     ("module_billing_enabled", "счета"),
