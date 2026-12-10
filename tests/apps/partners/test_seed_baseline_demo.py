@@ -32,6 +32,7 @@ from apps.partners.models import BotInstance, Network, OpeningHours, Partner, Pa
 from apps.tables.models import Table
 from apps.users.models import GuestProfile, TelegramAccount, User
 from bot.services.runtime import load_active_bot_configs
+from tests.stock import stock_of
 
 CAFE_TOKEN = "111111111:AAEcafecafecafecafecafecafecafe"
 HOOKAH_TOKEN = "222222222:AAEhookahhookahhookahhookahhook"
@@ -139,11 +140,11 @@ class SeedBaselineDemoTests(TestCase):
         )
         shirt = MenuItem.objects.get(public_id="SMKMR001")
         self.assertTrue(shirt.track_stock)
-        levels = dict(shirt.variants.values_list("name", "stock_quantity"))
+        levels = dict(shirt.variants.values_list("name", "stock_item__quantity"))
         self.assertEqual(levels["XL"], 0)  # sold out
         self.assertTrue(0 < levels["L"] <= LOW_STOCK)  # little left
         self.assertFalse(MenuItem.objects.get(public_id="SMKMR003").track_stock)  # certificates
-        self.assertEqual(MenuItem.objects.get(public_id="PLTBG003").stock_quantity, 0)
+        self.assertEqual(stock_of(MenuItem.objects.get(public_id="PLTBG003")), 0)
         self.assertTrue(MenuItem.objects.get(public_id="CAFBN002").track_stock)
         # The levels start as counts in «Движение остатков».
         self.assertTrue(StockMovement.objects.filter(item=shirt, reason="count").exists())
@@ -153,8 +154,7 @@ class SeedBaselineDemoTests(TestCase):
         mouthpiece = MenuItem.objects.get(public_id="SMKMR002")
         count_stock(item=mouthpiece, variant=None, quantity=3)
         _seed()
-        mouthpiece.refresh_from_db()
-        self.assertEqual(mouthpiece.stock_quantity, 3)
+        self.assertEqual(stock_of(mouthpiece), 3)
 
     def test_the_floor_plan_and_seeding_again_keeps_the_layout(self):
         from apps.tables.floor_plan import save_hall_layout

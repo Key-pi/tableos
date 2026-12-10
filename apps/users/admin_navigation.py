@@ -67,6 +67,13 @@ GROUPS = (
         Page("menu.menucategory", "category", add=True),
         Page("menu.modifiergroup", "tune", add=True, module="module_options_enabled"),
         Page("menu.menubadge", "sell", add=True, module="module_showcase_enabled"),
+    )),
+    # The module «Склад» (warehouse step 1, PQ-064): its own right «Склад».
+    (_lazy("Склад"), (
+        Page("menu.stockitem", "inventory", add=True, module="module_stock_enabled"),
+        Page("menu.stockreceipt", "move_to_inbox", add=True, module="module_stock_enabled"),
+        Page("menu.stockwriteoff", "delete_sweep", add=True, module="module_stock_enabled"),
+        Page("menu.stockinventory", "fact_check", add=True, module="module_stock_enabled"),
         Page("menu.stockmovement", "inventory_2", module="module_stock_enabled"),
     )),
     (_lazy("Гости и бонусы"), (
@@ -137,7 +144,8 @@ TABS = (
     ("billing.payment", "billing.refund"),
     ("tables.table", "tables.hall", "tables.reservation", "tables.tablevisit",
      "tables.tablesession"),
-    ("menu.menuitem", "menu.menucategory", "menu.modifiergroup", "menu.menubadge",
+    ("menu.menuitem", "menu.menucategory", "menu.modifiergroup", "menu.menubadge"),
+    ("menu.stockitem", "menu.stockreceipt", "menu.stockwriteoff", "menu.stockinventory",
      "menu.stockmovement"),
     ("users.guestprofile", "bonuses.bonustransaction",
      "bonuses.bonusprogram", "notifications.notificationpreference"),

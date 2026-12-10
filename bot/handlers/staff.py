@@ -91,7 +91,7 @@ from apps.menu.options import (
     resolve_choice,
 )
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import counted, stock_on
+from apps.menu.stock import counted, left, stock_on
 from apps.notifications.models import StaffNotification
 from apps.notifications.repositories import StaffNotificationRepository
 from apps.notifications.services import (
@@ -1303,7 +1303,7 @@ def _compose_staff_sale_view(
         label = item.name
         if stock and item.track_stock and not choices[item.id].variants:
             # The staff see how many are left (catalog step 3, owner 2026-11-07).
-            label += _(" · ост. {count}", count=item.stock_quantity)
+            label += _(" · ост. {count}", count=left(item))
         if not has_choices(item, choices[item.id]):
             return (str(item.id), label, f"{Decimal(item.price):.2f}")
         price = f"{Decimal(price_from(item, choices[item.id])):.2f}"

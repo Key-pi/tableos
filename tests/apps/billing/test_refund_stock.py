@@ -16,6 +16,7 @@ from apps.orders.models import Order
 from apps.partners.models import PartnerBotSettings
 from apps.users.models import User
 from tests.apps.billing.test_remote_orders import TG, PickupFixtureMixin
+from tests.stock import set_stock, stock_of
 
 
 class RefundStockFixture(PickupFixtureMixin, TestCase):
@@ -27,8 +28,8 @@ class RefundStockFixture(PickupFixtureMixin, TestCase):
             module_stock_enabled=self.counted
         )
         self.item.track_stock = True
-        self.item.stock_quantity = 5
         self.item.save()
+        set_stock(self.item, 5)
         save_guest_phone(partner_id=self.partner.id, telegram_id=TG, phone="+380501112233")
         self.owner = User.objects.create_user(
             username="refund_owner", password="x", partner=self.partner, role=User.Role.OWNER
@@ -39,8 +40,7 @@ class RefundStockFixture(PickupFixtureMixin, TestCase):
         self.line = BillItem.objects.get(bill=self.bill, order_item__menu_item=self.item)
 
     def stock(self):
-        self.item.refresh_from_db()
-        return self.item.stock_quantity
+        return stock_of(self.item)
 
     def refund(self, restock):
         with self.captureOnCommitCallbacks(execute=True), patch(

@@ -14,6 +14,7 @@ from apps.users.constants import AdminAccessPreset
 from apps.users.models import User
 from tests.apps.analytics.test_dashboard import ON_RECEIPT, PREPAID, order
 from tests.apps.users.test_admin_navigation import admin_user, modules
+from tests.stock import set_stock
 from tests.webapp.test_guest_api import make_bot, make_venue
 
 
@@ -76,8 +77,9 @@ class AttentionTests(DashboardFixture):
         modules(self.partner, module_stock_enabled=True)
         category = MenuItem.objects.filter(partner=self.partner).first().category
         for name, quantity in (("Out", 0), ("Minus", -1), ("Low", 2), ("Many", 40)):
-            MenuItem.objects.create(partner=self.partner, category=category, name=name,
-                                    price="10.00", track_stock=True, stock_quantity=quantity)
+            set_stock(MenuItem.objects.create(partner=self.partner, category=category,
+                                              name=name, price="10.00", track_stock=True),
+                      quantity)
         _response, board = self.page()
         stock = next(alert for alert in board["alerts"] if str(alert["title"]) == "Остатки")
         self.assertEqual(stock["tone"], "danger")
@@ -95,7 +97,7 @@ class AttentionTests(DashboardFixture):
     def test_stock_waits_for_its_module(self):
         category = MenuItem.objects.filter(partner=self.partner).first().category
         MenuItem.objects.create(partner=self.partner, category=category, name="Out",
-                                price="10.00", track_stock=True, stock_quantity=0)
+                                price="10.00", track_stock=True)
         _response, board = self.page()
         self.assertNotIn("Остатки", self.titles(board))
 

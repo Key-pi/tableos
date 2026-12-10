@@ -17,6 +17,7 @@ from apps.users.models import TelegramAccount, User
 from bot.handlers import staff, staff_refunds
 from tests.apps.integrations.poster.test_menu_sync import connect
 from tests.bot.test_remote_checkout import GUEST, STAFF, PickupBotFixture, _buttons
+from tests.stock import set_stock, stock_of
 
 
 def _data(markup):
@@ -34,15 +35,14 @@ class StaffRefundBotFixture(PickupBotFixture):
             pickup_pay_transfer=False, pickup_pay_on_receipt=True,
             module_stock_enabled=self.counted,
         )
-        MenuItem.objects.create(
+        set_stock(MenuItem.objects.create(
             partner=self.partner,
             category=MenuCategory.objects.get(partner=self.partner),
             public_id="PB000002",
             name="Компот",
             price="50.00",
             track_stock=self.counted,
-            stock_quantity=5,
-        )
+        ), 5)
         add_items_to_cart_for_telegram_user(
             partner_id=self.partner.id, telegram_id=GUEST, raw_items="PB000002x1"
         )
@@ -174,7 +174,7 @@ class StaffRefundStockBotTests(StaffRefundBotFixture):
         return compot.rsplit(":", 1)[1]
 
     def _stock(self):
-        return MenuItem.objects.get(public_id="PB000002").stock_quantity
+        return stock_of(MenuItem.objects.get(public_id="PB000002"))
 
     def test_off_until_ticked(self):
         pid, m = self.order.public_id, self._compot_mask()

@@ -93,7 +93,10 @@ def catalog_choices(
     poster_only = channel is not None and own_menu_hidden(partner_id, channel)
 
     found = {item.id: ItemChoices() for item in items}
-    variants = MenuItemVariant.objects.filter(item_id__in=list(found), is_available=True)
+    # With what is left (catalog step 3): read where the stock module is on.
+    variants = MenuItemVariant.objects.filter(
+        item_id__in=list(found), is_available=True
+    ).select_related("stock_item")
     if poster_only:
         variants = only_linked(variants)
     for variant in variants.order_by("sort_order", "price", "name"):

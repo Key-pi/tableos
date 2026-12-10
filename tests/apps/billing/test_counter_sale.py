@@ -29,6 +29,7 @@ from apps.orders.models import Order
 from apps.orders.services import OrderFlowError, switch_cart_channel_for_telegram_user
 from apps.partners.models import Partner, PartnerBotSettings
 from apps.users.models import GuestProfile, TelegramAccount, User
+from tests.stock import set_stock, stock_of
 
 
 def make_venue(slug="counter-venue"):
@@ -163,11 +164,11 @@ class CounterSaleTests(CounterFixture):
             self.sell(items=[])
 
     def test_the_stock_may_go_below_zero(self):
-        MenuItem.objects.filter(id=self.tobacco.id).update(track_stock=True, stock_quantity=1)
+        MenuItem.objects.filter(id=self.tobacco.id).update(track_stock=True)
+        set_stock(self.tobacco, 1)
         PartnerBotSettings.objects.filter(partner=self.partner).update(module_stock_enabled=True)
         self.sell(items=self.lines(3))
-        self.tobacco.refresh_from_db()
-        self.assertEqual(self.tobacco.stock_quantity, -2)
+        self.assertEqual(stock_of(self.tobacco), -2)
         self.assertEqual(StockMovement.objects.get().reason, StockMovement.Reason.QUICK_SALE)
 
     def test_a_refund_works_as_for_any_bill(self):

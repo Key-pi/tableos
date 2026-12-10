@@ -18,6 +18,7 @@ from apps.orders.models import Order
 from apps.partners.models import BotInstance, OpeningHours, PartnerBotSettings
 from apps.tables.models import Table, TableSession
 from apps.users.models import GuestProfile, TelegramAccount, User
+from tests.stock import set_stock
 from tests.webapp.test_guest_api import make_bot, make_venue
 
 PREPAID = Order.PaymentTiming.PREPAID
@@ -120,15 +121,14 @@ class StockAndBotTests(TestCase):
         self.category = MenuItem.objects.filter(partner=self.partner).first().category
 
     def item(self, name, quantity, *, track=True, variants=()):
-        item = MenuItem.objects.create(
+        item = set_stock(MenuItem.objects.create(
             partner=self.partner, category=self.category, name=name, price="10.00",
-            track_stock=track, stock_quantity=quantity,
-        )
+            track_stock=track,
+        ), quantity)
         for index, (amount, shown) in enumerate(variants):
-            MenuItemVariant.objects.create(
-                item=item, name=f"V{index}", price="10.00", stock_quantity=amount,
-                is_available=shown, sort_order=index,
-            )
+            set_stock(MenuItemVariant.objects.create(
+                item=item, name=f"V{index}", price="10.00", is_available=shown, sort_order=index,
+            ), amount)
         return item
 
     def test_out_low_and_below_zero(self):

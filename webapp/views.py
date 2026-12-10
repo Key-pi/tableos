@@ -57,7 +57,7 @@ from apps.menu.catalog import (
 )
 from apps.menu.options import catalog_choices, has_choices, needs_choice, price_from
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import item_state, state_of, stock_on
+from apps.menu.stock import item_state, left, state_of, stock_on
 from apps.menu.translations import line_names_in, translated
 from apps.orders.models import Order
 from apps.orders.services import (
@@ -366,7 +366,7 @@ def _item_json(item, *, showcase: bool, choices, stock: bool = False, sold_in=No
         # Stock (catalog step 3): «out» or «low», never the number (owner).
         data["stock"] = item_state(item, choices.variants, on=True)
         for variant_json, variant in zip(data.get("variants", []), choices.variants, strict=True):
-            variant_json["stock"] = state_of(variant.stock_quantity)
+            variant_json["stock"] = state_of(left(variant))
     if showcase:
         # The showcase module (owner, 2026-11-07): only while it is on.
         data.update(

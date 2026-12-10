@@ -2,8 +2,9 @@
 
 Module ``module_stock_enabled``; an item is counted only with
 ``track_stock`` («Учитывать остаток»). An item with variants counts each
-variant (``MenuItemVariant.stock_quantity``), a line without a variant counts
-the item (``MenuItem.stock_quantity``).
+variant, a line without a variant counts the item. What is left lives in
+the row's stock item (``StockItem``, warehouse step 1, PQ-064): a counted
+row without one has none left, and the first change creates and links it.
 
 Owner's decisions:
 
@@ -22,12 +23,15 @@ Every change is a ``StockMovement`` with what is left after it. What an
 order still holds is what its movements took minus what they gave back, so a
 cancel or a refund never gives back more than the order took.
 
-Locks: the stock rows last in a transaction, items then variants, each in id
-order, ``FOR NO KEY UPDATE`` — new order lines referencing the item still
-pass their foreign-key check.
+Locks: last in a transaction, the menu rows — items then variants, each in
+id order — then their stock items in id order, all ``FOR NO KEY UPDATE``:
+new order lines and movements referencing them still pass their foreign-key
+check (linking a stock item changes no key: the link is not unique).
 """
 
 from __future__ import annotations
+
+from decimal import Decimal
 
 from core.i18n import _
 
@@ -53,12 +57,22 @@ def counted(item, *, on: bool | None = None) -> bool:
     return stock_on(item.partner_id) if on is None else on
 
 
-def level(item, variant=None, *, on: bool | None = None) -> int | None:
+def left(row) -> int | Decimal:
+    """What is left of an item's or variant's stock item (none — nothing);
+    a whole number of pieces as an int. Readers load ``stock_item``."""
+
+    if row.stock_item_id is None:
+        return 0
+    value = Decimal(row.stock_item.quantity)
+    return int(value) if value == value.to_integral_value() else value.normalize()
+
+
+def level(item, variant=None, *, on: bool | None = None) -> int | Decimal | None:
     """What is in stock, or None when it is not counted."""
 
     if not counted(item, on=on):
         return None
-    return variant.stock_quantity if variant is not None else item.stock_quantity
+    return left(variant if variant is not None else item)
 
 
 def state_of(value: int | None) -> str:
@@ -78,8 +92,8 @@ def item_state(item, variants=(), *, on: bool | None = None) -> str:
     if not counted(item, on=on):
         return ""
     if variants:
-        return state_of(max(variant.stock_quantity for variant in variants))
-    return state_of(item.stock_quantity)
+        return state_of(max(left(variant) for variant in variants))
+    return state_of(left(item))
 
 
 def _name(item, variant) -> str:
@@ -103,8 +117,24 @@ def check_room(item, variant, wanted: int) -> None:
         raise StockError(_("Больше «{name}» нет в наличии.", name=_name(item, variant)))
 
 
-def _lock(keys):
-    """The stock rows of ``(item id, variant id | None)``, locked."""
+def _stock_name(item, variant) -> str:
+    return f"{item.name}, {variant.name}"[:255] if variant is not None else item.name[:255]
+
+
+def _link(row, item, variant):
+    """A stock item for a locked menu row that has none yet."""
+
+    from apps.menu.models import StockItem
+
+    row.stock_item = StockItem.objects.create(
+        partner_id=row.partner_id, name=_stock_name(item, variant)
+    )
+    row.save(update_fields=["stock_item", "updated_at"])
+
+
+def _lock(keys) -> dict:
+    """{(item id, variant id | None): its stock item}, locked; a row without
+    one gets it first."""
 
     from apps.menu.models import MenuItem, MenuItemVariant
 
@@ -121,20 +151,40 @@ def _lock(keys):
         .order_by("id")
     ):
         rows[(variant.item_id, variant.id)] = variant
-    return rows
+    for (_item_id, variant_id), row in rows.items():
+        if row.stock_item_id is None and variant_id is None:
+            _link(row, row, None)
+        elif row.stock_item_id is None:
+            # Rare (the first change): the variant's item is read, not locked.
+            _link(row, row.item, row)
+    return _lock_stock({key: row.stock_item_id for key, row in rows.items()})
 
 
-def _record(row, key, delta: int, reason: str, source: tuple[str, str], actor=None):
+def _lock_stock(stock_ids: dict) -> dict:
+    """{key: stock item} for {key: stock item id}, locked in id order."""
+
+    from apps.menu.models import StockItem
+
+    locked = {
+        stock.id: stock
+        for stock in StockItem.objects.select_for_update(no_key=True)
+        .filter(id__in=sorted(set(stock_ids.values()))).order_by("id")
+    }
+    return {key: locked[stock_id] for key, stock_id in stock_ids.items() if stock_id in locked}
+
+
+def _record(stock, key, delta, reason: str, source: tuple[str, str], actor=None):
     from apps.menu.models import StockMovement
 
-    row.stock_quantity += delta
-    row.save(update_fields=["stock_quantity", "updated_at"])
+    stock.quantity += Decimal(delta)
+    stock.save(update_fields=["quantity", "updated_at"])
     StockMovement.objects.create(
-        partner_id=row.partner_id,
+        partner_id=stock.partner_id,
+        stock_item=stock,
         item_id=key[0],
         variant_id=key[1],
         delta=delta,
-        balance_after=row.stock_quantity,
+        balance_after=stock.quantity,
         reason=reason,
         source_type=source[0],
         source_id=source[1],
@@ -144,6 +194,23 @@ def _record(row, key, delta: int, reason: str, source: tuple[str, str], actor=No
 
 def _sorted(keys):
     return sorted(keys, key=lambda key: (key[1] is not None, str(key[1] or key[0])))
+
+
+def ensure_stock_items(item) -> None:
+    """Every row of a counted item has its stock item, named as the row
+    (Admin turned counting on, added or renamed variants; warehouse step 1).
+    Under the same locks as an order."""
+
+    from apps.menu.models import MenuItemVariant
+
+    variants = list(MenuItemVariant.objects.filter(item=item))
+    names = {(item.id, variant.id): _stock_name(item, variant) for variant in variants}
+    names[(item.id, None)] = _stock_name(item, None)
+    rows = _lock(set(names))
+    for key, stock in rows.items():
+        if key in names and stock.name != names[key]:
+            stock.name = names[key]
+            stock.save(update_fields=["name", "updated_at"])
 
 
 def _wanted(lines) -> tuple[dict, dict]:
@@ -184,11 +251,11 @@ def reserve_for_order(order) -> None:
         row = rows.get(key)
         if row is None:
             continue
-        if row.stock_quantity <= 0:
+        if row.quantity <= 0:
             raise StockError(
                 _("«{name}» закончился — уберите его из корзины.", name=names[key])
             )
-        if row.stock_quantity < quantity:
+        if row.quantity < quantity:
             raise StockError(
                 _("«{name}» осталось меньше, чем в корзине — уменьшите количество.",
                   name=names[key])
@@ -200,16 +267,29 @@ def reserve_for_order(order) -> None:
 
 
 def held_by_order(order_id) -> dict:
-    """{key: quantity} the order still holds."""
+    """{(stock item id, item id, variant id): quantity} the order still
+    holds — by the stock item its movements took from, so a deleted variant's
+    goods go back to its own stock item."""
 
     from apps.menu.models import StockMovement
 
     held: dict = {}
-    for item_id, variant_id, delta in StockMovement.objects.filter(
+    for row in StockMovement.objects.filter(
         source_type=ORDER_SOURCE, source_id=str(order_id)
-    ).values_list("item_id", "variant_id", "delta"):
-        held[(item_id, variant_id)] = held.get((item_id, variant_id), 0) - delta
+    ).values_list("stock_item_id", "item_id", "variant_id", "delta"):
+        held[row[:3]] = held.get(row[:3], 0) - row[3]
     return {key: quantity for key, quantity in held.items() if quantity > 0}
+
+
+def _put_back(back: dict, reason: str, actor) -> None:
+    """Put back {(stock item id, item id, variant id, order id): quantity}."""
+
+    if not back:
+        return
+    rows = _lock_stock({key: key[0] for key in back})
+    for key in sorted(back, key=lambda key: (str(key[0]), str(key[3]))):
+        if key in rows:
+            _record(rows[key], key[1:3], back[key], reason, (ORDER_SOURCE, str(key[3])), actor)
 
 
 def release_order(order, actor=None) -> None:
@@ -218,19 +298,13 @@ def release_order(order, actor=None) -> None:
 
     from apps.menu.models import StockMovement
 
-    held = held_by_order(order.id)
-    if not held:
-        return
-    rows = _lock(held)
-    for key in _sorted(held):
-        if key in rows:
-            _record(rows[key], key, held[key], StockMovement.Reason.CANCEL,
-                    (ORDER_SOURCE, str(order.id)), actor)
+    held = {(*key, order.id): amount for key, amount in held_by_order(order.id).items()}
+    _put_back(held, StockMovement.Reason.CANCEL, actor)
 
 
 def _returnable(bill_items) -> dict:
-    """{(order id, key): quantity} refunded lines can give back: no more
-    than their order still holds."""
+    """{(stock item id, item id, variant id, order id): quantity} refunded
+    lines can give back: no more than their order still holds."""
 
     by_order: dict = {}
     for bill_item in bill_items:
@@ -242,11 +316,10 @@ def _returnable(bill_items) -> dict:
         wanted[key] = wanted.get(key, 0) + line.quantity
     back: dict = {}
     for order_id, wanted in by_order.items():
-        held = held_by_order(order_id)
-        for key, quantity in wanted.items():
-            amount = min(quantity, held.get(key, 0))
+        for (stock_id, item_id, variant_id), held in held_by_order(order_id).items():
+            amount = min(wanted.get((item_id, variant_id), 0), held)
             if amount > 0:
-                back[(order_id, key)] = amount
+                back[(stock_id, item_id, variant_id, order_id)] = amount
     return back
 
 
@@ -262,17 +335,10 @@ def return_for_refund(bill_items, actor=None) -> None:
 
     from apps.menu.models import StockMovement
 
-    back = _returnable(bill_items)
-    if not back:
-        return
-    rows = _lock({key for _order_id, key in back})
-    for (order_id, key), amount in sorted(back.items(), key=lambda pair: str(pair[0])):
-        if key in rows:
-            _record(rows[key], key, amount, StockMovement.Reason.REFUND,
-                    (ORDER_SOURCE, str(order_id)), actor)
+    _put_back(_returnable(bill_items), StockMovement.Reason.REFUND, actor)
 
 
-def count_stock(*, item, variant, quantity: int, actor=None) -> None:
+def count_stock(*, item, variant, quantity, actor=None) -> None:
     """The owner counted what there is (Admin): the level becomes ``quantity``."""
 
     from apps.menu.models import StockMovement
@@ -283,7 +349,7 @@ def count_stock(*, item, variant, quantity: int, actor=None) -> None:
     row = _lock({key}).get(key)
     if row is None:
         raise StockError(_("Позиция не найдена."))
-    delta = int(quantity) - row.stock_quantity
+    delta = Decimal(quantity) - row.quantity
     if delta:
         _record(row, key, delta, StockMovement.Reason.COUNT, ("admin", ""), actor)
 
@@ -300,15 +366,19 @@ def with_stock_bounds(queryset, *, variants: bool = True):
     else the item's own count (as the guest's card counts it). Without the
     options module there are no variants to choose (``variants=False``)."""
 
-    from django.db.models import F, Max, Min, Q
+    from django.db.models import DecimalField, Max, Min, Q, Value
     from django.db.models.functions import Coalesce
 
+    # A row without a stock item has none left (``left``).
+    none = Value(Decimal(0), output_field=DecimalField(max_digits=14, decimal_places=3))
+    own = Coalesce("stock_item__quantity", none)
     if not variants:
-        return queryset.annotate(stock_most=F("stock_quantity"), stock_least=F("stock_quantity"))
+        return queryset.annotate(stock_most=own, stock_least=own)
     shown = Q(variants__is_available=True)
+    variant_left = Coalesce("variants__stock_item__quantity", none)
     return queryset.annotate(
-        stock_most=Coalesce(Max("variants__stock_quantity", filter=shown), "stock_quantity"),
-        stock_least=Coalesce(Min("variants__stock_quantity", filter=shown), "stock_quantity"),
+        stock_most=Coalesce(Max(variant_left, filter=shown), own),
+        stock_least=Coalesce(Min(variant_left, filter=shown), own),
     )
 
 
