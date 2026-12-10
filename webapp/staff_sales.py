@@ -19,7 +19,7 @@ from apps.billing.counter_sales import preview_counter_sale, sell_at_counter
 from apps.billing.models import Payment
 from apps.menu.options import catalog_choices, has_choices, needs_choice, price_from
 from apps.menu.repositories import MenuItemRepository
-from apps.menu.stock import stock_on
+from apps.menu.stock import left, stock_on
 from bot.services.staff_rights import can_quick_sale, can_view_day_report
 from core.i18n import N_, _
 from webapp.context import WebAppDenied
@@ -128,9 +128,9 @@ def menu_json(staff: StaffRequest, items: list, *, channel: str | None = None) -
             variants = choices[item.id].variants
             if variants:
                 for row, variant in zip(entry["variants"], variants, strict=True):
-                    row["left"] = variant.stock_quantity
+                    row["left"] = left(variant)
             else:
-                entry["left"] = item.stock_quantity
+                entry["left"] = left(item)
         category["items"].append(entry)
     return {"categories": list(categories.values())}
 

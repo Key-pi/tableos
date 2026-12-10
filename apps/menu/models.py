@@ -288,16 +288,16 @@ class MenuItem(TranslatableMixin, PartnerBoundModel):
     sku = models.CharField(max_length=64, blank=True, verbose_name=_lazy("Артикул"))
     barcode = models.CharField(max_length=64, blank=True, verbose_name=_lazy("Штрихкод"))
     # Stock (catalog step 3, module «Остатки»): counted only with the tick;
-    # an item with variants counts each variant (MenuItemVariant.stock_quantity).
+    # an item with variants counts each variant. What is left is the item's
+    # stock item (warehouse step 1, PQ-064), linked by ``apps/menu/stock.py``.
     track_stock = models.BooleanField(
         default=False, verbose_name=_lazy("Учитывать остаток"),
         help_text=_lazy("Заказ списывает при оформлении, отмена возвращает. У позиции с "
                         "вариантами остаток — у каждого варианта."),
     )
-    stock_quantity = models.IntegerField(
-        default=0, verbose_name=_lazy("Остаток"),
-        help_text=_lazy("Сколько есть сейчас. Меньше нуля — продано на кассе больше, чем "
-                        "по учёту: поправьте."),
+    stock_item = models.ForeignKey(
+        "StockItem", on_delete=models.RESTRICT, null=True, blank=True, editable=False,
+        related_name="menu_items", verbose_name=_lazy("Товар склада"),
     )
 
     CHANNEL_FIELDS = {
@@ -449,9 +449,10 @@ class MenuItemVariant(TranslatableMixin, PartnerBoundModel):
     is_available = models.BooleanField(default=True, verbose_name=_lazy("В наличии"))
     sort_order = models.PositiveIntegerField(default=100, verbose_name=_lazy("Порядок"))
     translations = translations_field()
-    stock_quantity = models.IntegerField(
-        default=0, verbose_name=_lazy("Остаток"),
-        help_text=_lazy("Когда у позиции включено «Учитывать остаток»."),
+    # What is left of it while the item counts stock (warehouse step 1, PQ-064).
+    stock_item = models.ForeignKey(
+        "StockItem", on_delete=models.RESTRICT, null=True, blank=True, editable=False,
+        related_name="menu_variants", verbose_name=_lazy("Товар склада"),
     )
 
     class Meta:
@@ -554,11 +555,45 @@ class Modifier(TranslatableMixin, PartnerBoundModel):
         return super().save(*args, **kwargs)
 
 
+class StockItem(PartnerBoundModel):
+    """A thing kept in stock (warehouse step 1, PQ-064): goods sold as they
+    are or, later, ingredients of tech cards. A counted item or variant
+    sells its own one, in pieces; ``apps/menu/stock.py`` owns every change
+    of what is left. A stock item has a menu row only through that link —
+    one item or variant each (the service creates it)."""
+
+    class Unit(models.TextChoices):
+        PIECE = "pcs", _lazy("шт")
+        GRAM = "g", _lazy("г")
+        KILOGRAM = "kg", _lazy("кг")
+        MILLILITRE = "ml", _lazy("мл")
+        LITRE = "l", _lazy("л")
+
+    name = models.CharField(max_length=255, verbose_name=_lazy("Название"))
+    unit = models.CharField(
+        max_length=8, choices=Unit.choices, default=Unit.PIECE, verbose_name=_lazy("Единица"),
+    )
+    quantity = models.DecimalField(
+        max_digits=14, decimal_places=3, default=0, editable=False,
+        verbose_name=_lazy("Остаток"),
+        help_text=_lazy("Меньше нуля — продано на кассе больше, чем по учёту: поправьте."),
+    )
+
+    class Meta:
+        verbose_name = _lazy("товар склада")
+        verbose_name_plural = _lazy("Товары склада")
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return venue_label(self, self.name)
+
+
 class StockMovement(PartnerBoundModel):
-    """One change of an item's or variant's stock (catalog step 3): who or
+    """One change of a stock item (catalog step 3, warehouse step 1): who or
     what changed it and what is left. The source is named by its type and id
     (an order, a quick sale, a refund), as in the bonus journal, so the menu
-    does not depend on orders and billing."""
+    does not depend on orders and billing. ``item`` and ``variant`` — the
+    menu row that sold or got back the goods, kept for the history."""
 
     class Reason(models.TextChoices):
         ORDER = "order", _lazy("Заказ")
@@ -567,18 +602,22 @@ class StockMovement(PartnerBoundModel):
         REFUND = "refund", _lazy("Возврат на склад")
         COUNT = "count", _lazy("Пересчёт в Admin")
 
-    item = models.ForeignKey(
-        MenuItem, on_delete=models.CASCADE, related_name="stock_movements",
-        verbose_name=_lazy("Позиция"),
+    stock_item = models.ForeignKey(
+        StockItem, on_delete=models.RESTRICT, related_name="movements",
+        verbose_name=_lazy("Товар склада"),
     )
-    # A deleted variant takes its movements along: what an order took of it
-    # cannot go back to the item's own stock by mistake.
+    item = models.ForeignKey(
+        MenuItem, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="stock_movements", verbose_name=_lazy("Позиция"),
+    )
     variant = models.ForeignKey(
-        MenuItemVariant, on_delete=models.CASCADE, null=True, blank=True,
+        MenuItemVariant, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="stock_movements", verbose_name=_lazy("Вариант"),
     )
-    delta = models.IntegerField(verbose_name=_lazy("Изменение"))
-    balance_after = models.IntegerField(verbose_name=_lazy("Остаток после"))
+    delta = models.DecimalField(max_digits=14, decimal_places=3, verbose_name=_lazy("Изменение"))
+    balance_after = models.DecimalField(
+        max_digits=14, decimal_places=3, verbose_name=_lazy("Остаток после"),
+    )
     reason = models.CharField(max_length=16, choices=Reason.choices, verbose_name=_lazy("Причина"))
     source_type = models.CharField(max_length=32, blank=True, verbose_name=_lazy("Источник"))
     source_id = models.CharField(max_length=64, blank=True, verbose_name=_lazy("Номер источника"))
@@ -594,4 +633,4 @@ class StockMovement(PartnerBoundModel):
         indexes = [models.Index(fields=["source_type", "source_id"])]
 
     def __str__(self) -> str:
-        return f"{self.item.name}: {self.delta:+d}"
+        return f"{self.stock_item.name}: {self.delta:+}"

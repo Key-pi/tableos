@@ -6,6 +6,7 @@ from apps.menu.models import MenuItem, MenuItemVariant
 from apps.menu.stock import LOW_STOCK
 from tests.apps.menu.test_options import options_module
 from tests.apps.menu.test_stock import stock_module
+from tests.stock import set_stock
 from tests.webapp.test_guest_api import MiniAppFixture
 
 
@@ -18,16 +19,16 @@ class StockMiniAppFixture(MiniAppFixture):
             partner=self.partner, category=self.latte.category, name="Футболка",
             price="500.00", track_stock=True, available_for_pickup=True,
         )
-        self.m = MenuItemVariant.objects.create(
-            item=self.shirt, name="M", price="500.00", stock_quantity=LOW_STOCK, sort_order=1
-        )
-        self.l = MenuItemVariant.objects.create(
-            item=self.shirt, name="L", price="500.00", stock_quantity=0, sort_order=2
-        )
-        self.cap = MenuItem.objects.create(
+        self.m = set_stock(MenuItemVariant.objects.create(
+            item=self.shirt, name="M", price="500.00", sort_order=1
+        ), LOW_STOCK)
+        self.l = set_stock(MenuItemVariant.objects.create(
+            item=self.shirt, name="L", price="500.00", sort_order=2
+        ), 0)
+        self.cap = set_stock(MenuItem.objects.create(
             partner=self.partner, category=self.latte.category, name="Кепка",
-            price="300.00", track_stock=True, stock_quantity=0, available_for_pickup=True,
-        )
+            price="300.00", track_stock=True, available_for_pickup=True,
+        ), 0)
 
     def item_json(self, item):
         status, body = self.call("menu")
@@ -47,8 +48,7 @@ class MenuStockTests(StockMiniAppFixture):
         self.assertNotIn("stock", self.item_json(self.latte))  # not counted
 
     def test_plenty_says_nothing(self):
-        self.m.stock_quantity = LOW_STOCK + 1
-        self.m.save()
+        set_stock(self.m, LOW_STOCK + 1)
         self.assertEqual(self.item_json(self.shirt)["stock"], "")
 
     def test_nothing_while_the_module_is_off(self):

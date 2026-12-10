@@ -3417,12 +3417,16 @@ msgid "Вне этого времени категория видна гостя
 msgstr "Outside this time guests see the category with a note, but it is not sold. A subcategory is sold only while its top category is."
 
 #: apps/menu/admin.py apps/menu/models.py
-msgid "Метки"
-msgstr "Labels"
-
-#: apps/menu/admin.py apps/menu/models.py
 msgid "Остаток"
 msgstr "In stock"
+
+#: apps/menu/admin.py
+msgid "Сколько есть сейчас. Меньше нуля — продано на кассе больше, чем по учёту: поправьте."
+msgstr "How many there are now. Below zero means the till sold more than the records show: correct it."
+
+#: apps/menu/admin.py apps/menu/models.py
+msgid "Метки"
+msgstr "Labels"
 
 #: apps/menu/admin.py webapp/texts.py
 msgid "Осталось мало"
@@ -3797,8 +3801,8 @@ msgid "Заказ списывает при оформлении, отмена �
 msgstr "An order takes stock when placed, a cancel puts it back. An item with variants keeps stock per variant."
 
 #: apps/menu/models.py
-msgid "Сколько есть сейчас. Меньше нуля — продано на кассе больше, чем по учёту: поправьте."
-msgstr "How many there are now. Below zero means the till sold more than the records show: correct it."
+msgid "Товар склада"
+msgstr "Stock item"
 
 #: apps/menu/models.py
 msgid "позиция меню"
@@ -3859,10 +3863,6 @@ msgstr "Characteristics"
 #: apps/menu/models.py
 msgid "Как увидит гость: 250 мл, M, червона, 500 г."
 msgstr "As the guest will see it: 250 ml, M, red, 500 g."
-
-#: apps/menu/models.py
-msgid "Когда у позиции включено «Учитывать остаток»."
-msgstr "When the item has «Track stock» on."
 
 #: apps/menu/models.py
 msgid "вариант позиции"
@@ -3935,6 +3935,18 @@ msgstr "add-on"
 #: apps/menu/models.py apps/orders/models.py
 msgid "Добавки"
 msgstr "Add-ons"
+
+#: apps/menu/models.py
+msgid "Меньше нуля — продано на кассе больше, чем по учёту: поправьте."
+msgstr "Below zero means the register sold more than was counted: correct it."
+
+#: apps/menu/models.py
+msgid "товар склада"
+msgstr "stock item"
+
+#: apps/menu/models.py
+msgid "Товары склада"
+msgstr "Stock items"
 
 #: apps/menu/models.py
 msgid "Отмена заказа"

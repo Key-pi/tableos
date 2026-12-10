@@ -12,6 +12,7 @@ from bot.keyboards.options import NOOP
 from tests.apps.menu.test_options import options_module
 from tests.apps.menu.test_stock import stock_module
 from tests.bot.test_guest_flow import GuestFlowFixture, _buttons, _data
+from tests.stock import set_stock
 
 
 class BotStockFixture(GuestFlowFixture):
@@ -21,8 +22,8 @@ class BotStockFixture(GuestFlowFixture):
         options_module(self.partner)
         self.cheesecakes = MenuItem.objects.get(public_id="FLOW0001")
         self.cheesecakes.track_stock = True
-        self.cheesecakes.stock_quantity = 0
         self.cheesecakes.save()
+        set_stock(self.cheesecakes, 0)
         self._choose(Order.Channel.PICKUP)
 
     def press(self, data):
@@ -39,8 +40,7 @@ class MenuStockTests(BotStockFixture):
         self.assertNotIn("menuadd:FLOW0001", _data(markup))
 
     def test_little_left_says_so_without_the_number(self):
-        self.cheesecakes.stock_quantity = LOW_STOCK
-        self.cheesecakes.save()
+        set_stock(self.cheesecakes, LOW_STOCK)
         text, markup = self._menu()
         self.assertIn("Сырники — 220.00 грн · осталось мало", text)
         self.assertNotIn(f"{LOW_STOCK} шт", text)
@@ -56,12 +56,12 @@ class MenuStockTests(BotStockFixture):
 class VariantStockTests(BotStockFixture):
     def setUp(self):
         super().setUp()
-        MenuItemVariant.objects.create(
-            item=self.cheesecakes, name="3 шт", price="220.00", sort_order=1, stock_quantity=0
-        )
-        MenuItemVariant.objects.create(
-            item=self.cheesecakes, name="5 шт", price="330.00", sort_order=2, stock_quantity=2
-        )
+        set_stock(MenuItemVariant.objects.create(
+            item=self.cheesecakes, name="3 шт", price="220.00", sort_order=1
+        ), 0)
+        set_stock(MenuItemVariant.objects.create(
+            item=self.cheesecakes, name="5 шт", price="330.00", sort_order=2
+        ), 2)
 
     def test_the_variant_without_stock_cannot_be_picked(self):
         text, markup = self._menu()

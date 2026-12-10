@@ -9,7 +9,7 @@ class MenuItemRepository:
             partner_id=partner_id,
             is_available=True,
             category__is_active=True,
-        ).select_related("category")
+        ).select_related("category", "stock_item")
         if channel is not None:
             queryset = queryset.filter(**{MenuItem.CHANNEL_FIELDS[channel]: True})
             # «Только меню Poster» (step 7): as ``apps/menu/catalog.py:not_sold_in``.

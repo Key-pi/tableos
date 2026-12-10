@@ -9,6 +9,7 @@ from apps.tables.services import activate_table_session
 from apps.users.models import User
 from tests.apps.menu.test_options import options_module
 from tests.apps.menu.test_stock import stock_module
+from tests.stock import set_stock, stock_of
 from tests.webapp.test_guest_api import TG
 from tests.webapp.test_staff_api import StaffFixture, staff
 
@@ -25,8 +26,8 @@ class StaffSaleStockTests(StaffFixture):
         options_module(self.partner)
         staff(self.partner, "kava_cashier3", User.Role.CASHIER, CASHIER_TG)
         self.latte.track_stock = True
-        self.latte.stock_quantity = 7
         self.latte.save()
+        set_stock(self.latte, 7)
 
     def latte_json(self):
         status, menu = self.staff_call("sale_menu", None, user_id=CASHIER_TG)
@@ -36,8 +37,8 @@ class StaffSaleStockTests(StaffFixture):
 
     def test_what_is_left(self):
         self.assertEqual(self.latte_json()["left"], 7)
-        MenuItemVariant.objects.create(item=self.latte, name="400 мл", price="95.00",
-                                       stock_quantity=-1)
+        set_stock(MenuItemVariant.objects.create(item=self.latte, name="400 мл",
+                                                 price="95.00"), -1)
         latte = self.latte_json()
         self.assertNotIn("left", latte)  # counted by variant
         self.assertEqual(latte["variants"][0]["left"], -1)
@@ -57,8 +58,8 @@ class StaffRefundStockTests(StaffFixture):
         )
         stock_module(self.partner)
         self.latte.track_stock = True
-        self.latte.stock_quantity = 3
         self.latte.save()
+        set_stock(self.latte, 3)
         staff(self.partner, "kava_cashier4", User.Role.CASHIER, CASHIER_TG)
         table = Table.objects.create(partner=self.partner, number=7)
         activate_table_session(
@@ -78,8 +79,7 @@ class StaffRefundStockTests(StaffFixture):
         )[1]["lines"]]
 
     def stock(self):
-        self.latte.refresh_from_db()
-        return self.latte.stock_quantity
+        return stock_of(self.latte)
 
     def test_the_preview_offers_the_tick_and_it_puts_back(self):
         self.assertEqual(self.stock(), 2)

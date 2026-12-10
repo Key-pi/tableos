@@ -118,7 +118,7 @@ PQ-058). В `core` — общие базовые классы,
 | Партнёры | `Partner`, `Network`, `BotInstance`, `PartnerBotSettings`, `OpeningHours`, `BotText`, `NetworkGuestChoice`, `BotMessagePoint`, `NetworkWallet` | `clean()` моделей (`Partner.clean` отклоняет неизвестные часовые пояса), `BotInstance.set_token`, `partners/opening_hours.py`, `partners/networks.py` (точки сети, точка обновления, бот точки), `partners/languages.py` и `bot_texts.py` (языки, свои тексты), `partners/mini_app.py`, `partners/services.py:record_bot_runtime_states` | `PartnerBotSettings` хранит флаги модулей, их настройки и реквизиты для перевода; подписи кнопок и сообщения — каталог текстов и `BotText` (PQ-040). Часовой пояс по умолчанию `Europe/Kyiv`. Часы работы — интервалы через полночь, свои у самовывоза и доставки (PQ-038). |
 | Пользователи и личность | `User`, глобальный `TelegramAccount`, партнёрский `GuestProfile`, `AdminAccessProfile`, `AdminSectionPermission`, `AdminLoginLink` (одноразовая ссылка входа в Admin из бота, PQ-045) | `users/services.py:get_or_create_guest_profile`, `find_guest_by_customer_code`, `create_anonymous_guest` | Одна Telegram-личность → один профиль гостя на партнёра; у анонимного гостя визита Telegram нет (PQ-052). Телефон, адрес и получатель гостя хранятся в профиле. Меню и стартовая страница Admin — `users/admin_navigation.py`, `admin_dashboard.py`. |
 | Столы | `Hall`, `Table`, `TableVisit`, `TableSession`, `Reservation` | `tables/services.py` (активация, визиты, стол с планшета), `tables/floor_plan.py` (схема и статусы), `tables/reservations.py` (бронь) | Активация по QR, визиты стола, закрытие только после расчёта. `timed_out` выставляет beat `tables.expire_idle_table_sessions` (PQ-008); `expires_at` есть, но ничто его не выставляет. Бронь с гостем по коду, сообщения гостю и напоминание (PQ-056). |
-| Меню | `MenuCategory`, `MenuBadge`, `MenuItem`, `MenuItemPhoto`, `MenuItemAttribute`, `MenuItemVariant`, `ModifierGroup`, `Modifier`, `StockMovement` | чтение — `menu/repositories.py`, `menu/catalog.py` (дерево, расписание); выбор и цена — `menu/options.py:resolve_choice`; остатки — `menu/stock.py`; переводы — `menu/translations.py`; фото — `menu/photos.py`; остальное — Admin | Цена должна быть положительной (`menu_item_price_positive`). Отметки каналов: `available_at_table`, `available_for_pickup`, `available_for_delivery`, `available_for_shipping`; `MenuItem.is_sold_in(channel)`. Подробно — [CATALOG.md](CATALOG.md). |
+| Меню | `MenuCategory`, `MenuBadge`, `MenuItem`, `MenuItemPhoto`, `MenuItemAttribute`, `MenuItemVariant`, `ModifierGroup`, `Modifier`, `StockItem`, `StockMovement` | чтение — `menu/repositories.py`, `menu/catalog.py` (дерево, расписание); выбор и цена — `menu/options.py:resolve_choice`; остатки — `menu/stock.py`; переводы — `menu/translations.py`; фото — `menu/photos.py`; остальное — Admin | Цена должна быть положительной (`menu_item_price_positive`). Отметки каналов: `available_at_table`, `available_for_pickup`, `available_for_delivery`, `available_for_shipping`; `MenuItem.is_sold_in(channel)`. Подробно — [CATALOG.md](CATALOG.md). |
 | Заказы | `Cart`, `CartItem`, `Order`, `OrderItem`, `OrderStatusHistory`, `KitchenScreen`, `OrderStationReady` | `orders/services.py`; удалённые каналы — в `billing/remote_orders.py`; экран кухни и бара — `orders/kitchen.py` | Корзина, создание заказа по каналу (стол / самовывоз / доставка / отправка), заказ на стол с планшета, машина статусов, подтверждение получения гостем. `Order.channel`, `Order.requested_for`, `Order.payment_timing`, `Order.request_key`, `Order.REMOTE_CHANNELS` (старое имя `PREPAID_CHANNELS` — синоним). |
 | Счета | `BillingRequest`, `Bill`, `BillOrder`, `BillItem`, `Payment`, `BillAdjustment`, `Refund`, `RefundLine`, `BillSplitShare` | ядро — `billing/services.py`; стол — `billing/table_bills.py`; удалённые каналы — `billing/remote_orders.py`; кнопки персонала для бота, Mini App и Admin — `billing/staff_actions.py`; деление — `billing/bill_split.py`, `billing/visit_settlement.py` | Создание и расширение счёта, оплата деньгами и бонусами, изменения и аннулирование, возвраты, действия после оплаты, деление поровну и редактор расчёта стола (PQ-009). |
 | Бонусы | `BonusProgram`, `BonusTransaction` | `bonuses/services.py`, `bonuses/strategies.py` | Баланс на основе журнала с проверкой сверки (в сети с общими бонусами — по всем точкам). Быстрая продажа — заказ «На кассе» (`billing/counter_sales.py`, PQ-054); старые `WalkInSale` удалены миграцией `bonuses.0013` (строки журнала бонусов остались). Модуля нет (PQ-001): без работающей программы у заведения (`bonuses/selectors.py:bonuses_work_at`) гостю не показываются код для бонусов, баланс и кнопка «Бонусы» в боте и баланс в Mini App, а списание недоступно. |
@@ -339,8 +339,10 @@ apps.notifications.tasks` — цикл, разорванный только им
 больше, чем есть (`check_room`), продажа на кассе списывает и может уйти ниже
 нуля (`reserve_for_order`, канал `counter`), возврат кладёт на склад только с отметкой
 персонала (`refund_bill_lines(restock=True)`, `refund_can_restock`). Каждое
-изменение — `StockMovement` с остатком после; гость видит только «нет в
-наличии» и «осталось мало» (`state_of`), персонал — число. Admin: новое
+изменение — `StockMovement` с остатком после; остаток лежит в товаре склада
+строки (`StockItem`, склад, шаг 1, PQ-064; `MenuItem.stock_item`,
+`MenuItemVariant.stock_item`); гость видит только «нет в наличии» и
+«осталось мало» (`state_of`), персонал — число. Admin: новое
 число на странице позиции — пересчёт (`count_stock`), сохранение остального
 поле остатка не пишет; «Движение остатков» — только чтение. Переводы
 каталога (шаг 4): у категорий, позиций, вариантов, групп добавок, добавок,
@@ -1057,7 +1059,7 @@ Telegram Mini App для гостя (PQ-048, этап 1, [MINI_APP.md](MINI_APP.
 | Оплата | `record_payment`, `pay_bill_with_bonuses`, `confirm_transfer` | Блокировка счёта; сумма положительна и ≤ остатка; Admin не может править существующие оплаты |
 | Журнал бонусов | сервисы бонусов, оплата счёта бонусами | Блокировка гостя; проверка сверки; ключ идемпотентности уникален в пределах партнёра |
 | Рассылка | сервис и задача уведомлений | Блокировка кампании; строка `BroadcastDelivery` на получателя, захват skip-locked, повторно не отправляется (B4, ADR-0008) |
-| Остаток позиции | `apps/menu/stock.py` (заказ, отмена, продажа на кассе, возврат, пересчёт) | Строки остатка блокируются последними, `no_key`; каждое изменение — `StockMovement`; отмена и возврат не возвращают больше, чем заказ взял |
+| Остаток позиции | `apps/menu/stock.py` (заказ, отмена, продажа на кассе, возврат, пересчёт) | Остаток — в товаре склада строки (`StockItem`); строки меню, затем товары склада блокируются последними, `no_key`; каждое изменение — `StockMovement`; отмена и возврат не возвращают больше, чем заказ взял |
 | Приглашение сотрудника | `apps/employees/invites.py` | Блокировка приглашения: одноразовое, 24 часа; `StaffInvite → EmployeeProfile` |
 | Бронь стола | `apps/tables/reservations.py` | Блокировка строки стола перед проверкой пересечения (`Table → Reservation`); «Пришли» с гостем по коду — сначала его строка (`GuestProfile → Table → Reservation`); «не пришли» только после времени; напоминание захватывается `reminded_at` один раз |
 
@@ -1068,7 +1070,7 @@ Admin показывает поля жизненного цикла, произ�
 
 ## Тесты и проверки
 
-- 1889 тестов после заявки из каталога Poster (шаг 8.3в, PQ-062), зелёные на SQLite и на PostgreSQL 16.
+- 1900 тестов после склада, шаг 1а (остаток в товаре склада, PQ-064), зелёные на SQLite и на PostgreSQL 16.
   Тесты блокировок выполняются только на PostgreSQL и на SQLite
   пропускаются, среди них: параллельные воркеры рассылки
   (`tests/apps/notifications/test_delivery.py`); параллельная смена статуса заказа

@@ -5,6 +5,7 @@ from django.forms.models import BaseInlineFormSet
 from unfold.admin import TabularInline
 from unfold.widgets import (
     UnfoldAdminCheckboxSelectMultipleWidget,
+    UnfoldAdminIntegerFieldWidget,
     UnfoldAdminTextareaWidget,
     UnfoldAdminTextInputWidget,
 )
@@ -29,7 +30,7 @@ from apps.menu.models import (
     StockMovement,
 )
 from apps.menu.options import options_on
-from apps.menu.stock import count_stock
+from apps.menu.stock import count_stock, ensure_stock_items, left
 from apps.menu.translations import fields_of, set_translation, translation_languages
 from apps.orders.kitchen import missing_screen_warnings
 from apps.users.constants import AdminSection
@@ -298,21 +299,33 @@ class MenuBadgeAdmin(TranslatedAdminMixin, ScopedAdminMixin):
 
 
 class StockSeenMixin(forms.Form):
-    """The level the page showed, so saving tells a count (a new number)
-    from a level an order changed while the page was open (catalog step 3)."""
+    """What is left (the row's stock item, warehouse step 1) and the level
+    the page showed, so saving tells a count (a new number) from a level an
+    order changed while the page was open (catalog step 3)."""
 
+    stock_quantity = forms.IntegerField(
+        required=False, label=_lazy("Остаток"), widget=UnfoldAdminIntegerFieldWidget,
+        help_text=_lazy("Сколько есть сейчас. Меньше нуля — продано на кассе больше, чем "
+                        "по учёту: поправьте."),
+    )
     stock_seen = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["stock_seen"].initial = self.instance.stock_quantity if self.instance.pk else 0
+        if "stock_quantity" in self.fields:
+            level = left(self.instance) if self.instance.pk else 0
+            self.fields["stock_quantity"].initial = level
+            self.fields["stock_seen"].initial = level
 
     def counted_level(self) -> int | None:
-        """The new level when the owner typed one, else None."""
+        """The new level when the owner typed one, else None (also when the
+        page did not show the level: the module is off)."""
 
-        if "stock_quantity" not in self.cleaned_data:
+        if "stock_quantity" not in self.fields:
             return None
-        level = self.cleaned_data["stock_quantity"] or 0
+        if self.add_prefix("stock_quantity") not in self.data:
+            return None
+        level = self.cleaned_data.get("stock_quantity") or 0
         seen = self.cleaned_data.get("stock_seen")
         if seen is None:
             seen = 0 if self.instance._state.adding else None
@@ -341,51 +354,47 @@ class MenuItemForm(StockSeenMixin, forms.ModelForm):
 
 
 def _without_stock(row) -> list[str]:
-    """Every field but the level: an Admin page never writes back a level an
-    order changed while it was open (catalog step 3)."""
+    """Every field but the stock item: an Admin page never writes back a
+    link an order made while it was open (warehouse step 1)."""
 
     return [
         field.name for field in row._meta.concrete_fields
-        if not field.primary_key and field.name != "stock_quantity"
+        if not field.primary_key and field.name != "stock_item"
     ]
 
 
-class StockVariantFormSet(BaseInlineFormSet):
-    """Variants with their level: a new number is a count (``count_stock``,
-    after the page is saved), the rest saves without the level."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.counts: list = []
-        self.keep_level: set = set()
-
-    def save_existing(self, form, obj, commit=True):
-        if not self.instance.track_stock:
-            return super().save_existing(form, obj, commit=commit)
-        level = form.counted_level()
-        obj = form.save(commit=False)
-        if level is not None:
-            self.counts.append((obj, level))
-        self.keep_level.add(obj.pk)
-        if commit:
-            self.save_instance(obj)
-        return obj
+class KeepStockLinkFormSet(BaseInlineFormSet):
+    """A saved variant never writes its stock link (``_without_stock``)."""
 
     def save_instance(self, obj) -> None:
         """How ``ScopedAdminMixin.save_formset`` saves a row."""
 
-        if obj.pk in self.keep_level:
-            obj.save(update_fields=_without_stock(obj))
-        else:
+        if obj._state.adding:
             obj.save()
+        else:
+            obj.save(update_fields=_without_stock(obj))
+
+
+class StockVariantFormSet(KeepStockLinkFormSet):
+    """Variants with their level: a new number is a count (``count_stock``,
+    after the page is saved); a saved row never writes its stock link."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.counts: list = []
+
+    def save_existing(self, form, obj, commit=True):
+        level = form.counted_level() if self.instance.track_stock else None
+        obj = super().save_existing(form, obj, commit=commit)
+        if level is not None:
+            self.counts.append((obj, level))
+        return obj
 
     def save_new(self, form, commit=True):
-        level = form.counted_level()
-        if not self.instance.track_stock or not level:
-            return super().save_new(form, commit=commit)
-        form.instance.stock_quantity = 0
+        level = form.counted_level() if self.instance.track_stock else None
         obj = super().save_new(form, commit=commit)
-        self.counts.append((obj, level))
+        if level:
+            self.counts.append((obj, level))
         return obj
 
 
@@ -418,6 +427,7 @@ class MenuItemVariantInline(PosterRowsInlineMixin, TranslatedInlineMixin, Sectio
     admin_section = AdminSection.MENU
     model = MenuItemVariant
     fields = ("name", "price", "is_available", "sort_order")
+    formset = KeepStockLinkFormSet
     extra = 0
 
 
@@ -610,6 +620,14 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
             off.append(STOCK_FIELDS)
         return off
 
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        form = super().get_form(request, obj, change=change, **kwargs)
+        if not self.stock_on_for(request):
+            # The level is the form's own field: drop it with the module.
+            for name in ("stock_quantity", "stock_seen"):
+                form.base_fields.pop(name, None)
+        return form
+
     def get_exclude(self, request, obj=None):
         exclude = list(super().get_exclude(request, obj) or ())
         for fields in (*self._parts_off(request), self._channels_off(request)):
@@ -635,20 +653,12 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
         return inlines
 
     def save_model(self, request, obj, form, change):
-        # The level is changed by a count only (catalog step 3): the rest of
-        # the page saves without it, a new number is counted after.
-        level = form.counted_level() if obj.track_stock else None
-        counted = level is not None
-        if counted or (change and obj.track_stock):
-            if change:
-                obj.save(update_fields=_without_stock(obj))
-            else:
-                obj.stock_quantity = 0
-                super().save_model(request, obj, form, change)
+        # The level is changed by a count only (catalog step 3), after the
+        # page is saved; the page never writes the stock link (warehouse step 1).
+        if change:
+            obj.save(update_fields=_without_stock(obj))
         else:
             super().save_model(request, obj, form, change)
-        if counted:
-            count_stock(item=obj, variant=None, quantity=level, actor=request.user)
 
     def save_related(self, request, form, formsets, change):
         if form.instance.track_stock:
@@ -658,10 +668,16 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
                 .filter(item=form.instance).order_by("id").values_list("id", flat=True)
             )
         super().save_related(request, form, formsets, change)
+        item = form.instance
+        if item.track_stock and self.stock_on_for(request):
+            # Every counted row has its stock item (warehouse step 1).
+            ensure_stock_items(item)
+            level = form.counted_level()
+            if level is not None:
+                count_stock(item=item, variant=None, quantity=level, actor=request.user)
         for formset in formsets:
             for variant, level in getattr(formset, "counts", ()):
-                count_stock(item=form.instance, variant=variant, quantity=level,
-                            actor=request.user)
+                count_stock(item=item, variant=variant, quantity=level, actor=request.user)
 
 
 @admin.register(StockMovement)
@@ -673,14 +689,14 @@ class StockMovementAdmin(ScopedAdminMixin):
     allow_partner_add = False
     allow_partner_delete = False
     list_display = (
-        "created_at", "item", "variant", "delta", "balance_after", "reason", "source_label",
+        "created_at", "stock_item", "delta", "balance_after", "reason", "source_label",
         "actor", "partner",
     )
     list_filter = ("partner", "reason")
-    search_fields = ("item__name", "variant__name", "source_id")
+    search_fields = ("stock_item__name", "item__name", "variant__name", "source_id")
     readonly_fields = (
-        "item", "variant", "delta", "balance_after", "reason", "source_type", "source_id",
-        "actor", "created_at",
+        "stock_item", "item", "variant", "delta", "balance_after", "reason", "source_type",
+        "source_id", "actor", "created_at",
     )
     fields = readonly_fields
 

@@ -12,12 +12,13 @@ from decimal import Decimal
 from threading import Barrier
 from unittest import skipUnless
 
-from django.db import close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase
 
 from apps.billing.counter_sales import sell_at_counter
 from apps.billing.services import cancel_order
 from apps.employees.models import EmployeeProfile
+from apps.menu import stock
 from apps.menu.models import MenuItem, MenuItemVariant, StockMovement
 from apps.menu.stock import (
     LOW_STOCK,
@@ -38,6 +39,7 @@ from apps.orders.services import (
 from apps.partners.models import PartnerBotSettings
 from apps.users.models import GuestProfile, TelegramAccount, User
 from tests.apps.menu.test_options import options_module
+from tests.stock import set_stock, stock_of
 from tests.webapp.test_guest_api import make_venue
 
 TG = 7700301
@@ -57,16 +59,16 @@ class StockFixture(TestCase):
             partner=self.partner, category=self.latte.category, name="Футболка",
             price="500.00", track_stock=True, available_for_pickup=True,
         )
-        self.m = MenuItemVariant.objects.create(
-            item=self.shirt, name="M", price="500.00", stock_quantity=2
+        self.m = set_stock(
+            MenuItemVariant.objects.create(item=self.shirt, name="M", price="500.00"), 2
         )
-        self.l = MenuItemVariant.objects.create(
-            item=self.shirt, name="L", price="500.00", stock_quantity=0
+        self.l = set_stock(
+            MenuItemVariant.objects.create(item=self.shirt, name="L", price="500.00"), 0
         )
-        self.mouthpiece = MenuItem.objects.create(
+        self.mouthpiece = set_stock(MenuItem.objects.create(
             partner=self.partner, category=self.latte.category, name="Мундштук",
-            price="100.00", track_stock=True, stock_quantity=1, available_for_pickup=True,
-        )
+            price="100.00", track_stock=True, available_for_pickup=True,
+        ), 1)
         self.guest = GuestProfile.objects.create(
             partner=self.partner, telegram_account=TelegramAccount.objects.create(telegram_id=TG)
         )
@@ -84,11 +86,7 @@ class StockFixture(TestCase):
         )
 
     def stock(self, item, variant=None):
-        if variant is not None:
-            variant.refresh_from_db()
-            return variant.stock_quantity
-        item.refresh_from_db()
-        return item.stock_quantity
+        return stock_of(variant if variant is not None else item)
 
 
 class LevelTests(StockFixture):
@@ -215,6 +213,46 @@ class CountTests(StockFixture):
             count_stock(item=self.latte, variant=None, quantity=3, actor=owner)
 
 
+class StockItemTests(StockFixture):
+    """Warehouse step 1 (PQ-064): what is left lives in the row's stock
+    item."""
+
+    def test_a_counted_row_without_one_has_none_and_the_first_change_links_it(self):
+        cap = MenuItem.objects.create(
+            partner=self.partner, category=self.latte.category, name="Кепка",
+            price="300.00", track_stock=True, available_for_pickup=True,
+        )
+        self.assertEqual(level(cap), 0)
+        with self.assertRaises(OrderFlowError):
+            self.order((cap, None, 1))
+        owner = User.objects.create_user(username="o2", password="x", partner=self.partner)
+        count_stock(item=cap, variant=None, quantity=4, actor=owner)
+        cap.refresh_from_db()
+        self.assertEqual((cap.stock_item.name, cap.stock_item.quantity), ("Кепка", 4))
+        self.assertEqual(StockMovement.objects.get().stock_item, cap.stock_item)
+
+    def test_the_movement_names_the_stock_item_and_the_row(self):
+        self.order((self.shirt, self.m, 1))
+        movement = StockMovement.objects.get()
+        self.assertEqual(
+            (movement.stock_item_id, movement.item, movement.variant, movement.balance_after),
+            (self.m.stock_item_id, self.shirt, self.m, 1),
+        )
+
+    def test_a_deleted_variant_gets_back_to_its_own_stock_item(self):
+        order = self.order((self.shirt, self.m, 2))
+        stock = self.m.stock_item
+        self.m.delete()
+        cancel_order(order=order)
+        stock.refresh_from_db()
+        self.assertEqual(stock.quantity, 2)
+        self.assertIsNone(self.shirt.stock_item_id)  # not the item's own
+        self.assertEqual(
+            sorted(StockMovement.objects.filter(stock_item=stock).values_list("delta", flat=True)),
+            [-2, 2],
+        )
+
+
 @skipUnless(connection.vendor == "postgresql", "PostgreSQL concurrency test")
 class LastItemRaceTests(TransactionTestCase):
     """Two guests check out the last mouthpiece at once: one order."""
@@ -222,11 +260,11 @@ class LastItemRaceTests(TransactionTestCase):
     def setUp(self):
         self.partner = make_venue("Race")
         stock_module(self.partner)
-        self.item = MenuItem.objects.create(
+        self.item = set_stock(MenuItem.objects.create(
             partner=self.partner, category=MenuItem.objects.filter(partner=self.partner)
             .first().category, name="Мундштук", price="100.00", track_stock=True,
-            stock_quantity=1, available_for_pickup=True,
-        )
+            available_for_pickup=True,
+        ), 1)
         self.guests = [
             GuestProfile.objects.create(
                 partner=self.partner,
@@ -255,5 +293,46 @@ class LastItemRaceTests(TransactionTestCase):
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = list(executor.map(lambda guest: self._buy(guest, barrier), self.guests))
         self.assertEqual(sum(1 for order in results if order is not None), 1)
-        self.item.refresh_from_db()
-        self.assertEqual(self.item.stock_quantity, 0)
+        self.assertEqual(stock_of(self.item), 0)
+
+
+@skipUnless(connection.vendor == "postgresql", "PostgreSQL row locks")
+class StockItemLockTests(TransactionTestCase):
+    """The stock item is locked with its menu row (warehouse step 1): a
+    cancel locks only the stock item, so an order must hold it too."""
+
+    def setUp(self):
+        self.partner = make_venue("Locks")
+        stock_module(self.partner)
+        self.item = set_stock(MenuItem.objects.create(
+            partner=self.partner, category=MenuItem.objects.filter(partner=self.partner)
+            .first().category, name="Мундштук", price="100.00", track_stock=True,
+        ), 3)
+
+    def _try_lock(self, stock_id):
+        def attempt():
+            close_old_connections()
+            try:
+                with transaction.atomic(), connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT id FROM menu_stockitem WHERE id = %s FOR NO KEY UPDATE NOWAIT",
+                        [stock_id],
+                    )
+                return True
+            except OperationalError:
+                return False
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            return executor.submit(attempt).result()
+
+    def test_an_order_and_a_cancel_hold_the_stock_item(self):
+        stock_id = self.item.stock_item_id
+        with transaction.atomic():
+            stock._lock({(self.item.id, None)})
+            self.assertFalse(self._try_lock(stock_id))
+        with transaction.atomic():
+            stock._lock_stock({"key": stock_id})
+            self.assertFalse(self._try_lock(stock_id))
+        self.assertTrue(self._try_lock(stock_id))

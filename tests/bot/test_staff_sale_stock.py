@@ -16,6 +16,7 @@ from bot.states.staff_sale import StaffQuickSaleStates
 from tests.apps.menu.test_options import options_module
 from tests.apps.menu.test_stock import stock_module
 from tests.bot.test_staff_flow import OWNER_TG, StaffFlowFixture, _buttons
+from tests.stock import set_stock
 
 
 class StaffSaleStockTests(StaffFlowFixture):
@@ -28,8 +29,8 @@ class StaffSaleStockTests(StaffFlowFixture):
         options_module(self.partner)
         self.item = MenuItem.objects.get(public_id="FLOW0001")  # Сырники 220.00
         self.item.track_stock = True
-        self.item.stock_quantity = 3
         self.item.save()
+        set_stock(self.item, 3)
         self.bot = SimpleNamespace(
             token=self.token, edit_message_text=AsyncMock(), send_message=AsyncMock()
         )
@@ -59,12 +60,12 @@ class StaffSaleStockTests(StaffFlowFixture):
         self.assertIn("➕ Сырники — 220.00 грн", self.item_buttons())
 
     def test_variants_show_theirs_and_none_is_refused(self):
-        MenuItemVariant.objects.create(
-            item=self.item, name="3 шт", price="220.00", sort_order=1, stock_quantity=0
-        )
-        MenuItemVariant.objects.create(
-            item=self.item, name="5 шт", price="330.00", sort_order=2, stock_quantity=4
-        )
+        set_stock(MenuItemVariant.objects.create(
+            item=self.item, name="3 шт", price="220.00", sort_order=1
+        ), 0)
+        set_stock(MenuItemVariant.objects.create(
+            item=self.item, name="5 шт", price="330.00", sort_order=2
+        ), 4)
         callback = self._staff_callback("so:FLOW0001")
         async_to_sync(staff.staff_sale_choice_handler)(callback, self.bot, self.state)
         _text, picker = self._screen(callback)
