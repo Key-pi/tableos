@@ -7,7 +7,7 @@ import logging
 
 from celery import shared_task
 
-from apps.integrations.poster import orders, statuses, webhooks
+from apps.integrations.poster import orders, statuses, stock_sync, webhooks
 from apps.integrations.poster.menu_sync import PosterSyncError, sync_menu
 from apps.integrations.poster.models import PosterConnection
 from apps.partners.models import Partner
@@ -22,6 +22,8 @@ PUSH_ORDER_TASK = "poster.push_order"
 RECOVER_ORDER_PUSHES_TASK = "poster.recover_order_pushes"
 SYNC_ORDER_STATE_TASK = "poster.sync_order_state"
 RECHECK_OPEN_ORDERS_TASK = "poster.recheck_open_orders"
+SYNC_STOCK_TASK = "poster.sync_stock"
+SYNC_STOCK_DUE_TASK = "poster.sync_stock_due"
 
 
 @shared_task(name=SYNC_MENU_TASK)
@@ -65,6 +67,29 @@ def sync_menu_after_changes_task(connection_id: str, stamp: str) -> str:
     if not webhooks.menu_quiet(connection_id, stamp):
         return ""
     return sync_menu_task(connection_id)
+
+
+@shared_task(name=SYNC_STOCK_TASK)
+def sync_stock_task(connection_id: str) -> str:
+    """Poster's stock → «нет в наличии» (owner 2026-12-10): right after the
+    setting is switched on. A refusal is remembered on the connection."""
+
+    try:
+        return stock_sync.sync_stock(connection_id=connection_id).summary()
+    except PosterSyncError as exc:
+        logger.warning("Poster stock of connection %s not read: %s", connection_id, exc)
+        return ""
+
+
+@shared_task(name=SYNC_STOCK_DUE_TASK)
+def sync_stock_due_task(connection_id: str, stamp: str) -> str:
+    """A minute after a ``stock`` webhook: one reading for every change
+    since (``webhooks.STOCK_EVERY_SECONDS``)."""
+
+    try:
+        return sync_stock_task(connection_id)
+    finally:
+        webhooks.stock_read(connection_id, stamp)
 
 
 @shared_task(name=PUSH_ORDER_TASK)

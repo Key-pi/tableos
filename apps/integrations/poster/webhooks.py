@@ -21,7 +21,11 @@ the work is a Celery task.
    (``menu_quiet``). An online order or a check (``incoming_order``,
    ``transaction``) of a Botera order queues ``poster.sync_order_state``
    (``statuses.py``, step 6); the cashier's own checks and other objects
-   (``client``…) are not ours. Botera Shop removed in Poster
+   (``client``…) are not ours. A change of the stock (``stock``) of a venue
+   that hides what Poster's stock has not (owner 2026-12-10) queues one
+   reading of the stock a minute later (``PosterConnection.stock_sync_due_at``;
+   further changes until then ride on it): at most one a minute, even while
+   every sale changes the stock. Botera Shop removed in Poster
    (``application`` / ``removed``, marketplace step 8.3) — the account's
    token is dead: every venue of the account, suspended or waiting for its
    spot too, is disconnected as by «Отключить», with the reason on its
@@ -36,7 +40,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import parse_qsl
 
 from django.db import IntegrityError, transaction
@@ -51,6 +55,8 @@ from apps.partners.models import Partner
 from core.i18n import _
 
 MENU_OBJECTS = frozenset({"product", "dish", "category"})
+STOCK_OBJECTS = frozenset({"stock"})
+STOCK_EVERY_SECONDS = 60
 ORDER_OBJECTS = frozenset({"incoming_order", "transaction"})
 APPLICATION = "application"  # Botera Shop installed or removed in Poster
 MENU_QUIET_SECONDS = 60
@@ -213,7 +219,11 @@ def process(event_id) -> str:
     """Do what the event asks; "" when it was processed already."""
 
     from apps.integrations.poster.statuses import order_pushes
-    from apps.integrations.poster.tasks import sync_menu_after_changes_task, sync_order_state_task
+    from apps.integrations.poster.tasks import (
+        sync_menu_after_changes_task,
+        sync_order_state_task,
+        sync_stock_due_task,
+    )
 
     with transaction.atomic():
         event = PosterWebhookEvent.objects.select_for_update().filter(pk=event_id).first()
@@ -242,6 +252,8 @@ def process(event_id) -> str:
                 sync_order_state_task.delay(push_id) for push_id in push_ids
             ])
             return _finish(event, Status.PROCESSED)
+        if event.entity in STOCK_OBJECTS:
+            return _stock_changed(event, connections, sync_stock_due_task)
         if event.entity not in MENU_OBJECTS:
             return _finish(event, Status.IGNORED, _("Этот вебхук Botera не нужен."))
         changed_at = timezone.now()
@@ -254,6 +266,41 @@ def process(event_id) -> str:
             for args in later
         ])
         return _finish(event, Status.PROCESSED)
+
+
+def _stock_changed(event, connections, task) -> str:
+    """One reading of the stock a minute after a change, unless one is
+    coming already."""
+
+    hiding = [connection for connection in connections if connection.hide_out_of_stock]
+    if not hiding:
+        return _finish(event, Status.IGNORED, _(
+            "Склад Poster в этом заведении не скрывает позиции."
+        ))
+    now = timezone.now()
+    later = []
+    for connection in hiding:
+        if connection.stock_sync_due_at is not None and connection.stock_sync_due_at > now:
+            continue
+        connection.stock_sync_due_at = now + timedelta(seconds=STOCK_EVERY_SECONDS)
+        connection.save(update_fields=["stock_sync_due_at", "updated_at"])
+        later.append((str(connection.pk), connection.stock_sync_due_at.isoformat()))
+    transaction.on_commit(lambda: [
+        task.apply_async(args, countdown=STOCK_EVERY_SECONDS) for args in later
+    ])
+    return _finish(event, Status.PROCESSED)
+
+
+def stock_read(connection_id, stamp: str) -> None:
+    """The reading of ``stamp`` is done: the next change queues another."""
+
+    try:
+        due = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return
+    PosterConnection.objects.filter(pk=connection_id, stock_sync_due_at=due).update(
+        stock_sync_due_at=None,
+    )
 
 
 def menu_quiet(connection_id, stamp: str) -> bool:

@@ -2585,6 +2585,22 @@ msgid "Гости увидят и позиции Botera, которых нет �
 msgstr "Guests will also see Botera items that are not in Poster. An order with them will not go to Poster: staff get a message and enter it at the register themselves. Show them?"
 
 #: apps/integrations/poster/admin.py
+msgid "Не скрывать по складу Poster"
+msgstr "Don't hide by Poster stock"
+
+#: apps/integrations/poster/admin.py
+msgid "Товары, которые скрыл склад Poster, снова будут в продаже. «Учитывать остаток» Botera у позиций из Poster останется выключенным — включите его у нужных позиций сами. Не скрывать?"
+msgstr "Items hidden by Poster stock will be on sale again. Botera's “Track stock” for Poster items stays off — turn it on for the items you need yourself. Stop hiding?"
+
+#: apps/integrations/poster/admin.py apps/integrations/poster/models.py
+msgid "Скрывать то, чего нет на складе Poster"
+msgstr "Hide what is out of stock in Poster"
+
+#: apps/integrations/poster/admin.py
+msgid "Товары Poster и их размеры с остатком 0 и меньше на складе точки гость не увидит, пока их снова не станет; блюда по техкарте — как раньше. Остаток Botera у позиций из Poster перестанет учитываться — его ведёт Poster. Включайте, если ведёте склад в Poster. Включить?"
+msgstr "Poster products and their sizes with 0 or less in the spot's stock will be hidden from guests until they are back; tech-card dishes stay as before. Botera stops tracking stock for Poster items — Poster keeps it. Turn on if you keep stock in Poster. Turn on?"
+
+#: apps/integrations/poster/admin.py
 msgid "Заказ со стола — ждёт «Прийняти»"
 msgstr "Table order — waits for «Прийняти»"
 
@@ -2619,6 +2635,14 @@ msgstr "Poster employees with access to the register: {count}."
 #: apps/integrations/poster/admin.py
 msgid "Официант заказов со стола: {name}."
 msgstr "Waiter of table orders: {name}."
+
+#: apps/integrations/poster/admin.py
+msgid "Склад Poster включён: товары без остатка скрываются. Склад читается после меню и через минуту после изменений в Poster."
+msgstr "Poster stock is on: out-of-stock products are hidden. Stock is read after the menu and a minute after changes in Poster."
+
+#: apps/integrations/poster/admin.py
+msgid "Склад Poster больше не скрывает позиции."
+msgstr "Poster stock no longer hides items."
 
 #: apps/integrations/poster/admin.py
 msgid "Меню в боте: {mode}."
@@ -2680,7 +2704,7 @@ msgstr "Not brought from Poster: {names}."
 msgid "Poster не подключён — меню из него не обновить."
 msgstr "Poster is not connected — the menu cannot be updated from it."
 
-#: apps/integrations/poster/menu_sync.py
+#: apps/integrations/poster/menu_sync.py apps/integrations/poster/stock_sync.py
 msgid "Подключение к Poster не найдено."
 msgstr "Poster connection not found."
 
@@ -2808,6 +2832,18 @@ msgstr "Poster employees"
 msgid "Официант заказов со стола (ID в Poster)"
 msgstr "Waiter of table orders (ID in Poster)"
 
+#: apps/integrations/poster/models.py
+msgid "Товары Poster и их размеры с остатком 0 и меньше гость не видит, пока их снова не станет на складе точки. Блюда по техкарте — как раньше, скрытием в Poster. Включайте, если ведёте склад в Poster."
+msgstr "Guests don't see Poster products and sizes with 0 or less until they are back in the spot's stock. Tech-card dishes as before — by hiding in Poster. Turn on if you keep stock in Poster."
+
+#: apps/integrations/poster/models.py
+msgid "Склад Poster прочитан"
+msgstr "Poster stock read at"
+
+#: apps/integrations/poster/models.py
+msgid "Склад прочитать в"
+msgstr "Read stock at"
+
 #: apps/integrations/poster/models.py apps/notifications/models.py
 msgid "Последняя ошибка"
 msgstr "Last error"
@@ -2923,6 +2959,14 @@ msgstr "Hidden in Poster"
 #: apps/integrations/poster/models.py
 msgid "Без скидки в Poster"
 msgstr "No discount in Poster"
+
+#: apps/integrations/poster/models.py
+msgid "ID на складе Poster"
+msgstr "Poster stock ID"
+
+#: apps/integrations/poster/models.py
+msgid "Нет на складе Poster"
+msgstr "Out of stock in Poster"
 
 #: apps/integrations/poster/models.py
 msgid "соответствие Poster"
@@ -3344,6 +3388,22 @@ msgstr "Poster register, check #{check}"
 msgid "заказ отклонён на кассе Poster, а в Botera его закрыть нельзя ({reason})"
 msgstr "the order was rejected at the Poster register, but it cannot be closed in Botera ({reason})"
 
+#: apps/integrations/poster/stock_sync.py
+msgid "Склад Poster прочитан: скрыто — {hidden}, снова в продаже — {returned}."
+msgstr "Poster stock read: hidden — {hidden}, back on sale — {returned}."
+
+#: apps/integrations/poster/stock_sync.py
+msgid "Читать склад Poster может владелец заведения."
+msgstr "Only the venue owner can read Poster stock."
+
+#: apps/integrations/poster/stock_sync.py
+msgid "Poster не отдал склад: {reason}. Если пишет про права — добавьте приложению доступ к складу в кабинете разработчика Poster и подключите Poster заново."
+msgstr "Poster did not return the stock: {reason}. If it mentions rights, give the app stock access in the Poster developer account and connect Poster again."
+
+#: apps/integrations/poster/stock_sync.py
+msgid "Склад Poster включает и выключает владелец заведения."
+msgstr "Only the venue owner can turn Poster stock on or off."
+
 #: apps/integrations/poster/views.py
 msgid "Меню из Poster не загрузилось: {reason}. Нажмите «Обновить меню» позже."
 msgstr "The menu from Poster did not load: {reason}. Press «Update menu» later."
@@ -3387,6 +3447,10 @@ msgstr "Botera does not need this webhook."
 #: apps/integrations/poster/webhooks.py
 msgid "Этот онлайн-заказ или чек — не заказ Botera."
 msgstr "This online order or check is not a Botera order."
+
+#: apps/integrations/poster/webhooks.py
+msgid "Склад Poster в этом заведении не скрывает позиции."
+msgstr "Poster stock doesn't hide items in this venue."
 
 #: apps/menu/admin.py
 msgid "Гость видит перевод на своём языке; пусто — текст на основном языке. Языки — включённые для гостей в настройках бота, кроме основного. Персонал, экраны кухни и счета — на основном языке."

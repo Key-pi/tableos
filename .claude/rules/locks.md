@@ -64,6 +64,13 @@ paths:
   читается до транзакции; затем `PosterConnection` → связанные `MenuItem` по
   id → их `MenuItemVariant` по id (`no_key`, как у заказа), потом остальное
   меню; ссылки читаются после блокировки — вторая синхронизация видит первую.
+  Склад Poster (`apps/integrations/poster/stock_sync.py`): Poster читается
+  до транзакции; затем `PosterConnection` → связанные `MenuItem` по id → их
+  `MenuItemVariant` по id (`no_key`), как меню; включение и выключение
+  настройки (`set_stock_mode`) — так же; чтение ждёт синхронизацию меню
+  (тест на PostgreSQL). Следующее чтение после вебхука `stock` — поле
+  `stock_sync_due_at` под блокировкой подключения в вебхуке, снимается
+  условным `UPDATE`.
   Залы и столы из Poster (`apps/integrations/poster/floor_sync.py:sync_floor`,
   после меню, своей транзакцией): Poster читается до неё; затем
   `PosterConnection` → залы заведения по id → его столы по id (`no_key`, как

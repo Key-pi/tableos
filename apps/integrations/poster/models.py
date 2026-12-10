@@ -120,6 +120,25 @@ class PosterConnection(PartnerBoundModel):
     table_waiter_name = models.CharField(
         max_length=120, blank=True, verbose_name=_lazy("Официант заказов со стола"),
     )
+    # Poster's stock (owner 2026-12-10, ``stock_sync.py``): products and their
+    # sizes with nothing left are hidden; Botera's own stock of Poster's items
+    # is not counted then.
+    hide_out_of_stock = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Скрывать то, чего нет на складе Poster"),
+        help_text=_lazy(
+            "Товары Poster и их размеры с остатком 0 и меньше гость не видит, пока их снова "
+            "не станет на складе точки. Блюда по техкарте — как раньше, скрытием в Poster. "
+            "Включайте, если ведёте склад в Poster."
+        ),
+    )
+    stock_synced_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_lazy("Склад Poster прочитан"),
+    )
+    # The next reading after a ``stock`` webhook: at most one a minute.
+    stock_sync_due_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_lazy("Склад прочитать в"),
+    )
     last_error = models.TextField(blank=True, verbose_name=_lazy("Последняя ошибка"))
     last_error_at = models.DateTimeField(
         null=True, blank=True, verbose_name=_lazy("Когда была ошибка"),
@@ -260,6 +279,12 @@ class PosterRef(PartnerBoundModel):
     # A product's «без скидки» in Poster (``nodiscount``): the register gives
     # it no client discount, the bot neither (PQ-061, owner 2026-12-08).
     no_discount = models.BooleanField(default=False, verbose_name=_lazy("Без скидки в Poster"))
+    # Poster's stock (owner 2026-12-10): where a product or a size is on the
+    # storage (``ingredient_id``) and what the stock said at the last reading.
+    stock_id = models.CharField(
+        max_length=32, blank=True, verbose_name=_lazy("ID на складе Poster"),
+    )
+    out_of_stock = models.BooleanField(default=False, verbose_name=_lazy("Нет на складе Poster"))
 
     class Meta:
         verbose_name = _lazy("соответствие Poster")

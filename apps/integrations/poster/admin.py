@@ -41,6 +41,7 @@ from apps.integrations.poster.services import (
     set_table_accept,
     start_connection,
 )
+from apps.integrations.poster.stock_sync import set_stock_mode
 from apps.integrations.poster.views import bring_menu
 from apps.users.constants import AdminSection
 from core.admin_mixins import ObjectAction, ObjectActionsMixin, ScopedAdminMixin
@@ -92,6 +93,8 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
         "last_synced_at",
         "menu_changed_at",
         "menu_mode",
+        "hide_out_of_stock",
+        "stock_synced_at",
         "table_accept",
         "table_waiter_label",
         "poster_user_id",
@@ -114,6 +117,8 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
         "last_synced_at",
         "menu_changed_at",
         "menu_mode",
+        "hide_out_of_stock",
+        "stock_synced_at",
         "table_accept",
         "table_waiter_label",
         "last_error",
@@ -252,6 +257,8 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
             ))
         if obj.status != PosterConnection.Status.DISCONNECTED:
             actions.append(self._menu_mode_action(obj))
+        if obj.status == PosterConnection.Status.ACTIVE:
+            actions.append(self._stock_action(obj))
         if obj.status == PosterConnection.Status.ACTIVE and tables_on(obj.partner_id):
             actions.extend(self._table_actions(obj))
         if obj.status != PosterConnection.Status.DISCONNECTED:
@@ -287,6 +294,33 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
             confirm=_(
                 "Гости увидят и позиции Botera, которых нет в Poster. Заказ с ними в Poster не "
                 "уйдёт: персонал получит сообщение и внесёт его на кассу сам. Показывать?"
+            ),
+        )
+
+    @staticmethod
+    def _stock_action(obj) -> ObjectAction:
+        """Poster's stock → «нет в наличии» (owner 2026-12-10)."""
+
+        if obj.hide_out_of_stock:
+            return ObjectAction(
+                code="stock:off",
+                label=_("Не скрывать по складу Poster"),
+                icon="inventory",
+                confirm=_(
+                    "Товары, которые скрыл склад Poster, снова будут в продаже. «Учитывать "
+                    "остаток» Botera у позиций из Poster останется выключенным — включите его "
+                    "у нужных позиций сами. Не скрывать?"
+                ),
+            )
+        return ObjectAction(
+            code="stock:on",
+            label=_("Скрывать то, чего нет на складе Poster"),
+            icon="inventory_2",
+            confirm=_(
+                "Товары Poster и их размеры с остатком 0 и меньше на складе точки гость не "
+                "увидит, пока их снова не станет; блюда по техкарте — как раньше. Остаток "
+                "Botera у позиций из Poster перестанет учитываться — его ведёт Poster. "
+                "Включайте, если ведёте склад в Poster. Включить?"
             ),
         )
 
@@ -348,6 +382,16 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
                 connection_id=obj.pk, user=request.user, waiter_id=code.removeprefix("waiter:"),
             )
             return _("Официант заказов со стола: {name}.", name=connection.table_waiter_name)
+        if code in ("stock:on", "stock:off"):
+            connection = set_stock_mode(
+                connection_id=obj.pk, user=request.user, on=code == "stock:on",
+            )
+            if connection.hide_out_of_stock:
+                return _(
+                    "Склад Poster включён: товары без остатка скрываются. Склад читается после "
+                    "меню и через минуту после изменений в Poster."
+                )
+            return _("Склад Poster больше не скрывает позиции.")
         if code.startswith("menu:"):
             connection = set_menu_mode(
                 connection_id=obj.pk, user=request.user, mode=code.removeprefix("menu:"),
@@ -410,6 +454,7 @@ class PosterRefAdmin(_ReadOnlyLog, ScopedAdminMixin):
     list_filter = ("partner", "kind", "removed_in_poster")
     search_fields = ("poster_id",)
     fields = ("partner", "kind", "poster_id", "object_id", "removed_in_poster", "no_discount",
+              "stock_id", "out_of_stock",
               "created_at", "updated_at")
     readonly_fields = fields
 
