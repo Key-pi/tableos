@@ -47,6 +47,7 @@ class Link:
     title: object
     model: str  # whose view right it needs
     active_names: tuple[str, ...] = ()  # URL names it is the open page for
+    module: str = ""  # as ``Page.module``
 
 
 GROUPS = (
@@ -99,6 +100,22 @@ GROUPS = (
     )),
     (_lazy("Отчёты"), (
         Page("analytics.partnerdailymetric", "monitoring"),
+        # Warehouse reports (step 6, PQ-064): the margin needs «Аналитика»,
+        # the others «Склад»; all — the module «Склад».
+        Link("admin:analytics_partnerdailymetric_margin", "percent", _lazy("Маржа по позициям"),
+             "analytics.partnerdailymetric", active_names=("analytics_partnerdailymetric_margin",),
+             module="module_stock_enabled"),
+        Link("admin:analytics_partnerdailymetric_stock_flow", "swap_vert",
+             _lazy("Движение по складу"), "menu.stockmovement",
+             active_names=("analytics_partnerdailymetric_stock_flow",),
+             module="module_stock_enabled"),
+        Link("admin:analytics_partnerdailymetric_stock_losses", "trending_down", _lazy("Потери"),
+             "menu.stockmovement", active_names=("analytics_partnerdailymetric_stock_losses",),
+             module="module_stock_enabled"),
+        Link("admin:analytics_partnerdailymetric_stock_purchase", "shopping_cart",
+             _lazy("Что закупить"), "menu.stockmovement",
+             active_names=("analytics_partnerdailymetric_stock_purchase",),
+             module="module_stock_enabled"),
         Page("analytics.sourcevisit", "ads_click"),
         Link("admin:partners_network_changelist", "insights", _lazy("Отчёт сети"),
              "partners.network",
@@ -184,6 +201,11 @@ MODULE_OF = {
     for _title, pages in GROUPS for page in pages
     if isinstance(page, Page) and page.module
 }
+# Module flags of links (read with the pages' ones in one query).
+LINK_MODULES = {
+    page.module for _title, pages in GROUPS for page in pages
+    if isinstance(page, Link) and page.module
+}
 
 
 def _flags(module: str) -> list[str]:
@@ -221,7 +243,9 @@ def _modules_on(request) -> set[str] | None:
     if partner_id is None:
         result = None if request.user.is_superuser else set()
     else:
-        flags = sorted({flag for value in MODULE_OF.values() for flag in _flags(value)})
+        flags = sorted({
+            flag for value in (*MODULE_OF.values(), *LINK_MODULES) for flag in _flags(value)
+        })
         settings = apps.get_model("partners", "PartnerBotSettings")
         row = settings.objects.filter(partner_id=partner_id).values(*flags).first()
         result = {flag for flag, on in (row or {}).items() if on}
@@ -239,7 +263,10 @@ def _shown(request, label: str, *, menu: bool) -> bool:
     )
     if not allowed:
         return False
-    module = MODULE_OF.get(label)
+    return _module_allows(request, MODULE_OF.get(label))
+
+
+def _module_allows(request, module: str | None) -> bool:
     modules = _modules_on(request)
     if not module or modules is None:
         return True
@@ -265,6 +292,8 @@ def _item(request, page) -> dict | None:
     if isinstance(page, Link):
         model_admin = _model_admin(page.model)
         if model_admin is None or not model_admin.has_view_permission(request):
+            return None
+        if not _module_allows(request, page.module):
             return None
         try:
             link = reverse(page.url_name)

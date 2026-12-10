@@ -31,7 +31,7 @@ check (linking a stock item changes no key: the link is not unique).
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from core.i18n import _
 
@@ -231,9 +231,15 @@ def _lock_stock(stock_ids: dict) -> dict:
     return {key: locked[stock_id] for key, stock_id in stock_ids.items() if stock_id in locked}
 
 
-def _record(stock, key, delta, reason: str, source: tuple[str, str], actor=None):
+def _record(stock, key, delta, reason: str, source: tuple[str, str], actor=None,
+            unit_cost=None):
+    """One change of a stock item, with the cost of a unit — the average
+    now unless given (a receipt's price, a batch's cost, what an order took)
+    — and the average after it (warehouse step 6)."""
+
     from apps.menu.models import StockMovement
 
+    cost = Decimal(stock.cost) if unit_cost is None else Decimal(unit_cost)
     stock.quantity += Decimal(delta)
     stock.save(update_fields=["quantity", "updated_at"])
     StockMovement.objects.create(
@@ -243,6 +249,8 @@ def _record(stock, key, delta, reason: str, source: tuple[str, str], actor=None)
         variant_id=key[1],
         delta=delta,
         balance_after=stock.quantity,
+        unit_cost=cost.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
+        cost_after=stock.cost,
         reason=reason,
         source_type=source[0],
         source_id=source[1],
@@ -438,15 +446,36 @@ def held_by_order(order_id) -> dict:
     return {key: quantity for key, quantity in held.items() if quantity > 0}
 
 
+def _taken_cost(key):
+    """What a unit cost when the order took it: (stock item id, item id,
+    variant id, order id) — None when unknown."""
+
+    from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+
+    from apps.menu.models import StockMovement
+
+    taken = StockMovement.objects.filter(
+        source_type=ORDER_SOURCE, source_id=str(key[3]), stock_item_id=key[0],
+        item_id=key[1], variant_id=key[2], delta__lt=0, unit_cost__isnull=False,
+    ).aggregate(
+        units=Sum("delta"),
+        value=Sum(ExpressionWrapper(F("delta") * F("unit_cost"),
+                                    output_field=DecimalField(max_digits=28, decimal_places=7))),
+    )
+    return taken["value"] / taken["units"] if taken["units"] else None
+
+
 def _put_back(back: dict, reason: str, actor) -> None:
-    """Put back {(stock item id, item id, variant id, order id): quantity}."""
+    """Put back {(stock item id, item id, variant id, order id): quantity},
+    at the cost the order took it (warehouse step 6)."""
 
     if not back:
         return
     rows = _lock_stock({key: key[0] for key in back})
     for key in sorted(back, key=lambda key: (str(key[0]), str(key[3]))):
         if key in rows:
-            _record(rows[key], key[1:3], back[key], reason, (ORDER_SOURCE, str(key[3])), actor)
+            _record(rows[key], key[1:3], back[key], reason, (ORDER_SOURCE, str(key[3])), actor,
+                    unit_cost=_taken_cost(key))
 
 
 def release_order(order, actor=None) -> None:

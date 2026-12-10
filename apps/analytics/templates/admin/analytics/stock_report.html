@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% load botera_i18n %}
+{% block content %}
+<div class="px-4">
+  <p style="margin-bottom: 12px;">{{ intro }}</p>
+  {% if venues is not None %}
+    <form method="get" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center;">
+      <label for="report-venue">{% tr "Заведение" %}</label>
+      <select id="report-venue" name="partner" onchange="this.form.submit()">
+        {% for item in venues %}
+          <option value="{{ item.id }}"{% if item.id == venue.id %} selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+      </select>
+      {% if period %}
+        <input type="hidden" name="start" value="{{ first.isoformat }}">
+        <input type="hidden" name="end" value="{{ last.isoformat }}">
+      {% endif %}
+    </form>
+  {% endif %}
+  {% if period %}
+    <form method="get" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+      {% if venues is not None %}<input type="hidden" name="partner" value="{{ venue.id }}">{% endif %}
+      {% for label, start, end, chosen in presets %}
+        {% if chosen %}<strong>{{ label }}</strong>{% else %}<a href="?start={{ start }}&amp;end={{ end }}{% if venues is not None %}&amp;partner={{ venue.id }}{% endif %}">{{ label }}</a>{% endif %}
+      {% endfor %}
+      <label>{% tr "С" %} <input type="date" name="start" value="{{ first.isoformat }}"></label>
+      <label>{% tr "по" %} <input type="date" name="end" value="{{ last.isoformat }}"></label>
+      <button type="submit">{% tr "Показать" %}</button>
+    </form>
+  {% endif %}
+  {% if rows %}
+    <table style="width: 100%;">
+      <thead>
+        <tr>
+          {% for label, align in columns %}<th style="text-align: {{ align }}; padding: 6px 8px 6px 0;">{{ label }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr style="border-top: 1px solid rgba(128,128,128,.25);">
+            {% for cell in row %}<td style="padding: 6px 8px 6px 0; text-align: {% if forloop.first %}left{% else %}right{% endif %}; white-space: nowrap; font-variant-numeric: tabular-nums;">{{ cell }}</td>{% endfor %}
+          </tr>
+        {% endfor %}
+        {% if total %}
+          <tr style="border-top: 2px solid rgba(128,128,128,.5); font-weight: 600;">
+            {% for cell in total %}<td style="padding: 6px 8px 6px 0; text-align: {% if forloop.first %}left{% else %}right{% endif %}; white-space: nowrap; font-variant-numeric: tabular-nums;">{{ cell }}</td>{% endfor %}
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>{% tr "За этот период ничего нет." %}</p>
+  {% endif %}
+  {% for note in notes %}<p style="margin-top: 8px; color: var(--color-base-500, #888);">{{ note }}</p>{% endfor %}
+</div>
+{% endblock %}

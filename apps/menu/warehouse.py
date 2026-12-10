@@ -140,11 +140,12 @@ def _produce(lines, cards, stocks, reason, source, actor) -> None:
             cost += amount * stock.cost
             if amount:
                 _record(stock, (None, None), -amount, reason, source, actor)
-        product.cost = _average(product, line.quantity, cost / line.quantity).quantize(
+        each = cost / line.quantity
+        product.cost = _average(product, line.quantity, each).quantize(
             Decimal("0.0001"), rounding=ROUND_HALF_UP
         )
         product.save(update_fields=["cost", "updated_at"])
-        _record(product, (None, None), line.quantity, reason, source, actor)
+        _record(product, (None, None), line.quantity, reason, source, actor, unit_cost=each)
 
 
 def post_document(*, document_id, actor) -> None:
@@ -200,10 +201,11 @@ def post_document(*, document_id, actor) -> None:
 
         for line in lines:
             stock = stocks[line.id]
+            unit_cost = None
             if document.kind == StockDocument.Kind.RECEIPT:
                 stock.cost = _average(stock, line.quantity, line.price)
                 stock.save(update_fields=["cost", "updated_at"])
-                delta = line.quantity
+                delta, unit_cost = line.quantity, line.price
             elif document.kind == StockDocument.Kind.WRITE_OFF:
                 delta = -line.quantity
             else:
@@ -211,7 +213,7 @@ def post_document(*, document_id, actor) -> None:
                 line.save(update_fields=["expected", "updated_at"])
                 delta = line.quantity - stock.quantity
             if delta:
-                _record(stock, (None, None), delta, reason, source, actor)
+                _record(stock, (None, None), delta, reason, source, actor, unit_cost=unit_cost)
         _posted(document, actor)
 
 

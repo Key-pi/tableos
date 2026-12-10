@@ -647,6 +647,18 @@ class StockMovement(PartnerBoundModel):
         max_digits=14, decimal_places=3, verbose_name=_lazy("Остаток после"),
     )
     reason = models.CharField(max_length=16, choices=Reason.choices, verbose_name=_lazy("Причина"))
+    # Warehouse step 6 (owner 2026-12-10): the cost of the moment stays with
+    # the movement, so a report of the past does not follow later prices.
+    unit_cost = models.DecimalField(
+        max_digits=14, decimal_places=4, null=True, blank=True, editable=False,
+        verbose_name=_lazy("Себестоимость единицы"),
+        help_text=_lazy("У прихода — цена закупки; у остального — средняя на тот момент. "
+                        "Пусто — движение до отчётов склада."),
+    )
+    cost_after = models.DecimalField(
+        max_digits=14, decimal_places=4, null=True, blank=True, editable=False,
+        verbose_name=_lazy("Себестоимость после"),
+    )
     source_type = models.CharField(max_length=32, blank=True, verbose_name=_lazy("Источник"))
     source_id = models.CharField(max_length=64, blank=True, verbose_name=_lazy("Номер источника"))
     actor = models.ForeignKey(

@@ -4,13 +4,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: en\n"
 
-#: apps/analytics/admin.py
-msgid "Период"
-msgstr "Period"
-
-#: apps/analytics/admin.py
-msgid "Сегодня и вчера"
-msgstr "Today and yesterday"
+#: apps/analytics/admin.py apps/billing/order_time.py apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
+msgid "Сегодня"
+msgstr "Today"
 
 #: apps/analytics/admin.py apps/partners/admin.py
 msgid "7 дней"
@@ -19,6 +15,170 @@ msgstr "7 days"
 #: apps/analytics/admin.py apps/partners/admin.py
 msgid "30 дней"
 msgstr "30 days"
+
+#: apps/analytics/admin.py
+msgid "Этот месяц"
+msgstr "This month"
+
+#: apps/analytics/admin.py apps/users/admin_navigation.py
+msgid "Маржа по позициям"
+msgstr "Margin by item"
+
+#: apps/analytics/admin.py
+msgid "Оплаченные за период заказы, по ценам строк — без скидок счёта и бонусов. Себестоимость — то, что заказ списал со склада, по ценам на момент продажи. Возврат за период вычитает свою выручку и то, что вернулось на склад."
+msgstr "Orders paid in the period, at their line prices — before bill discounts and bonuses. Cost — what the order took from the warehouse, at the prices of the moment of sale. A refund in the period takes back its revenue and what went back to the warehouse."
+
+#: apps/analytics/admin.py apps/billing/models.py apps/integrations/poster/models.py apps/menu/models.py apps/orders/models.py
+msgid "Позиция"
+msgstr "Item"
+
+#: apps/analytics/admin.py
+msgid "Продано"
+msgstr "Sold"
+
+#: apps/analytics/admin.py apps/analytics/models.py apps/partners/templates/admin/partners/network/report.html templates/admin/index.html
+msgid "Выручка"
+msgstr "Revenue"
+
+#: apps/analytics/admin.py apps/menu/admin.py
+msgid "Себестоимость"
+msgstr "Cost"
+
+#: apps/analytics/admin.py
+msgid "Маржа"
+msgstr "Margin"
+
+#: apps/analytics/admin.py
+msgid "Маржа, %"
+msgstr "Margin, %"
+
+#: apps/analytics/admin.py apps/billing/models.py apps/orders/models.py webapp/texts.py
+msgid "Итого"
+msgstr "Total"
+
+#: apps/analytics/admin.py
+msgid "Позиции без себестоимости (без остатка и без техкарты) — без маржи; в итоге маржа считается по {revenue} выручки позиций с себестоимостью."
+msgstr "Items without a cost (no stock and no tech card) have no margin; the total margin is counted over {revenue} of revenue of items with a cost."
+
+#: apps/analytics/admin.py
+msgid "У {count} списаний нет себестоимости — они были до отчётов склада."
+msgstr "{count} stock movements have no cost — they were made before the warehouse reports."
+
+#: apps/analytics/admin.py apps/users/admin_navigation.py
+msgid "Движение по складу"
+msgstr "Warehouse flow"
+
+#: apps/analytics/admin.py
+msgid "Каждый товар склада за период: было, что его изменило и стало — в его единице и в деньгах (движения — по себестоимости их момента, остаток — по средней). Продажи — за вычетом отмен и возвратов на склад."
+msgstr "Each stock item over the period: what there was, what changed it and what there is — in its unit and in money (movements at the cost of their moment, the balance at the average). Sales are net of cancellations and returns to the warehouse."
+
+#: apps/analytics/admin.py
+msgid "Товар"
+msgstr "Item"
+
+#: apps/analytics/admin.py
+msgid "Было"
+msgstr "Opening"
+
+#: apps/analytics/admin.py apps/menu/models.py
+msgid "Приход"
+msgstr "Receipt"
+
+#: apps/analytics/admin.py
+msgid "Продажи"
+msgstr "Sales"
+
+#: apps/analytics/admin.py apps/menu/models.py
+msgid "Списания"
+msgstr "Write-offs"
+
+#: apps/analytics/admin.py apps/menu/models.py
+msgid "Приготовление"
+msgstr "Production"
+
+#: apps/analytics/admin.py apps/menu/models.py
+msgid "Инвентаризация"
+msgstr "Stocktake"
+
+#: apps/analytics/admin.py
+msgid "Стало"
+msgstr "Closing"
+
+#: apps/analytics/admin.py
+msgid "Недостача (инвентаризация)"
+msgstr "Shortage (stocktake)"
+
+#: apps/analytics/admin.py
+msgid "Излишек (инвентаризация)"
+msgstr "Surplus (stocktake)"
+
+#: apps/analytics/admin.py apps/users/admin_navigation.py
+msgid "Потери"
+msgstr "Losses"
+
+#: apps/analytics/admin.py
+msgid "Списания по причинам и недостачи инвентаризаций и пересчётов за период — по себестоимости их момента. Излишки — отдельной строкой, из потерь не вычитаются."
+msgstr "Write-offs by reason and shortages of stocktakes and recounts over the period — at the cost of their moment. Surpluses are shown separately and are not subtracted from losses."
+
+#: apps/analytics/admin.py apps/billing/admin_actions.py apps/billing/models.py apps/menu/models.py
+msgid "Причина"
+msgstr "Reason"
+
+#: apps/analytics/admin.py apps/billing/models.py apps/menu/models.py apps/orders/models.py
+msgid "Количество"
+msgstr "Quantity"
+
+#: apps/analytics/admin.py apps/billing/models.py apps/bonuses/models.py webapp/staff_views.py
+msgid "Сумма"
+msgstr "Amount"
+
+#: apps/analytics/admin.py
+msgid "Итого потерь"
+msgstr "Total losses"
+
+#: apps/analytics/admin.py
+msgid "{kind}: {value}"
+msgstr "{kind}: {value}"
+
+#: apps/analytics/admin.py
+msgid " — полуфабрикат, приготовить"
+msgstr " — semi-finished, to be made"
+
+#: apps/analytics/admin.py apps/users/admin_navigation.py
+msgid "Что закупить"
+msgstr "What to buy"
+
+#: apps/analytics/admin.py
+msgid "Товары на пороге «Осталось мало» и ниже. Расход в день — за последние {days} дней (продажи, списания и приготовления); «хватит на» — сколько дней продержится остаток при таком расходе."
+msgstr "Items at their «Only a few left» level or below. Use per day — over the last {days} days (sales, write-offs and production); «lasts for» — how many days what is left lasts at that use."
+
+#: apps/analytics/admin.py apps/menu/admin.py apps/menu/models.py
+msgid "Остаток"
+msgstr "In stock"
+
+#: apps/analytics/admin.py
+msgid "Порог"
+msgstr "Level"
+
+#: apps/analytics/admin.py
+msgid "Расход в день"
+msgstr "Use per day"
+
+#: apps/analytics/admin.py
+msgid "Хватит на, дней"
+msgstr "Lasts for, days"
+
+#: apps/analytics/admin.py
+msgid "Последняя цена закупки"
+msgstr "Last purchase price"
+
+#: apps/analytics/admin.py
+msgid "Период"
+msgstr "Period"
+
+#: apps/analytics/admin.py
+msgid "Сегодня и вчера"
+msgstr "Today and yesterday"
 
 #: apps/analytics/admin.py
 msgid "90 дней"
@@ -67,10 +227,6 @@ msgstr "Analytics"
 #: apps/analytics/models.py
 msgid "День"
 msgstr "Day"
-
-#: apps/analytics/models.py apps/partners/templates/admin/partners/network/report.html templates/admin/index.html
-msgid "Выручка"
-msgstr "Revenue"
 
 #: apps/analytics/models.py apps/partners/templates/admin/partners/network/report.html core/urls.py templates/admin/index.html
 msgid "Заказов"
@@ -468,6 +624,26 @@ msgstr "Orders today"
 msgid "по всем партнёрам"
 msgstr "across all partners"
 
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
+msgid "Заведение"
+msgstr "Venue"
+
+#: apps/analytics/templates/admin/analytics/stock_report.html
+msgid "С"
+msgstr "From"
+
+#: apps/analytics/templates/admin/analytics/stock_report.html
+msgid "по"
+msgstr "to"
+
+#: apps/analytics/templates/admin/analytics/stock_report.html
+msgid "Показать"
+msgstr "Show"
+
+#: apps/analytics/templates/admin/analytics/stock_report.html
+msgid "За этот период ничего нет."
+msgstr "Nothing for this period."
+
 #: apps/analytics/templates/admin/analytics/systemsnapshot/load.html
 msgid "Что требует внимания"
 msgstr "What needs attention"
@@ -639,10 +815,6 @@ msgstr "Items stay in the bill history and the total is recalculated. A bill can
 #: apps/billing/admin.py
 msgid "Убрано позиций"
 msgstr "Items removed"
-
-#: apps/billing/admin_actions.py apps/billing/models.py apps/menu/models.py
-msgid "Причина"
-msgstr "Reason"
 
 #: apps/billing/admin_actions.py
 msgid "Комментарий (необязательно)"
@@ -844,10 +1016,6 @@ msgstr "Discount"
 msgid "Оплачено бонусами"
 msgstr "Paid with bonuses"
 
-#: apps/billing/models.py apps/orders/models.py webapp/texts.py
-msgid "Итого"
-msgstr "Total"
-
 #: apps/billing/models.py webapp/staff_views.py
 msgid "Оплачено"
 msgstr "Paid"
@@ -960,17 +1128,9 @@ msgstr "Orders in bills"
 msgid "Строка заказа"
 msgstr "Order line"
 
-#: apps/billing/models.py apps/integrations/poster/models.py apps/menu/models.py apps/orders/models.py
-msgid "Позиция"
-msgstr "Item"
-
 #: apps/billing/models.py apps/menu/admin.py apps/menu/models.py apps/orders/models.py
 msgid "Цена"
 msgstr "Price"
-
-#: apps/billing/models.py apps/menu/models.py apps/orders/models.py
-msgid "Количество"
-msgstr "Quantity"
 
 #: apps/billing/models.py
 msgid "Сумма строки"
@@ -1051,10 +1211,6 @@ msgstr "Cash on delivery"
 #: apps/billing/models.py
 msgid "Способ"
 msgstr "Method"
-
-#: apps/billing/models.py apps/bonuses/models.py webapp/staff_views.py
-msgid "Сумма"
-msgstr "Amount"
 
 #: apps/billing/models.py
 msgid "Платёжный провайдер"
@@ -1263,10 +1419,6 @@ msgstr "Sat"
 #: apps/billing/order_time.py apps/partners/opening_hours.py
 msgid "Вс"
 msgstr "Sun"
-
-#: apps/billing/order_time.py apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
-msgid "Сегодня"
-msgstr "Today"
 
 #: apps/billing/order_time.py
 msgid "Завтра"
@@ -2992,10 +3144,6 @@ msgstr "Phone"
 msgid "Название заведения"
 msgstr "Venue name"
 
-#: apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
-msgid "Заведение"
-msgstr "Venue"
-
 #: apps/integrations/poster/models.py
 msgid "Пока заявка не связана — заведение, к которому платформа её подключит."
 msgstr "Until the request is linked: the venue the platform will connect it to."
@@ -3576,10 +3724,6 @@ msgstr "Schedule"
 msgid "Вне этого времени категория видна гостям с пометкой, но не продаётся. Подкатегория продаётся, только пока продаётся и её верхняя категория."
 msgstr "Outside this time guests see the category with a note, but it is not sold. A subcategory is sold only while its top category is."
 
-#: apps/menu/admin.py apps/menu/models.py
-msgid "Остаток"
-msgstr "In stock"
-
 #: apps/menu/admin.py
 msgid "Сколько есть сейчас. Меньше нуля — продано на кассе больше, чем по учёту: поправьте."
 msgstr "How many there are now. Below zero means the till sold more than the records show: correct it."
@@ -3719,10 +3863,6 @@ msgstr "Applies to"
 #: apps/menu/admin.py
 msgid "Ингредиентов"
 msgstr "Ingredients"
-
-#: apps/menu/admin.py
-msgid "Себестоимость"
-msgstr "Cost"
 
 #: apps/menu/admin.py
 msgid "Наценка"
@@ -4252,18 +4392,6 @@ msgstr "Back in stock"
 msgid "Пересчёт в Admin"
 msgstr "Count in Admin"
 
-#: apps/menu/models.py
-msgid "Приход"
-msgstr "Receipt"
-
-#: apps/menu/models.py
-msgid "Инвентаризация"
-msgstr "Stocktake"
-
-#: apps/menu/models.py
-msgid "Приготовление"
-msgstr "Production"
-
 #: apps/menu/models.py apps/users/models.py
 msgid "Изменение"
 msgstr "Change"
@@ -4271,6 +4399,14 @@ msgstr "Change"
 #: apps/menu/models.py
 msgid "Остаток после"
 msgstr "Stock after"
+
+#: apps/menu/models.py
+msgid "У прихода — цена закупки; у остального — средняя на тот момент. Пусто — движение до отчётов склада."
+msgstr "For a receipt — the purchase price; for the rest — the average at that moment. Empty — a movement before the warehouse reports."
+
+#: apps/menu/models.py
+msgid "Себестоимость после"
+msgstr "Cost after"
 
 #: apps/menu/models.py
 msgid "Номер источника"
@@ -4335,10 +4471,6 @@ msgstr "Receipts"
 #: apps/menu/models.py
 msgid "списание"
 msgstr "write-off"
-
-#: apps/menu/models.py
-msgid "Списания"
-msgstr "Write-offs"
 
 #: apps/menu/models.py
 msgid "инвентаризация"
