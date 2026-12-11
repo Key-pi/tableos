@@ -235,6 +235,19 @@ class SeedBaselineDemoTests(TestCase):
         _seed()
         self.assertEqual((shifts.count(), marks.count()), counts)  # once
 
+    def test_no_mark_ends_after_the_seed(self):
+        # Seeded a minute after a shift ended: its mark is not put in the future.
+        from zoneinfo import ZoneInfo
+
+        from apps.employees.models import WorkPeriod
+
+        moment = datetime(2026, 12, 4, 20, 1, tzinfo=ZoneInfo("Europe/Kyiv"))  # a Friday
+        with patch("apps.partners.management.commands.seed_baseline_demo.timezone.now",
+                   return_value=moment):
+            _seed()
+        self.assertTrue(WorkPeriod.objects.exists())
+        self.assertFalse(WorkPeriod.objects.filter(ended_at__gt=moment).exists())
+
     def test_the_staff_schedule_comes_to_a_kept_venue(self):
         # A database seeded before the schedules: Docker's start adds them once.
         from apps.employees.models import StaffShift, WorkPeriod

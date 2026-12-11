@@ -821,15 +821,16 @@ class Command(BaseCommand):
             clock_out(partner_id=partner.id, employee_id=employee_id, now=ended)
 
         late = dict(demo.LATE.get(partner.slug, ()))
+        leaves_after = timedelta(minutes=4)  # «Закончить» a few minutes after the end
         marks = []
         for shift in sorted(shifts, key=lambda item: item.starts_at):
-            if shift.ends_at > now:
-                continue
+            if shift.ends_at + leaves_after > now:
+                continue  # not over yet, or its «Закончить» would be in the future
             username = shift.employee.user.username
             minutes = late.pop(username, None)
             started = shift.starts_at + (timedelta(minutes=minutes) if minutes
                                          else timedelta(minutes=-5))
-            marks.append((username, started, shift.ends_at + timedelta(minutes=4)))
+            marks.append((username, started, shift.ends_at + leaves_after))
         last_week = this_week - timedelta(days=7)
         for username, weekday, start, end in demo.OFF_SCHEDULE.get(partner.slug, ()):
             day = last_week + timedelta(days=weekday)
