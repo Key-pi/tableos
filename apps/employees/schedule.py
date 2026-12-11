@@ -119,12 +119,21 @@ def _check_planner(user, partner_id) -> None:
         raise ScheduleError(_("Модуль «Графики сотрудников» выключен."))
 
 
-def _locked_employee(partner_id, employee_id):
+def _locked_employee(partner_id, employee_id, *, also=None):
+    """The employee the shift is put to, locked and active; ``also`` — the
+    one a moved shift had: both are locked by id in one statement, so two
+    moves the opposite ways do not deadlock (review 2026-12-11)."""
+
     from apps.employees.models import EmployeeProfile
 
-    employee = EmployeeProfile.objects.select_for_update(no_key=True).filter(
-        pk=employee_id, partner_id=partner_id,
-    ).select_related("user").first()
+    ids = {employee_id} | ({also} if also is not None else set())
+    locked = {
+        employee.pk: employee
+        for employee in EmployeeProfile.objects.select_for_update(no_key=True)
+        .filter(pk__in=ids, partner_id=partner_id).select_related("user").order_by("pk")
+    }
+    employee = next((found for pk, found in locked.items() if str(pk) == str(employee_id)),
+                    None)
     if employee is None:
         raise ScheduleError(_("Это сотрудник другого заведения."))
     if not (employee.is_active and employee.user.is_active):
@@ -174,7 +183,15 @@ def save_shift(*, partner_id, user, employee_id, day: date, start: time, end: ti
     note = (note or "").strip()[:120]
     tables, halls = _venue_places(partner_id, tables, halls)
     with transaction.atomic():
-        employee = _locked_employee(partner_id, employee_id)
+        had = None
+        if shift_id is not None:
+            had = StaffShift.objects.filter(pk=shift_id, partner_id=partner_id).values_list(
+                "employee_id", flat=True,
+            ).first()
+            if had is None:
+                raise ScheduleError(_("Смена не найдена."))
+        # Moved to another employee: theirs is locked too, both by id.
+        employee = _locked_employee(partner_id, employee_id, also=had)
         shift = None
         if shift_id is not None:
             shift = StaffShift.objects.select_for_update().filter(
@@ -182,9 +199,8 @@ def save_shift(*, partner_id, user, employee_id, day: date, start: time, end: ti
             ).first()
             if shift is None:
                 raise ScheduleError(_("Смена не найдена."))
-            if shift.employee_id != employee.pk:
-                # Moved to another employee: theirs is locked too, by id.
-                _locked_employee(partner_id, shift.employee_id)
+            if shift.employee_id not in (employee.pk, had):
+                raise ScheduleError(_("Смену только что изменили — откройте её заново."))
         clash = _overlap(employee, starts, ends, exclude=shift.pk if shift else None)
         if clash is not None:
             zone = venue_zone(partner)
@@ -213,7 +229,7 @@ def save_shift(*, partner_id, user, employee_id, day: date, start: time, end: ti
 
 
 def delete_shift(*, partner_id, user, shift_id) -> None:
-    from apps.employees.models import StaffShift
+    from apps.employees.models import StaffShift, WorkPeriod
 
     _check_planner(user, partner_id)
     with transaction.atomic():
@@ -222,6 +238,14 @@ def delete_shift(*, partner_id, user, shift_id) -> None:
         ).first()
         if shift is None:
             raise ScheduleError(_("Смена не найдена."))
+        # Owner 2026-12-11 (review): the marks of a shift keep it — deleted,
+        # they would turn «вне графика» and lose the lateness. Checked under
+        # the shift's lock: a mark taken meanwhile is seen.
+        if WorkPeriod.objects.filter(shift=shift).exists():
+            raise ScheduleError(_(
+                "По этой смене уже есть отметки в табеле — её нельзя удалить. Поправьте "
+                "время смены или отметки в «Табеле»."
+            ))
         shift.delete()
 
 
@@ -376,12 +400,12 @@ def remind_due_shifts(*, now=None) -> int:
                 pk=shift.pk, reminded_at__isnull=True,
             ).update(reminded_at=now)
             if claimed:
-                _send_reminder(shift.pk)
+                _send_reminder(shift.pk, now)
                 reminded += 1
     return reminded
 
 
-def _send_reminder(shift_id) -> None:
+def _send_reminder(shift_id, now) -> None:
     from apps.employees.models import StaffShift
     from apps.notifications.models import StaffNotification
     from apps.notifications.services import deliver_staff_notification
@@ -397,7 +421,7 @@ def _send_reminder(shift_id) -> None:
     zone = venue_zone(shift.partner)
     local = shift.starts_at.astimezone(zone)
     with speaking_to_employee(employee):
-        today = timezone.now().astimezone(zone).date()
+        today = now.astimezone(zone).date()  # the reminder's time, not the clock
         when = _("Сегодня") if local.date() == today else _("Завтра")
         notification = StaffNotification.objects.create(
             partner_id=shift.partner_id,

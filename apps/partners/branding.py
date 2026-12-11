@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import warnings
 from io import BytesIO
 
 from django.core.exceptions import ValidationError
@@ -23,6 +24,10 @@ from core.i18n import _
 HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 LOGO_SIDE = 256
 LOGO_MAX_BYTES = 2 * 1024 * 1024
+# A few kilobytes of PNG may open as hundreds of megabytes: a picture is
+# taken up to this many pixels (a 12-megapixel phone photo fits).
+LOGO_MAX_SIDE = 4096
+LOGO_MAX_PIXELS = LOGO_MAX_SIDE * LOGO_MAX_SIDE
 LOGO_EXTENSIONS = ("jpg", "jpeg", "png", "webp")
 
 
@@ -31,18 +36,38 @@ def validate_color(value: str) -> None:
         raise ValidationError(_("Цвет — в виде #RRGGBB, например #E30613."))
 
 
+def _too_large() -> ValidationError:
+    return ValidationError(_(
+        "Картинка слишком большая — уменьшите её, хотя бы до {side} × {side} пикселей.",
+        side=LOGO_MAX_SIDE,
+    ))
+
+
 def validate_logo(logo) -> None:
-    """Up to 2 MB and really a picture (not a file named .png)."""
+    """Up to 2 MB, up to ``LOGO_MAX_PIXELS`` and really a picture, whole:
+    it is opened to the end here, so a file cut short is a message, not an
+    error when the logo is compressed on save (review 2026-12-11)."""
 
     if logo.size > LOGO_MAX_BYTES:
         raise ValidationError(_("Логотип больше 2 МБ — уменьшите его."))
     if getattr(logo, "_committed", True):
         return  # already stored and checked
     try:
-        logo.seek(0)
-        with Image.open(logo) as opened:
-            opened.verify()
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            logo.seek(0)
+            with Image.open(logo) as opened:
+                if opened.width * opened.height > LOGO_MAX_PIXELS:
+                    raise _too_large()
+                opened.verify()
+            logo.seek(0)
+            with Image.open(logo) as opened:
+                # A JPEG is decoded small; the whole file is still read.
+                opened.draft(opened.mode, (LOGO_SIDE * 2, LOGO_SIDE * 2))
+                opened.load()
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise _too_large() from exc
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
         raise ValidationError(_("Это не картинка: JPG, PNG или WebP.")) from exc
     finally:
         logo.seek(0)
@@ -57,6 +82,7 @@ def compress_logo(source) -> ContentFile:
 
     source.seek(0)
     with Image.open(source) as opened:
+        opened.draft(opened.mode, (LOGO_SIDE * 2, LOGO_SIDE * 2))  # a JPEG decoded small
         image = ImageOps.exif_transpose(opened)
         has_alpha = image.mode in ("RGBA", "LA") or (
             image.mode == "P" and "transparency" in image.info
@@ -94,6 +120,13 @@ def brand_of(partner) -> dict | None:
     settings = PartnerBotSettings.objects.filter(partner=partner).only(
         "brand_color", "brand_logo",
     ).first()
+    return brand_from(settings)
+
+
+def brand_from(settings) -> dict | None:
+    """``brand_of`` for a settings row already read (the staff screen asks
+    every 8 s and has it)."""
+
     if settings is None or not (settings.brand_color or settings.brand_logo):
         return None
     color = settings.brand_color

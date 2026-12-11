@@ -2552,6 +2552,10 @@ msgstr "Bot notifications"
 msgid "Какие рабочие уведомления сотрудник получает в Telegram-боте."
 msgstr "Which work notifications the staff member gets in the Telegram bot."
 
+#: apps/employees/admin.py apps/employees/rates.py
+msgid "Ставка сотрудника сети — одна: её меняют на его основной точке."
+msgstr "A network employee has one rate: it is changed at their main location."
+
 #: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py
 msgid "Ставка в час"
 msgstr "Hourly rate"
@@ -2651,6 +2655,10 @@ msgstr "Came"
 #: apps/employees/admin.py apps/employees/models.py
 msgid "Ушёл"
 msgstr "Left"
+
+#: apps/employees/admin.py
+msgid "Пусто — сотрудник ещё на смене."
+msgstr "Empty — the employee is still on shift."
 
 #: apps/employees/admin.py apps/employees/models.py
 msgid "Табель"
@@ -3004,13 +3012,13 @@ msgstr "The rate is at least zero, the percent from 0 to 100."
 msgid "Ставки меняют владелец и менеджер (право «Персонал»)."
 msgstr "Rates are changed by the owner and managers (the “Staff” right)."
 
-#: apps/employees/rates.py apps/employees/schedule.py apps/employees/timesheet.py
-msgid "Это сотрудник другого заведения."
-msgstr "This employee is of another venue."
-
 #: apps/employees/rates.py
 msgid "Ставку владельца меняет только владелец."
 msgstr "Only the owner changes the owner's rate."
+
+#: apps/employees/rates.py apps/employees/schedule.py apps/employees/timesheet.py
+msgid "Это сотрудник другого заведения."
+msgstr "This employee is of another venue."
 
 #: apps/employees/schedule.py apps/menu/catalog.py
 msgid "пн"
@@ -3061,8 +3069,16 @@ msgid "Смена не найдена."
 msgstr "The shift is not found."
 
 #: apps/employees/schedule.py
+msgid "Смену только что изменили — откройте её заново."
+msgstr "The shift was just changed — open it again."
+
+#: apps/employees/schedule.py
 msgid "Пересекается со сменой {day} {time}."
 msgstr "Overlaps the shift {day} {time}."
+
+#: apps/employees/schedule.py
+msgid "По этой смене уже есть отметки в табеле — её нельзя удалить. Поправьте время смены или отметки в «Табеле»."
+msgstr "This shift already has timesheet marks — it cannot be deleted. Correct the shift time or the marks in “Timesheet”."
 
 #: apps/employees/schedule.py
 msgid "Столы: {places}"
@@ -3125,6 +3141,10 @@ msgid "Напишите причину исправления."
 msgstr "Write the reason for the correction."
 
 #: apps/employees/timesheet.py
+msgid "Приход не может быть в будущем."
+msgstr "Arrival cannot be in the future."
+
+#: apps/employees/timesheet.py
 msgid "Уход должен быть позже прихода."
 msgstr "Leaving must be after coming."
 
@@ -3141,8 +3161,16 @@ msgid "Отметка не найдена."
 msgstr "The mark is not found."
 
 #: apps/employees/timesheet.py
+msgid "Сотрудник уже ушёл — укажите, когда."
+msgstr "The employee has already left — enter when."
+
+#: apps/employees/timesheet.py
 msgid "Пересекается с другой отметкой этого сотрудника."
 msgstr "Overlaps another mark of this employee."
+
+#: apps/employees/timesheet.py
+msgid "Укажите, когда сотрудник ушёл."
+msgstr "Enter when the employee left."
 
 #: apps/employees/timesheet.py
 msgid "На смене с {time}"
@@ -5120,6 +5148,10 @@ msgstr "document line"
 msgid "Строки"
 msgstr "Lines"
 
+#: apps/menu/models.py apps/menu/warehouse.py
+msgid "Товар склада другого заведения."
+msgstr "A stock item of another venue."
+
 #: apps/menu/models.py
 msgid "Своя техкарта варианта; без неё вариант готовят по техкарте позиции."
 msgstr "The variant's own tech card; without it the variant follows the item's card."
@@ -5155,6 +5187,14 @@ msgstr "tech card"
 #: apps/menu/models.py apps/partners/models.py
 msgid "Техкарты"
 msgstr "Tech cards"
+
+#: apps/menu/models.py
+msgid "Позиция другого заведения."
+msgstr "An item of another venue."
+
+#: apps/menu/models.py
+msgid "Добавка другого заведения."
+msgstr "An add-on of another venue."
 
 #: apps/menu/models.py
 msgid "Техкарта"
@@ -5295,10 +5335,6 @@ msgstr "The translation is longer than {limit} characters."
 #: apps/menu/warehouse.py
 msgid "Добавьте в документ хотя бы одну строку."
 msgstr "Add at least one line to the document."
-
-#: apps/menu/warehouse.py
-msgid "Товар склада другого заведения."
-msgstr "A stock item of another venue."
 
 #: apps/menu/warehouse.py
 msgid "«{name}»: количество должно быть больше нуля."
@@ -6783,6 +6819,10 @@ msgstr "A button label is one line of up to 64 characters."
 #: apps/partners/branding.py
 msgid "Цвет — в виде #RRGGBB, например #E30613."
 msgstr "A colour as #RRGGBB, for example #E30613."
+
+#: apps/partners/branding.py
+msgid "Картинка слишком большая — уменьшите её, хотя бы до {side} × {side} пикселей."
+msgstr "The image is too large — reduce it to at least {side} × {side} pixels."
 
 #: apps/partners/branding.py
 msgid "Логотип больше 2 МБ — уменьшите его."

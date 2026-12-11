@@ -200,6 +200,19 @@ class PlanTests(ImportFixture):
         self.assertEqual(MenuItem.objects.filter(partner=self.partner).count(), 2)
         self.assertEqual(MenuImport.objects.get(pk=made.pk).status, MenuImport.Status.PREVIEW)
 
+    def test_a_thousands_comma_is_not_a_price(self):
+        # Review 2026-12-11: «1,200» read as 1.20 грн; more than two digits
+        # after the comma or point is never kopiyky.
+        from apps.menu.menu_import import _price
+
+        for text in ("1,200", "1.500", "2,000.00", "12,000"):
+            with self.subTest(text=text):
+                self.assertIsNone(_price(text))
+        for text, value in (("1200", "1200.00"), ("1 200,50", "1200.50"), ("95,5", "95.50"),
+                            ("80.00", "80.00"), ("75 грн", "75.00")):
+            with self.subTest(text=text):
+                self.assertEqual(_price(text), Decimal(value))
+
     def test_two_levels_only(self):
         drinks = MenuCategory.objects.create(partner=self.partner, name="Напої")
         MenuCategory.objects.create(partner=self.partner, name="Соки", parent=drinks)

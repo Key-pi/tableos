@@ -8,6 +8,9 @@ with the module «Графики сотрудников». For a period of the v
   not counted, only shown) × the hourly rate of the employee's card;
 * the percent — of the money payments the employee made himself
   (``Payment.created_by``, paid, not bonuses), by the time they were paid;
+  a network's owner or manager here works as a copy of their own profile
+  (PQ-047): what they take in Admin under their own login counts for the
+  copy, and the copy is paid at their one rate (``rates.books``);
 * refunds — money given back in the period is taken back from whoever
   earned the percent for that bill (owner: «кому за это насчитало плюс, с того
   и вычитаем»), not from whoever did the refund: by each one's share of the
@@ -156,12 +159,17 @@ def payroll(partner, first: date, last: date) -> list[PayrollRow]:
 
     start, end = period_bounds(partner, first, last)
     zone = venue_zone(partner)
-    employees = list(EmployeeProfile.objects.filter(partner_id=partner.pk).select_related("user"))
+    employees = list(EmployeeProfile.objects.filter(partner_id=partner.pk).select_related(
+        "user", "mirrored_from"))
     rate_books = books(employees)
     rows = {employee.pk: PayrollRow(employee=employee, name=employee_name(employee),
                                     book=rate_books[employee.pk], last=last)
             for employee in employees}
     by_user = {employee.user_id: rows[employee.pk] for employee in employees}
+    # Admin works under the person's own login, the bot under the copy's.
+    for employee in employees:
+        if employee.mirrored_from_id:
+            by_user.setdefault(employee.mirrored_from.user_id, rows[employee.pk])
 
     def day_of(moment) -> date:
         return moment.astimezone(zone).date()

@@ -84,3 +84,26 @@ class ClockButtonTests(StaffFlowFixture):
         callback = self._press(staff_schedule.clock_handler, staff_schedule.CLOCK_OUT)
         self.assertIn("Смена закончена", callback.answer.call_args.args[0])
         self.assertIsNotNone(WorkPeriod.objects.get(employee=self.owner).ended_at)
+
+    def test_the_answer_fits_telegram(self):
+        # Review 2026-12-11: Telegram takes up to 200 characters in the answer
+        # to a button; with many tables the whole note did not fit. The note
+        # stays whole on the screen.
+        from unittest import mock
+
+        long_note = ("Смена начата в 10:05. Опоздание — 12 мин. Ваши столы: "
+                     + ", ".join(f"№{number}" for number in range(1, 60)) + ".")
+        self.assertGreater(len(long_note), staff_schedule.ANSWER_LIMIT)
+        with mock.patch.object(staff_schedule, "clock_message", return_value=long_note):
+            callback = self._press(staff_schedule.clock_handler, staff_schedule.CLOCK_IN)
+        answer = callback.answer.call_args.args[0]
+        self.assertLessEqual(len(answer), staff_schedule.ANSWER_LIMIT)
+        self.assertEqual(answer, "Смена начата в 10:05. Опоздание — 12 мин.")
+        text, _markup = self._screen(callback)
+        self.assertIn("№59", text)
+
+    def test_one_long_sentence_is_cut(self):
+        self.assertEqual(staff_schedule.fit_answer("Столы: " + "№1, " * 80),
+                         ("Столы: " + "№1, " * 80)[:staff_schedule.ANSWER_LIMIT - 1] + "…")
+        self.assertEqual(staff_schedule.fit_answer("Смена начата в 10:05."),
+                         "Смена начата в 10:05.")

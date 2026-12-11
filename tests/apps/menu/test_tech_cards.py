@@ -186,3 +186,58 @@ class TechCardAdminTests(TechCardFixture):
         self.assertEqual(response.status_code, 302)
         self.syrup.refresh_from_db()
         self.assertEqual(self.syrup.price, Decimal("0.35"))
+
+
+class OneVenueTests(TechCardFixture):
+    """Review 2026-12-11: the platform admin sees every venue's goods; a card
+    or a document mixing two venues would sell from another venue's stock."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.users.models import User
+
+        self.other = make_venue("Інша точка")
+        self.their_milk = StockItem.objects.create(partner=self.other, name="Їхнє молоко",
+                                                   unit=ML)
+        self.their_item = MenuItem.objects.filter(partner=self.other).first()
+        self.root = User.objects.create_superuser(username="tc_root", password="x",
+                                                  email="root@example.com")
+        self.client.force_login(self.root)
+
+    def post_card(self, target: dict, stock):
+        return self.client.post(reverse("admin:menu_techcard_add"), {
+            "partner": str(self.partner.pk), "comment": "", **target,
+            "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0",
+            "lines-0-stock_item": str(stock.pk), "lines-0-amount": "10",
+            "lines-0-sort_order": "1",
+        })
+
+    def test_an_ingredient_of_another_venue(self):
+        cappuccino = MenuItem.objects.exclude(pk=self.latte.pk).filter(
+            partner=self.partner).first()
+        response = self.post_card({"item": str(cappuccino.pk)}, self.their_milk)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(TechCard.objects.filter(item=cappuccino).exists())
+        self.assertContains(response, "другого заведения")
+        self.post_card({"item": str(cappuccino.pk)}, self.milk)
+        self.assertTrue(TechCard.objects.filter(item=cappuccino).exists())
+
+    def test_an_item_of_another_venue(self):
+        response = self.post_card({"item": str(self.their_item.pk)}, self.milk)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(TechCard.objects.filter(item=self.their_item).exists())
+        self.assertContains(response, "другого заведения")
+
+    def test_a_document_line_of_another_venue(self):
+        from apps.menu.models import StockDocumentLine, StockReceipt
+
+        response = self.client.post(reverse("admin:menu_stockreceipt_add"), {
+            "partner": str(self.partner.pk), "comment": "",
+            "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0",
+            "lines-0-stock_item": str(self.their_milk.pk), "lines-0-quantity": "5",
+            "lines-0-price": "1.00",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "другого заведения")
+        self.assertFalse(StockDocumentLine.objects.exists())
+        self.assertFalse(StockReceipt.objects.exists())

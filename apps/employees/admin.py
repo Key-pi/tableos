@@ -204,6 +204,12 @@ class EmployeeProfileAdmin(ScopedAdminMixin):
             return [(name, {**options, "fields": tuple(
                 field for field in options["fields"] if field != "rates_from")})
                 for name, options in fieldsets]
+        if obj.mirrored_from_id:
+            # A network copy (PQ-047): the person's one rate, set at their point.
+            return [(name, {"fields": ("rate_now", "percent_now"), "description": _lazy(
+                "Ставка сотрудника сети — одна: её меняют на его основной точке.")})
+                if "hourly_rate" in options["fields"] else (name, options)
+                for name, options in fieldsets]
         return fieldsets
 
     def save_model(self, request, obj, form, change):
@@ -223,7 +229,14 @@ class EmployeeProfileAdmin(ScopedAdminMixin):
                              valid_from=form.cleaned_data.get("rates_from")
                              or today_of(obj.partner), actor=request.user)
             except RatesError as exc:
+                # Not «сохранено» next to it: back to the card (review 2026-12-11).
                 self.message_user(request, str(exc), messages.ERROR)
+                request._rates_refused = True
+
+    def response_change(self, request, obj):
+        if getattr(request, "_rates_refused", False):
+            return redirect(request.path)
+        return super().response_change(request, obj)
 
     @admin.display(description=_lazy("Ставка в час"))
     def rate_now(self, obj: EmployeeProfile):
@@ -636,7 +649,8 @@ class PeriodForm(forms.Form):
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
     )
     ended = forms.DateTimeField(
-        label=_lazy("Ушёл"), input_formats=["%Y-%m-%dT%H:%M"],
+        label=_lazy("Ушёл"), input_formats=["%Y-%m-%dT%H:%M"], required=False,
+        help_text=_lazy("Пусто — сотрудник ещё на смене."),
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
     )
     reason = forms.CharField(max_length=200, label=_lazy("Причина"))
@@ -768,7 +782,8 @@ class WorkPeriodAdmin(ScheduleAdminMixin):
         if request.method == "POST" and form.is_valid():
             data = form.cleaned_data
             started = self._local(data["started"].replace(tzinfo=None), zone)
-            ended = self._local(data["ended"].replace(tzinfo=None), zone)
+            # Empty — a mark still open keeps going (review 2026-12-11).
+            ended = self._local(data["ended"].replace(tzinfo=None), zone) if data["ended"] else None
             try:
                 if period is None:
                     saved = add_period(partner_id=venue.id, user=request.user,

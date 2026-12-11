@@ -52,6 +52,8 @@ class EmployeeProfileAdminFormTests(TestCase):
         self.assertEqual(profile.telegram_account.username, "waiter_one")
 
     def test_non_superuser_can_change_username_but_not_telegram_id(self):
+        # The rates stay as they are: a waiter may not change them (the card
+        # refuses that since the review of 2026-12-11).
         telegram_account = TelegramAccount.objects.create(
             telegram_id=8801002,
             username="original_identity",
@@ -71,8 +73,8 @@ class EmployeeProfileAdminFormTests(TestCase):
                 "telegram_id": "8801003",
                 "telegram_username": "reassigned_identity",
                 "title": "Senior waiter",
-                "hourly_rate": "100.00",
-                "commission_rate": "5.00",
+                "hourly_rate": "0.00",
+                "commission_rate": "0.00",
                 "bot_notifications_enabled": "on",
                 "notify_on_order_created": "on",
                 "notify_on_order_status_changed": "on",
@@ -110,8 +112,8 @@ class EmployeeProfileAdminFormTests(TestCase):
                 "telegram_id": "8801004",
                 "telegram_username": "",
                 "title": "Waiter",
-                "hourly_rate": "100.00",
-                "commission_rate": "5.00",
+                "hourly_rate": "0.00",
+                "commission_rate": "0.00",
                 "bot_notifications_enabled": "on",
                 "notify_on_order_created": "on",
                 "notify_on_order_status_changed": "on",

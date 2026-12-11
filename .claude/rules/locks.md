@@ -120,6 +120,8 @@ paths:
   изменившиеся поля значениями из файла; статус загрузки — под блокировкой.
 - Смена сотрудника (PQ-066, `apps/employees/schedule.py:save_shift`):
   `EmployeeProfile` (`no_key`) → его `StaffShift` (тест на PostgreSQL);
+  смена другому сотруднику — оба `EmployeeProfile` одним запросом по id
+  (тест на PostgreSQL); удаление — `StaffShift`, под ней проверка отметок;
   напоминание — захват `reminded_at` условным `UPDATE`, без блокировки.
   Табель (`apps/employees/timesheet.py`): `EmployeeProfile` (`no_key`) → его
   `WorkPeriod` (тест на PostgreSQL); автозакрытие и его напоминание —

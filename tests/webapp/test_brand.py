@@ -84,6 +84,61 @@ class LogoTests(BrandFixture):
         with self.assertRaises(ValidationError):
             self.brand(logo=cut)
 
+    def test_a_cut_photo(self):
+        # Review 2026-12-11: a JPEG cut short passed the check and failed only
+        # when compressed, inside the save — a server error instead of a message.
+        buffer = io.BytesIO()
+        Image.new("RGB", (800, 600), (200, 30, 30)).save(buffer, format="JPEG", quality=90)
+        whole = buffer.getvalue()
+        cut = SimpleUploadedFile("logo.jpg", whole[: len(whole) // 2], "image/jpeg")
+        with self.assertRaises(ValidationError):
+            self.brand(logo=cut)
+
+    def test_a_picture_too_large_in_pixels(self):
+        # A few kilobytes on disk, hundreds of megabytes once opened.
+        for side in (20000, 5000):
+            buffer = io.BytesIO()
+            Image.new("1", (side, side)).save(buffer, format="PNG")
+            self.assertLess(len(buffer.getvalue()), 100 * 1024)
+            huge = SimpleUploadedFile("logo.png", buffer.getvalue(), "image/png")
+            with self.subTest(side=side), self.assertRaises(ValidationError) as caught:
+                self.brand(logo=huge)
+            self.assertIn("4096", " ".join(caught.exception.messages))
+
+    def test_a_large_photo_is_still_taken(self):
+        self.brand(logo=png(size=(4000, 3000)))
+        with Image.open(self.settings.brand_logo.path) as logo:
+            self.assertEqual(max(logo.size), 256)
+
+    def test_the_settings_page_says_why(self):
+        owner = admin_user(self.partner, "brand_logo_owner", AdminAccessPreset.OWNER, owner=True)
+        self.client.force_login(owner)
+        url = reverse("admin:partners_partnerbotsettings_change", args=[self.settings.pk])
+        page = self.client.get(url)
+        form = page.context["adminform"].form
+        data = {}
+        for name, field in form.fields.items():
+            value = form.initial.get(name, field.initial)
+            if value is None or name == "brand_logo":
+                continue
+            if isinstance(value, bool):
+                if value:
+                    data[name] = "on"
+                continue
+            data[name] = value.pk if hasattr(value, "pk") else value
+        for formset in page.context["inline_admin_formsets"]:
+            management = formset.formset.management_form
+            for name in management.fields:
+                data[f"{management.prefix}-{name}"] = management.initial.get(name, 0)
+        buffer = io.BytesIO()
+        Image.new("RGB", (800, 600), (200, 30, 30)).save(buffer, format="JPEG", quality=90)
+        whole = buffer.getvalue()
+        data["brand_logo"] = SimpleUploadedFile("logo.jpg", whole[: len(whole) // 2],
+                                                "image/jpeg")
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)  # the form again, with the error
+        self.assertTrue(response.context["adminform"].form.errors.get("brand_logo"))
+
 
 class GuestTests(BrandFixture):
     def test_the_state_carries_the_brand(self):
@@ -110,6 +165,17 @@ class StaffTests(BrandFixture):
         self.assertEqual(body["brand"]["color"], "#E30613")
         page = reverse("webapp:staff", args=[self.bot.id.hex])
         self.assertIn("--brand: #E30613", self.client.get(page).content.decode())
+
+    def test_an_open_screen_sees_a_new_colour(self):
+        # Review 2026-12-11: «unchanged» hid a new colour until the next order.
+        self.brand("#E30613")
+        version = self.staff_call("state", user_id=OWNER_TG)[1]["version"]
+        same = self.staff_call("state", user_id=OWNER_TG, query=f"?since={version}")[1]
+        self.assertTrue(same.get("unchanged"))
+        self.brand("#0B3D91")
+        body = self.staff_call("state", user_id=OWNER_TG, query=f"?since={version}")[1]
+        self.assertFalse(body.get("unchanged"))
+        self.assertEqual(body["brand"]["color"], "#0B3D91")
 
 
 class AdminTests(BrandFixture):

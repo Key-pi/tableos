@@ -307,7 +307,8 @@ class WorkPeriodEdit(PartnerBoundModel):
     started_before = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Пришёл, было"))
     ended_before = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Ушёл, было"))
     started_after = models.DateTimeField(verbose_name=_lazy("Пришёл, стало"))
-    ended_after = models.DateTimeField(verbose_name=_lazy("Ушёл, стало"))
+    # None — the mark stays open: only its start was put right (review 2026-12-11).
+    ended_after = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Ушёл, стало"))
     reason = models.CharField(max_length=200, verbose_name=_lazy("Причина"))
 
     class Meta:

@@ -112,7 +112,35 @@ class EmployeeProfileAdminForm(forms.ModelForm):
                 "telegram_id",
                 _("Для уведомлений в боте нужен Telegram ID."),
             )
+        self._check_rates(cleaned_data)
         return cleaned_data
+
+    def _check_rates(self, cleaned_data) -> None:
+        """A rate that ``rates.change_rates`` would refuse stays on the card
+        with its reason, nothing saved (review 2026-12-11)."""
+
+        from apps.employees.rates import RatesError, check_change, check_numbers
+
+        changed = {"hourly_rate", "commission_rate"} & set(self.changed_data)
+        if not changed:
+            return
+        hourly = cleaned_data.get("hourly_rate")
+        percent = cleaned_data.get("commission_rate")
+        if hourly is None or percent is None:
+            return
+        try:
+            check_numbers(hourly, percent)
+        except RatesError as exc:
+            for name in sorted(changed):
+                self.add_error(name, str(exc))
+            return
+        if self.instance._state.adding or self.actor_user is None:
+            return
+        try:
+            check_change(partner_id=self.instance.partner_id, employee=self.instance,
+                         hourly_rate=hourly, commission_rate=percent, actor=self.actor_user)
+        except RatesError as exc:
+            self.add_error(None, str(exc))
 
     def save(self, commit: bool = True) -> EmployeeProfile:
         instance = super().save(commit=False)
