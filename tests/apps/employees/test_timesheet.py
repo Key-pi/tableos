@@ -68,6 +68,9 @@ class ClockTests(TimesheetFixture):
         early = self.come(self.anna, at(MONDAY, 7, 50))  # more than an hour before: none
         self.assertIsNone(early.shift)
 
+    def test_after_the_shift_ends_it_is_off_the_schedule(self):
+        self.assertIsNone(self.come(self.anna, at(MONDAY, 18, 30)).shift)
+
     def test_late_by_the_venue_minutes(self):
         period = self.come(self.anna, at(MONDAY, 9, 7))
         self.assertEqual(late_minutes(period, 5), 7)
@@ -110,6 +113,7 @@ class ForgottenEndTests(TimesheetFixture):
         self.assertEqual(close_forgotten_periods(now=at(MONDAY, 18, 59)), (0, 0))
         self.assertEqual(close_forgotten_periods(now=at(MONDAY, 19)), (1, 0))
         self.assertEqual(close_forgotten_periods(now=at(MONDAY, 20)), (0, 0))  # once
+        self.assertEqual(close_forgotten_periods(now=at(MONDAY, 21, 59)), (0, 0))
         self.assertEqual(close_forgotten_periods(now=at(MONDAY, 22)), (0, 1))
         period.refresh_from_db()
         self.assertEqual((period.ended_at, period.auto_closed), (at(MONDAY, 18), True))
@@ -135,6 +139,19 @@ class ForgottenEndTests(TimesheetFixture):
             self.assertEqual(close_forgotten_periods(now=at(MONDAY, 22)), (0, 0))
         period.refresh_from_db()
         self.assertEqual((period.ended_at, period.auto_closed), (at(MONDAY, 21), False))
+
+    def test_a_reminder_sent_meanwhile_is_not_repeated(self):
+        period = self.come(self.anna, at(MONDAY, 9))
+        real = timesheet._deadlines
+
+        def reminded_first(found):
+            # Another worker reminded after the list was read.
+            WorkPeriod.objects.filter(pk=period.pk).update(end_reminded_at=at(MONDAY, 19))
+            return real(found)
+
+        with mock.patch.object(timesheet, "_deadlines", side_effect=reminded_first):
+            self.assertEqual(close_forgotten_periods(now=at(MONDAY, 19, 5)), (0, 0))
+        self.assertFalse(StaffNotification.objects.filter(employee=self.anna).exists())
 
     def test_not_without_the_module(self):
         self.come(self.anna, at(MONDAY, 9))
@@ -165,6 +182,7 @@ class CorrectionTests(TimesheetFixture):
             dict(reason=" "),
             dict(started_at=at(MONDAY, 18), ended_at=at(MONDAY, 9)),
             dict(ended_at=at(TUESDAY, 23)),  # in the future
+            dict(started_at=at(TUESDAY, 9), ended_at=at(TUESDAY, 13)),  # future, short
             dict(ended_at=at(TUESDAY, 10)),  # longer than 24 hours
         ]
         for case in cases:
