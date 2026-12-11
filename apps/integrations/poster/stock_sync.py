@@ -27,6 +27,14 @@ not known and is not hidden. The reading comes after the menu (the button,
 the night, menu webhooks) and, at most once a minute, after a ``stock``
 webhook (``webhooks.py``).
 
+Dishes (warehouse step 7, owner 2026-12-11) — a setting of their own, off by
+default (``hide_short_dishes``, ``set_dish_mode``): a dish of Poster is not
+sold while the spot's storages have less of an ingredient than one portion
+takes (its tech card read with the menu: ``PosterRef.recipe``); a
+semi-finished one counts by its own leftover; an ingredient Poster does not
+count is not counted. Poster keeps the stock: Botera only reads
+(``fetch_ingredient_leftovers``, ingredients and prepacks).
+
 Locks: ``PosterConnection`` → the venue's linked ``MenuItem`` rows by id →
 their ``MenuItemVariant`` rows by id (``no_key``) — as the menu sync takes
 them, so a reading waits for a sync of the same venue and sees what it wrote.
@@ -52,8 +60,16 @@ from core.i18n import _
 logger = logging.getLogger(__name__)
 
 Kind = PosterRef.Kind
-# ``storage.getStorageLeftovers``' types: a product, a product modifier (a size).
+# ``storage.getStorageLeftovers``' types: a product, a product modifier (a size);
+# an ingredient and a semi-finished one (step 7; the trial account is to
+# confirm them, POSTER.md «Склад Poster»).
 PRODUCT_TYPE, MODIFIER_TYPE = "1", "5"
+INGREDIENT_TYPE, PREPACK_TYPE = "4", "2"
+# A tech card's line in grams or millilitres of what is kept in kilograms or
+# litres (the trial account is to confirm the units).
+SMALL_UNITS = {("g", "kg"), ("ml", "l"), ("г", "кг"), ("мл", "л")}
+# Kept, not changed: a writing that is not about goods or dishes.
+KEEP = object()
 STOCK_TIMEOUT = 30.0
 
 
@@ -102,10 +118,29 @@ def fetch_leftovers(token: str, spot) -> dict[str, Decimal]:
     """What is left of each product and product modifier, by Poster's
     ``ingredient_id``; network only."""
 
+    return _leftovers(token, spot, (PRODUCT_TYPE, MODIFIER_TYPE))
+
+
+def fetch_ingredient_leftovers(token: str, spot) -> dict[str, Decimal]:
+    """What is left of each ingredient and semi-finished one (step 7)."""
+
+    return _leftovers(token, spot, (INGREDIENT_TYPE, PREPACK_TYPE))
+
+
+def needed(line: dict) -> Decimal:
+    """What one portion takes of a tech card's line, in the unit its
+    leftover is counted in."""
+
+    amount = _amount(line.get("netto")) or Decimal(0)
+    units = (str(line.get("unit") or "").lower(), str(line.get("stock_unit") or "").lower())
+    return amount / 1000 if units in SMALL_UNITS else amount
+
+
+def _leftovers(token: str, spot, kinds) -> dict[str, Decimal]:
     left: dict[str, Decimal] = defaultdict(Decimal)
     with PosterClient(token, timeout=STOCK_TIMEOUT) as client:
         storages = _spot_storages(client, spot)
-        for kind in (PRODUCT_TYPE, MODIFIER_TYPE):
+        for kind in kinds:
             for storage in storages or [None]:
                 params = {"type": kind, "zero_leftovers": "true"}
                 field = "ingredient_left"
@@ -172,9 +207,10 @@ class _StockWriter:
         else:
             self.report.hidden += 1
 
-    def write(self, left: dict[str, Decimal] | None) -> StockReport:
-        """``left`` — what Poster has; None — the setting is off: what the
-        stock hid comes back."""
+    def write(self, left=KEEP, dishes=KEEP) -> StockReport:
+        """``left`` — what Poster has of goods, ``dishes`` — of ingredients
+        (step 7); None — that setting is off: what it hid comes back;
+        ``KEEP`` — not this time."""
 
         def out_of(ref) -> bool:
             if left is None or not ref.stock_id:
@@ -183,8 +219,22 @@ class _StockWriter:
             # Not in the answer (zero rows included): Poster does not count it.
             return amount is not None and amount <= 0
 
+        def short(ref) -> bool:
+            if dishes is None:
+                return False
+            for line in ref.recipe:
+                need = needed(line)
+                amount = dishes.get(str(line.get("id")))
+                # Not in the answer: Poster does not count it.
+                if need > 0 and amount is not None and amount < need:
+                    return True
+            return False
+
         sizes_of: dict[str, list] = defaultdict(list)
         for ref in self.sizes:
+            sizes_of[ref.poster_id.split(":", 1)[0]].append(ref)
+            if left is KEEP:
+                continue
             out = out_of(ref)
             self._keep(ref, out)
             variant = self.variants.get(ref.object_id)
@@ -193,10 +243,14 @@ class _StockWriter:
             if variant is not None and variant.is_available != wanted:
                 variant.is_available = wanted
                 variant.save(update_fields=["is_available", "updated_at"])
-            sizes_of[ref.poster_id.split(":", 1)[0]].append(ref)
         for poster_id, ref in self.products.items():
             sizes = [size for size in sizes_of.get(poster_id, []) if not size.hidden_in_poster]
-            if sizes:
+            if ref.recipe and not ref.stock_id and not sizes:
+                if dishes is not KEEP:
+                    self._item(ref, short(ref))
+            elif left is KEEP:
+                continue
+            elif sizes:
                 self._item(ref, left is not None and all(size.out_of_stock for size in sizes))
             elif ref.stock_id or ref.out_of_stock:
                 self._item(ref, out_of(ref))
@@ -216,14 +270,17 @@ def sync_stock(*, connection_id, user=None) -> StockReport:
         raise PosterSyncError(_("Подключение к Poster не найдено."))
     if user is not None and not may_manage_poster(user, connection.partner_id):
         raise PosterSyncError(_("Читать склад Poster может владелец заведения."))
-    if not connection.hide_out_of_stock:
+    goods, dishes = connection.hide_out_of_stock, connection.hide_short_dishes
+    if not goods and not dishes:
         return StockReport()
     _require_working(connection)
     account_number = connection.account_number
 
     # Network first, outside any transaction.
     try:
-        left = fetch_leftovers(connection.get_access_token(), connection.spot_id)
+        token = connection.get_access_token()
+        left = fetch_leftovers(token, connection.spot_id) if goods else KEEP
+        short = fetch_ingredient_leftovers(token, connection.spot_id) if dishes else KEEP
     except PosterError as exc:
         message = _(
             "Poster не отдал склад: {reason}. Если пишет про права — добавьте приложению "
@@ -235,10 +292,15 @@ def sync_stock(*, connection_id, user=None) -> StockReport:
 
     with transaction.atomic():
         connection = _locked(connection.pk)
-        if (not connection.hide_out_of_stock or connection.account_number != account_number
-                or connection.status != PosterConnection.Status.ACTIVE):
+        if connection.account_number != account_number or (
+            connection.status != PosterConnection.Status.ACTIVE
+        ):
             return StockReport()
-        report = _StockWriter(connection.partner_id).write(left)
+        # A setting turned off meanwhile has brought back what it hid.
+        report = _StockWriter(connection.partner_id).write(
+            left if connection.hide_out_of_stock else KEEP,
+            short if connection.hide_short_dishes else KEEP,
+        )
         connection.stock_synced_at = timezone.now()
         connection.save(update_fields=["stock_synced_at", "updated_at"])
     logger.debug("Poster stock read for partner %s: %s hidden, %s back",
@@ -264,10 +326,33 @@ def set_stock_mode(*, connection_id, user, on: bool) -> PosterConnection:
                     item.track_stock = False
                     item.save(update_fields=["track_stock", "updated_at"])
         else:
-            writer.write(None)
-            connection.stock_sync_due_at = None
+            writer.write(left=None)
+            if not connection.hide_short_dishes:
+                connection.stock_sync_due_at = None
         connection.hide_out_of_stock = on
         connection.save(update_fields=["hide_out_of_stock", "stock_sync_due_at", "updated_at"])
     if on:
         transaction.on_commit(lambda: sync_stock_task.delay(str(connection.pk)))
+    return connection
+
+
+def set_dish_mode(*, connection_id, user, on: bool) -> PosterConnection:
+    """«Скрывать блюда, когда на складе Poster не хватает ингредиента»
+    (warehouse step 7, owner 2026-12-11). On: the menu is read again with the
+    dishes' tech cards and then the stock. Off: what it hid comes back."""
+
+    from apps.integrations.poster.tasks import sync_menu_task
+
+    with transaction.atomic():
+        connection = _locked(connection_id)
+        if not may_manage_poster(user, connection.partner_id):
+            raise PosterConnectError(_("Склад Poster включает и выключает владелец заведения."))
+        if not on:
+            _StockWriter(connection.partner_id).write(dishes=None)
+            if not connection.hide_out_of_stock:
+                connection.stock_sync_due_at = None
+        connection.hide_short_dishes = on
+        connection.save(update_fields=["hide_short_dishes", "stock_sync_due_at", "updated_at"])
+    if on:
+        transaction.on_commit(lambda: sync_menu_task.delay(str(connection.pk)))
     return connection

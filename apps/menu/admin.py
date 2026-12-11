@@ -1,9 +1,13 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F
 from django.forms.models import BaseInlineFormSet
+from django.utils.html import format_html_join
+from django.utils.safestring import mark_safe
 from unfold.admin import TabularInline
 from unfold.widgets import (
     UnfoldAdminCheckboxSelectMultipleWidget,
@@ -17,6 +21,7 @@ from apps.integrations.poster.selectors import (
     POSTER_FIELDS,
     poster_fields,
     poster_menu_on,
+    poster_recipe,
     with_poster_mark,
 )
 from apps.menu import stock as stock_levels
@@ -699,12 +704,40 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
         return tuple(exclude) or None
 
     def get_fieldsets(self, request, obj=None):
-        fieldsets = super().get_fieldsets(request, obj)
+        fieldsets = list(super().get_fieldsets(request, obj))
+        if poster_recipe(obj):
+            # Poster's tech card, read only (warehouse step 7).
+            fieldsets.append((_lazy("Техкарта Poster"), {
+                "classes": ["tab"], "fields": ("poster_recipe_view",),
+            }))
         if self.is_platform_admin(request):
             off = self._parts_off(request)
             return [(name, options) for name, options in fieldsets
                     if tuple(options.get("fields", ())) not in off]
         return [(name, options) for name, options in fieldsets if options.get("fields")]
+
+    def get_readonly_fields(self, request, obj=None):
+        return [*super().get_readonly_fields(request, obj), "poster_recipe_view"]
+
+    @admin.display(description=_lazy("Техкарта Poster"))
+    def poster_recipe_view(self, obj):
+        """What one portion takes in Poster and its cost there; Poster keeps
+        it, Botera only reads (owner 2026-12-11)."""
+
+        recipe = poster_recipe(obj)
+        if not recipe:
+            return "—"
+        lines = [
+            _("{name} — {netto} {unit} (полуфабрикат)", name=line.get("name"),
+              netto=line.get("netto"), unit=line.get("unit"))
+            if line.get("prepack") else
+            _("{name} — {netto} {unit}", name=line.get("name"), netto=line.get("netto"),
+              unit=line.get("unit"))
+            for line in recipe
+        ]
+        cost = sum((Decimal(str(line.get("cost") or 0)) for line in recipe), Decimal(0)) / 100
+        lines.append(_("Себестоимость по Poster: {cost} грн", cost=cost.quantize(Decimal("0.01"))))
+        return format_html_join(mark_safe("<br>"), "{}", ((line,) for line in lines))
 
     def get_inlines(self, request, obj):
         inlines = []

@@ -2849,6 +2849,22 @@ msgid "Товары Poster и их размеры с остатком 0 и ме�
 msgstr "Poster products and their sizes with 0 or less in the spot's stock will be hidden from guests until they are back; tech-card dishes stay as before. Botera stops tracking stock for Poster items — Poster keeps it. Turn on if you keep stock in Poster. Turn on?"
 
 #: apps/integrations/poster/admin.py
+msgid "Не скрывать блюда по ингредиентам Poster"
+msgstr "Do not hide dishes by Poster ingredients"
+
+#: apps/integrations/poster/admin.py
+msgid "Блюда, которые скрыла нехватка ингредиентов, снова будут в продаже. Не скрывать?"
+msgstr "Dishes hidden for lack of ingredients will be on sale again. Stop hiding?"
+
+#: apps/integrations/poster/admin.py apps/integrations/poster/models.py
+msgid "Скрывать блюда, когда на складе Poster не хватает ингредиента"
+msgstr "Hide dishes when Poster's stock is short of an ingredient"
+
+#: apps/integrations/poster/admin.py
+msgid "Блюдо по техкарте Poster гость не увидит, пока какого-то ингредиента или полуфабриката на складе точки меньше, чем нужно на порцию. Склад ведёт Poster, Botera только читает. Включайте, если ведёте в Poster склад ингредиентов. Включить?"
+msgstr "A dish by a Poster tech card is hidden from guests while the spot's stock has less of an ingredient or semi-finished product than one portion takes. Poster keeps the stock, Botera only reads it. Turn on if you keep ingredient stock in Poster. Turn on?"
+
+#: apps/integrations/poster/admin.py
 msgid "Заказ со стола — ждёт «Прийняти»"
 msgstr "Table order — waits for «Прийняти»"
 
@@ -2891,6 +2907,14 @@ msgstr "Poster stock is on: out-of-stock products are hidden. Stock is read afte
 #: apps/integrations/poster/admin.py
 msgid "Склад Poster больше не скрывает позиции."
 msgstr "Poster stock no longer hides items."
+
+#: apps/integrations/poster/admin.py
+msgid "Блюда скрываются, когда на складе Poster не хватает ингредиента на порцию. Меню с техкартами и склад читаются сейчас и после изменений в Poster."
+msgstr "Dishes are hidden when Poster's stock is short of an ingredient for a portion. The menu with tech cards and the stock are read now and after changes in Poster."
+
+#: apps/integrations/poster/admin.py
+msgid "Блюда больше не скрываются по ингредиентам Poster."
+msgstr "Dishes are no longer hidden by Poster ingredients."
 
 #: apps/integrations/poster/admin.py
 msgid "Меню в боте: {mode}."
@@ -3085,6 +3109,10 @@ msgid "Товары Poster и их размеры с остатком 0 и ме�
 msgstr "Guests don't see Poster products and sizes with 0 or less until they are back in the spot's stock. Tech-card dishes as before — by hiding in Poster. Turn on if you keep stock in Poster."
 
 #: apps/integrations/poster/models.py
+msgid "Блюдо по техкарте Poster гость не видит, пока какого-то ингредиента (или полуфабриката) на складе точки меньше, чем нужно на порцию. Включайте, если ведёте в Poster склад ингредиентов."
+msgstr "A dish by a Poster tech card is hidden from guests while the spot's stock has less of an ingredient (or semi-finished product) than one portion takes. Turn on if you keep ingredient stock in Poster."
+
+#: apps/integrations/poster/models.py
 msgid "Склад Poster прочитан"
 msgstr "Poster stock read at"
 
@@ -3211,6 +3239,10 @@ msgstr "Poster stock ID"
 #: apps/integrations/poster/models.py
 msgid "Нет на складе Poster"
 msgstr "Out of stock in Poster"
+
+#: apps/integrations/poster/models.py apps/menu/admin.py
+msgid "Техкарта Poster"
+msgstr "Poster tech card"
 
 #: apps/integrations/poster/models.py
 msgid "соответствие Poster"
@@ -3795,6 +3827,18 @@ msgstr "From Poster"
 #: apps/menu/admin.py
 msgid "Стоп-лист"
 msgstr "Stop list"
+
+#: apps/menu/admin.py
+msgid "{name} — {netto} {unit} (полуфабрикат)"
+msgstr "{name} — {netto} {unit} (semi-finished)"
+
+#: apps/menu/admin.py
+msgid "{name} — {netto} {unit}"
+msgstr "{name} — {netto} {unit}"
+
+#: apps/menu/admin.py
+msgid "Себестоимость по Poster: {cost} грн"
+msgstr "Cost in Poster: {cost} UAH"
 
 #: apps/menu/admin.py apps/orders/models.py
 msgid "Позиция меню"

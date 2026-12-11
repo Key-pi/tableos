@@ -75,6 +75,10 @@ PHOTO_HOST = "https://joinposter.com"
 MENU_TIMEOUT = 30.0
 CENT = Decimal("0.01")
 SOLD_TYPES = {"2", "3"}  # tech card, product; 1 is a semi-finished product
+DISH = "2"
+# A tech card's line of a semi-finished one (``structure_type``; the
+# trial account is to confirm it, POSTER.md «Склад Poster»).
+PREPACK = "2"
 ONE_OF = "1"
 NO_CATEGORY = "0"
 DEPTH = 2  # Botera's categories: a top one and one inside it
@@ -136,13 +140,67 @@ def _rows(answer) -> list[dict]:
     return [row for row in answer if isinstance(row, dict)]
 
 
-def fetch_menu(token: str) -> tuple[list[dict], list[dict]]:
-    """Categories and products of the account; network only."""
+def fetch_menu(token: str, *, recipes: bool = False) -> tuple[list[dict], list[dict]]:
+    """Categories and products of the account; network only. ``recipes`` —
+    each dish with its tech card: one without ``ingredients`` in the list is
+    asked by ``menu.getProduct`` (warehouse step 7)."""
 
     with PosterClient(token, timeout=MENU_TIMEOUT) as client:
         categories = client.call("menu.getCategories")
-        products = client.call("menu.getProducts")
-    return _rows(categories), _rows(products)
+        products = _rows(client.call("menu.getProducts"))
+        if recipes:
+            for row in products:
+                if str(row.get("type")) == DISH and not isinstance(row.get("ingredients"), list):
+                    answer = client.call("menu.getProduct",
+                                         params={"product_id": row.get("product_id")})
+                    if isinstance(answer, dict):
+                        row["ingredients"] = answer.get("ingredients") or []
+    return _rows(categories), products
+
+
+def _recipe(row) -> list | None:
+    """A dish's tech card for ``PosterRef.recipe``; None — not read."""
+
+    lines = row.get("ingredients")
+    if str(row.get("type")) != DISH or not isinstance(lines, list):
+        return None
+    recipe = []
+    for line in lines:
+        if not isinstance(line, dict) or not _stock_id(line.get("ingredient_id")):
+            continue
+        recipe.append({
+            "id": _stock_id(line.get("ingredient_id")),
+            "name": str(line.get("ingredient_name") or "")[:120],
+            "netto": _plain(line.get("structure_netto")),
+            "unit": str(line.get("structure_unit") or ""),
+            "stock_unit": str(line.get("ingredient_unit") or ""),
+            "prepack": str(line.get("structure_type") or "") == PREPACK,
+            "cost": _plain(line.get("structure_selfprice")),
+        })
+    return recipe
+
+
+def _plain(value) -> str:
+    """A number of Poster as plain digits ("150", "0.2"); nothing — "0"."""
+
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return "0"
+    if not number.is_finite():
+        return "0"
+    return format(number.normalize(), "f") if number else "0"
+
+
+def recipes_wanted(connection: PosterConnection) -> bool:
+    """Dishes' tech cards are read for hiding short dishes and for showing
+    them with «Техкарты» on (owner 2026-12-11)."""
+
+    from apps.partners.models import PartnerBotSettings
+
+    return connection.hide_short_dishes or PartnerBotSettings.objects.filter(
+        partner_id=connection.partner_id, module_tech_cards_enabled=True,
+    ).exists()
 
 
 def _require_working(connection: PosterConnection) -> None:
@@ -176,7 +234,10 @@ def sync_menu(*, connection_id, user=None) -> SyncReport:
 
     # Network first, outside any transaction.
     try:
-        categories, products = fetch_menu(connection.get_access_token())
+        if recipes_wanted(connection):
+            categories, products = fetch_menu(connection.get_access_token(), recipes=True)
+        else:
+            categories, products = fetch_menu(connection.get_access_token())
     except PosterError as exc:
         message = _("Poster не отдал меню: {reason}", reason=exc.message)
         _remember_error(connection.pk, message)
@@ -197,7 +258,7 @@ def sync_menu(*, connection_id, user=None) -> SyncReport:
             "last_synced_at", "last_error", "last_error_at", "updated_at",
         ])
     report.floor = floor_sync.sync_floor(connection_id=connection.pk)
-    if connection.hide_out_of_stock:
+    if connection.hide_out_of_stock or connection.hide_short_dishes:
         from apps.integrations.poster import stock_sync
 
         try:
@@ -309,7 +370,9 @@ class _MenuWriter:
     def __init__(self, connection: PosterConnection) -> None:
         self.partner_id = connection.partner_id
         self.spot = str(connection.spot_id)
-        self.stock = connection.hide_out_of_stock
+        # What a stock reading hid is remembered while either setting is on;
+        # each of them clears what it hid when it is turned off.
+        self.stock = connection.hide_out_of_stock or connection.hide_short_dishes
         self.report = SyncReport()
         self.refs = _load_refs(self.partner_id)
         self.seen: set = set()
@@ -369,12 +432,12 @@ class _MenuWriter:
         return key, ref, (objects.get(ref.object_id) if ref is not None else None)
 
     def _link(self, key, ref, obj, *, hidden: bool = False, no_discount: bool = False,
-              stock_id: str = "", out: bool | None = None) -> None:
+              stock_id: str = "", out: bool | None = None, recipe: list | None = None) -> None:
         if ref is None:
             self.refs[key] = PosterRef.objects.create(
                 partner_id=self.partner_id, kind=key[0], poster_id=key[1], object_id=obj.pk,
                 hidden_in_poster=hidden, no_discount=no_discount, stock_id=stock_id,
-                out_of_stock=bool(out),
+                out_of_stock=bool(out), recipe=recipe or [],
             )
             return
         values = [("object_id", obj.pk), ("removed_in_poster", False),
@@ -382,6 +445,8 @@ class _MenuWriter:
                   ("stock_id", stock_id)]
         if out is not None:
             values.append(("out_of_stock", out))
+        if recipe is not None:  # None — not read this time: kept
+            values.append(("recipe", recipe))
         changed = []
         for name, value in values:
             if getattr(ref, name) != value:
@@ -621,6 +686,7 @@ class _MenuWriter:
             shown = self._product_shown(row)
             variants = self._variant_rows(product_id, row)
             stock_id, out = "", None  # None: what the stock said of the item last
+            recipe = _recipe(row)
             if row.get("modifications"):
                 priced = [variant for variant in variants if variant.price is not None]
                 on_sale = [variant for variant in priced if variant.visible]
@@ -641,7 +707,8 @@ class _MenuWriter:
                 shown = False
             item = self._item(product_id, name, category, price, _photo(row), shown,
                               no_discount=str(row.get("nodiscount") or "0") == "1",
-                              stock_id=stock_id, out=out)
+                              stock_id=stock_id, out=out, recipe=recipe,
+                              dish=str(row.get("type")) == DISH)
             self._variants(item, variants)
             for entry in row.get("group_modifications") or []:
                 if not isinstance(entry, dict) or _int(entry.get("is_deleted")):
@@ -652,10 +719,11 @@ class _MenuWriter:
         self._groups(groups)
 
     def _item(self, product_id, name, category, price, photo, visible, *, no_discount=False,
-              stock_id="", out=None):
+              stock_id="", out=None, recipe=None, dish=False):
         key, ref, obj = self._linked(Kind.PRODUCT, product_id, self.items)
         if out is None:
-            out = self._out(Kind.PRODUCT, product_id) if stock_id else False
+            # A dish keeps what its ingredients said (step 7).
+            out = self._out(Kind.PRODUCT, product_id) if stock_id or dish else False
         else:
             out = self.stock and out
         if obj is None:
@@ -676,7 +744,7 @@ class _MenuWriter:
                 changed.append("is_available")
             self._save(obj, Kind.PRODUCT, changed)
         self._link(key, ref, obj, hidden=not visible, no_discount=no_discount,
-                   stock_id=stock_id, out=out)
+                   stock_id=stock_id, out=out, recipe=recipe)
         return obj
 
     def _variants(self, item, variants: list[_Variant]) -> None:

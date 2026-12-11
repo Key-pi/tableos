@@ -132,6 +132,17 @@ class PosterConnection(PartnerBoundModel):
             "Включайте, если ведёте склад в Poster."
         ),
     )
+    # Dishes by Poster's stock of their ingredients (warehouse step 7, owner
+    # 2026-12-11, ``stock_sync.py``): apart from the goods, off by default.
+    hide_short_dishes = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Скрывать блюда, когда на складе Poster не хватает ингредиента"),
+        help_text=_lazy(
+            "Блюдо по техкарте Poster гость не видит, пока какого-то ингредиента (или "
+            "полуфабриката) на складе точки меньше, чем нужно на порцию. Включайте, если ведёте "
+            "в Poster склад ингредиентов."
+        ),
+    )
     stock_synced_at = models.DateTimeField(
         null=True, blank=True, verbose_name=_lazy("Склад Poster прочитан"),
     )
@@ -285,6 +296,11 @@ class PosterRef(PartnerBoundModel):
         max_length=32, blank=True, verbose_name=_lazy("ID на складе Poster"),
     )
     out_of_stock = models.BooleanField(default=False, verbose_name=_lazy("Нет на складе Poster"))
+    # A dish's tech card in Poster (warehouse step 7, owner 2026-12-11), read
+    # with the menu when it is wanted (``menu_sync.fetch_menu``): what one
+    # portion takes — [{"id", "name", "netto", "unit", "stock_unit", "prepack",
+    # "cost"}], ``netto`` in ``unit``, ``cost`` in kopecks, as Poster gives.
+    recipe = models.JSONField(default=list, blank=True, verbose_name=_lazy("Техкарта Poster"))
 
     class Meta:
         verbose_name = _lazy("соответствие Poster")

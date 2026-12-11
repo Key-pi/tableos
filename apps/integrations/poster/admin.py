@@ -41,7 +41,7 @@ from apps.integrations.poster.services import (
     set_table_accept,
     start_connection,
 )
-from apps.integrations.poster.stock_sync import set_stock_mode
+from apps.integrations.poster.stock_sync import set_dish_mode, set_stock_mode
 from apps.integrations.poster.views import bring_menu
 from apps.users.constants import AdminSection
 from core.admin_mixins import ObjectAction, ObjectActionsMixin, ScopedAdminMixin
@@ -94,6 +94,7 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
         "menu_changed_at",
         "menu_mode",
         "hide_out_of_stock",
+        "hide_short_dishes",
         "stock_synced_at",
         "table_accept",
         "table_waiter_label",
@@ -118,6 +119,7 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
         "menu_changed_at",
         "menu_mode",
         "hide_out_of_stock",
+        "hide_short_dishes",
         "stock_synced_at",
         "table_accept",
         "table_waiter_label",
@@ -259,6 +261,7 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
             actions.append(self._menu_mode_action(obj))
         if obj.status == PosterConnection.Status.ACTIVE:
             actions.append(self._stock_action(obj))
+            actions.append(self._dish_action(obj))
         if obj.status == PosterConnection.Status.ACTIVE and tables_on(obj.partner_id):
             actions.extend(self._table_actions(obj))
         if obj.status != PosterConnection.Status.DISCONNECTED:
@@ -321,6 +324,30 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
                 "увидит, пока их снова не станет; блюда по техкарте — как раньше. Остаток "
                 "Botera у позиций из Poster перестанет учитываться — его ведёт Poster. "
                 "Включайте, если ведёте склад в Poster. Включить?"
+            ),
+        )
+
+    @staticmethod
+    def _dish_action(obj) -> ObjectAction:
+        """Dishes by Poster's stock of their ingredients (warehouse step 7)."""
+
+        if obj.hide_short_dishes:
+            return ObjectAction(
+                code="dishes:off",
+                label=_("Не скрывать блюда по ингредиентам Poster"),
+                icon="restaurant",
+                confirm=_("Блюда, которые скрыла нехватка ингредиентов, снова будут в "
+                          "продаже. Не скрывать?"),
+            )
+        return ObjectAction(
+            code="dishes:on",
+            label=_("Скрывать блюда, когда на складе Poster не хватает ингредиента"),
+            icon="no_meals",
+            confirm=_(
+                "Блюдо по техкарте Poster гость не увидит, пока какого-то ингредиента или "
+                "полуфабриката на складе точки меньше, чем нужно на порцию. Склад ведёт "
+                "Poster, Botera только читает. Включайте, если ведёте в Poster склад "
+                "ингредиентов. Включить?"
             ),
         )
 
@@ -392,6 +419,17 @@ class PosterConnectionAdmin(ObjectActionsMixin, ScopedAdminMixin):
                     "меню и через минуту после изменений в Poster."
                 )
             return _("Склад Poster больше не скрывает позиции.")
+        if code in ("dishes:on", "dishes:off"):
+            connection = set_dish_mode(
+                connection_id=obj.pk, user=request.user, on=code == "dishes:on",
+            )
+            if connection.hide_short_dishes:
+                return _(
+                    "Блюда скрываются, когда на складе Poster не хватает ингредиента на "
+                    "порцию. Меню с техкартами и склад читаются сейчас и после изменений в "
+                    "Poster."
+                )
+            return _("Блюда больше не скрываются по ингредиентам Poster.")
         if code.startswith("menu:"):
             connection = set_menu_mode(
                 connection_id=obj.pk, user=request.user, mode=code.removeprefix("menu:"),

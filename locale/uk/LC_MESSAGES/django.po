@@ -2849,6 +2849,22 @@ msgid "Товары Poster и их размеры с остатком 0 и ме�
 msgstr "Товари Poster та їхні розміри із залишком 0 і менше на складі точки гість не побачить, доки їх знову не стане; страви за техкартою — як раніше. Залишок Botera у позицій з Poster перестане враховуватися — його веде Poster. Вмикайте, якщо ведете склад у Poster. Увімкнути?"
 
 #: apps/integrations/poster/admin.py
+msgid "Не скрывать блюда по ингредиентам Poster"
+msgstr "Не приховувати страви за інгредієнтами Poster"
+
+#: apps/integrations/poster/admin.py
+msgid "Блюда, которые скрыла нехватка ингредиентов, снова будут в продаже. Не скрывать?"
+msgstr "Страви, які приховала нестача інгредієнтів, знову будуть у продажу. Не приховувати?"
+
+#: apps/integrations/poster/admin.py apps/integrations/poster/models.py
+msgid "Скрывать блюда, когда на складе Poster не хватает ингредиента"
+msgstr "Приховувати страви, коли на складі Poster бракує інгредієнта"
+
+#: apps/integrations/poster/admin.py
+msgid "Блюдо по техкарте Poster гость не увидит, пока какого-то ингредиента или полуфабриката на складе точки меньше, чем нужно на порцию. Склад ведёт Poster, Botera только читает. Включайте, если ведёте в Poster склад ингредиентов. Включить?"
+msgstr "Страву за техкартою Poster гість не побачить, доки якогось інгредієнта чи напівфабрикату на складі точки менше, ніж потрібно на порцію. Склад веде Poster, Botera лише читає. Вмикайте, якщо ведете в Poster склад інгредієнтів. Увімкнути?"
+
+#: apps/integrations/poster/admin.py
 msgid "Заказ со стола — ждёт «Прийняти»"
 msgstr "Замовлення зі столу — чекає «Прийняти»"
 
@@ -2891,6 +2907,14 @@ msgstr "Склад Poster увімкнено: товари без залишку
 #: apps/integrations/poster/admin.py
 msgid "Склад Poster больше не скрывает позиции."
 msgstr "Склад Poster більше не приховує позиції."
+
+#: apps/integrations/poster/admin.py
+msgid "Блюда скрываются, когда на складе Poster не хватает ингредиента на порцию. Меню с техкартами и склад читаются сейчас и после изменений в Poster."
+msgstr "Страви приховуються, коли на складі Poster бракує інгредієнта на порцію. Меню з техкартами і склад читаються зараз і після змін у Poster."
+
+#: apps/integrations/poster/admin.py
+msgid "Блюда больше не скрываются по ингредиентам Poster."
+msgstr "Страви більше не приховуються за інгредієнтами Poster."
 
 #: apps/integrations/poster/admin.py
 msgid "Меню в боте: {mode}."
@@ -3085,6 +3109,10 @@ msgid "Товары Poster и их размеры с остатком 0 и ме�
 msgstr "Товари Poster та їхні розміри із залишком 0 і менше гість не бачить, доки їх знову не стане на складі точки. Страви за техкартою — як раніше, приховуванням у Poster. Вмикайте, якщо ведете склад у Poster."
 
 #: apps/integrations/poster/models.py
+msgid "Блюдо по техкарте Poster гость не видит, пока какого-то ингредиента (или полуфабриката) на складе точки меньше, чем нужно на порцию. Включайте, если ведёте в Poster склад ингредиентов."
+msgstr "Страву за техкартою Poster гість не бачить, доки якогось інгредієнта (або напівфабрикату) на складі точки менше, ніж потрібно на порцію. Вмикайте, якщо ведете в Poster склад інгредієнтів."
+
+#: apps/integrations/poster/models.py
 msgid "Склад Poster прочитан"
 msgstr "Склад Poster прочитано"
 
@@ -3211,6 +3239,10 @@ msgstr "ID на складі Poster"
 #: apps/integrations/poster/models.py
 msgid "Нет на складе Poster"
 msgstr "Немає на складі Poster"
+
+#: apps/integrations/poster/models.py apps/menu/admin.py
+msgid "Техкарта Poster"
+msgstr "Техкарта Poster"
 
 #: apps/integrations/poster/models.py
 msgid "соответствие Poster"
@@ -3795,6 +3827,18 @@ msgstr "З Poster"
 #: apps/menu/admin.py
 msgid "Стоп-лист"
 msgstr "Стоп-лист"
+
+#: apps/menu/admin.py
+msgid "{name} — {netto} {unit} (полуфабрикат)"
+msgstr "{name} — {netto} {unit} (напівфабрикат)"
+
+#: apps/menu/admin.py
+msgid "{name} — {netto} {unit}"
+msgstr "{name} — {netto} {unit}"
+
+#: apps/menu/admin.py
+msgid "Себестоимость по Poster: {cost} грн"
+msgstr "Собівартість за Poster: {cost} грн"
 
 #: apps/menu/admin.py apps/orders/models.py
 msgid "Позиция меню"
