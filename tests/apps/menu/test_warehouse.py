@@ -209,7 +209,8 @@ class WarehouseAdminTests(WarehouseFixture):
         )
         groups = {str(group.get("title", "")) for group in
                   self.client.get(reverse("admin:index")).context["sidebar_navigation"]}
-        self.assertEqual(groups - {""}, {"Склад"})  # "" — the start page
+        # "" — the start page; «Отчёты» — the warehouse reports (step 6).
+        self.assertEqual(groups - {""}, {"Склад", "Отчёты"})
 
     def test_the_pages_follow_the_module(self):
         self.client.force_login(self.owner)

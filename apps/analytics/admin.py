@@ -1,14 +1,18 @@
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
 from django.template.response import TemplateResponse
+from django.urls import path
 from django.utils import timezone
 
 from apps.analytics.models import PartnerDailyMetric, SourceVisit, SystemSnapshot, TrafficSource
-from apps.partners.models import Partner
+from apps.menu.warehouse import shown
+from apps.partners.models import Partner, PartnerBotSettings
 from apps.partners.networks import bot_for_partner, network_bot
 from apps.users.constants import AdminSection
 from core.admin_mixins import ScopedAdminMixin
@@ -16,8 +20,224 @@ from core.i18n import _
 from core.i18n import gettext_lazy as _lazy
 
 
+class StockReportsMixin:
+    """The warehouse reports in «Отчёты» (step 6, PQ-064, owner 2026-12-10):
+    the margin by item needs «Аналитика» (it shows money), the flow, losses
+    and what to buy — «Склад»; all of them — the module «Склад» of the venue.
+    Read only: ``apps/analytics/stock_reports.py``, ``apps/menu/stock_reports.py``."""
+
+    REPORTS = ("margin", "stock_flow", "stock_losses", "stock_purchase")
+
+    def get_urls(self):
+        reports = [
+            path(f"{name.replace('_', '-')}/", self.admin_site.admin_view(getattr(self, name)),
+                 name=f"analytics_partnerdailymetric_{name}")
+            for name in self.REPORTS
+        ]
+        return [*reports, *super().get_urls()]
+
+    # --- who, which venue, which days ---
+
+    def _venue(self, request, *, may) -> Partner:
+        if not may:
+            raise PermissionDenied
+        if self.is_platform_admin(request):
+            chosen = request.GET.get("partner") or None
+            venue = (Partner.objects.filter(id=chosen).first() if chosen
+                     else Partner.objects.order_by("name").first())
+        else:
+            venue = Partner.objects.filter(id=self.get_partner_scope_id(request)).first()
+            if venue is None or not PartnerBotSettings.objects.filter(
+                partner=venue, module_stock_enabled=True
+            ).exists():
+                raise PermissionDenied
+        if venue is None:
+            raise PermissionDenied
+        return venue
+
+    @staticmethod
+    def _days(request, venue) -> tuple[date, date]:
+        today = timezone.now().astimezone(ZoneInfo(venue.timezone)).date()
+        try:
+            first = date.fromisoformat(request.GET.get("start", ""))
+            last = date.fromisoformat(request.GET.get("end", ""))
+        except ValueError:
+            return today - timedelta(days=6), today
+        if first > last or (last - first).days > 366:
+            return today - timedelta(days=6), today
+        return first, last
+
+    @staticmethod
+    def _bounds(venue, first: date, last: date):
+        zone = ZoneInfo(venue.timezone)
+        start = datetime.combine(first, time.min, tzinfo=zone)
+        return start, datetime.combine(last + timedelta(days=1), time.min, tzinfo=zone)
+
+    def _page(self, request, venue, *, title, intro, columns, rows, total=None, notes=(),
+              period=True):
+        today = timezone.now().astimezone(ZoneInfo(venue.timezone)).date()
+        first, last = self._days(request, venue)
+        presets = (
+            (_("Сегодня"), today, today),
+            (_("7 дней"), today - timedelta(days=6), today),
+            (_("30 дней"), today - timedelta(days=29), today),
+            (_("Этот месяц"), today.replace(day=1), today),
+        )
+        context = {
+            **self.admin_site.each_context(request),
+            "title": title,
+            "intro": intro,
+            "columns": columns,
+            "rows": rows,
+            "total": total,
+            "notes": [note for note in notes if note],
+            "period": period,
+            "first": first,
+            "last": last,
+            "presets": [(label, start.isoformat(), end.isoformat(),
+                         start == first and end == last) for label, start, end in presets],
+            "venue": venue,
+            "venues": (Partner.objects.order_by("name")
+                       if self.is_platform_admin(request) else None),
+        }
+        return TemplateResponse(request, "admin/analytics/stock_report.html", context)
+
+    def _may_see_stock(self, request) -> bool:
+        from apps.menu.models import StockMovement
+
+        stock_admin = self.admin_site._registry.get(StockMovement)
+        return stock_admin is not None and stock_admin.has_view_permission(request)
+
+    # --- the four reports ---
+
+    def margin(self, request):
+        from apps.analytics.stock_reports import margin
+
+        venue = self._venue(request, may=self.has_view_permission(request))
+        rows, totals = margin(venue.id, *self._bounds(venue, *self._days(request, venue)))
+        lines = [[
+            row.name, row.quantity, money(row.revenue), money(row.cost), money(row.margin),
+            percent(row.margin_share),
+        ] for row in rows]
+        return self._page(
+            request, venue, title=_("Маржа по позициям"),
+            intro=_("Оплаченные за период заказы, по ценам строк — без скидок счёта и бонусов. "
+                    "Себестоимость — то, что заказ списал со склада, по ценам на момент "
+                    "продажи. Возврат за период вычитает свою выручку и то, что вернулось на "
+                    "склад."),
+            columns=[(_("Позиция"), "left"), (_("Продано"), "right"), (_("Выручка"), "right"),
+                     (_("Себестоимость"), "right"), (_("Маржа"), "right"),
+                     (_("Маржа, %"), "right")],
+            rows=lines,
+            total=[_("Итого"), "", money(totals.revenue), money(totals.cost),
+                   money(totals.margin), percent(totals.margin_share)] if rows else None,
+            notes=[
+                _("Позиции без себестоимости (без остатка и без техкарты) — без маржи; в "
+                  "итоге маржа считается по {revenue} выручки позиций с себестоимостью.",
+                  revenue=money(totals.counted_revenue))
+                if totals.counted_revenue != totals.revenue else "",
+                _("У {count} списаний нет себестоимости — они были до отчётов склада.",
+                  count=totals.unknown) if totals.unknown else "",
+            ],
+        )
+
+    def stock_flow(self, request):
+        from apps.menu.stock_reports import flow
+
+        venue = self._venue(request, may=self._may_see_stock(request))
+        rows = flow(venue.id, *self._bounds(venue, *self._days(request, venue)))
+        groups = ("receipt", "sales", "write_off", "production", "counts")
+        lines = [[
+            row.stock.name,
+            *(amount(part, row.stock) for part in (
+                row.opening, *(row.moves[group] for group in groups), row.closing
+            )),
+        ] for row in rows]
+        return self._page(
+            request, venue, title=_("Движение по складу"),
+            intro=_("Каждый товар склада за период: было, что его изменило и стало — в его "
+                    "единице и в деньгах (движения — по себестоимости их момента, остаток — по "
+                    "средней). Продажи — за вычетом отмен и возвратов на склад."),
+            columns=[(_("Товар"), "left"), (_("Было"), "right"), (_("Приход"), "right"),
+                     (_("Продажи"), "right"), (_("Списания"), "right"),
+                     (_("Приготовление"), "right"), (_("Инвентаризация"), "right"),
+                     (_("Стало"), "right")],
+            rows=lines,
+        )
+
+    LOSS_KINDS = {
+        "shortage": _lazy("Недостача (инвентаризация)"),
+        "surplus": _lazy("Излишек (инвентаризация)"),
+    }
+
+    def stock_losses(self, request):
+        from apps.menu.models import StockDocument
+        from apps.menu.stock_reports import losses
+
+        venue = self._venue(request, may=self._may_see_stock(request))
+        rows, totals = losses(venue.id, *self._bounds(venue, *self._days(request, venue)))
+        kinds = {**dict(StockDocument.WriteOffReason.choices), **self.LOSS_KINDS}
+        lines = [[str(kinds.get(row.kind, row.kind)), row.stock.name,
+                  quantity(row.quantity, row.stock), money(row.value)] for row in rows]
+        lost = sum((value for kind, value in totals.items() if kind != "surplus"), Decimal(0))
+        return self._page(
+            request, venue, title=_("Потери"),
+            intro=_("Списания по причинам и недостачи инвентаризаций и пересчётов за период — "
+                    "по себестоимости их момента. Излишки — отдельной строкой, из потерь не "
+                    "вычитаются."),
+            columns=[(_("Причина"), "left"), (_("Товар"), "left"), (_("Количество"), "right"),
+                     (_("Сумма"), "right")],
+            rows=lines,
+            total=[_("Итого потерь"), "", "", money(lost)] if rows else None,
+            notes=[_("{kind}: {value}", kind=kinds.get(kind, kind), value=money(value))
+                   for kind, value in totals.items()],
+        )
+
+    def stock_purchase(self, request):
+        from apps.menu.stock_reports import USE_DAYS, to_buy
+
+        venue = self._venue(request, may=self._may_see_stock(request))
+        rows = to_buy(venue.id, now=timezone.now())
+        lines = [[
+            row.stock.name + (_(" — полуфабрикат, приготовить") if row.semi_finished else ""),
+            quantity(row.quantity, row.stock), quantity(row.low_level, row.stock),
+            quantity(row.per_day, row.stock), "—" if row.days_left is None else
+            shown(row.days_left), money(row.last_price),
+        ] for row in rows]
+        return self._page(
+            request, venue, title=_("Что закупить"), period=False,
+            intro=_("Товары на пороге «Осталось мало» и ниже. Расход в день — за последние {days} "
+                    "дней (продажи, списания и приготовления); «хватит на» — сколько дней "
+                    "продержится остаток при таком расходе.", days=USE_DAYS),
+            columns=[(_("Товар"), "left"), (_("Остаток"), "right"), (_("Порог"), "right"),
+                     (_("Расход в день"), "right"), (_("Хватит на, дней"), "right"),
+                     (_("Последняя цена закупки"), "right")],
+            rows=lines,
+        )
+
+
+def money(value) -> str:
+    return "—" if value is None else f"{Decimal(value).quantize(Decimal('0.01'))}"
+
+
+def percent(value) -> str:
+    return "—" if value is None else f"{value}%"
+
+
+def quantity(value, stock) -> str:
+    return "—" if value is None else f"{shown(value)} {stock.get_unit_display()}"
+
+
+def amount(part, stock) -> str:
+    """A quantity and its money in one cell; nothing for nothing."""
+
+    if not part.quantity and not part.value:
+        return ""
+    return f"{quantity(part.quantity, stock)} · {money(part.value)}"
+
+
 @admin.register(PartnerDailyMetric)
-class PartnerDailyMetricAdmin(ScopedAdminMixin):
+class PartnerDailyMetricAdmin(StockReportsMixin, ScopedAdminMixin):
     admin_section = AdminSection.ANALYTICS
     allow_partner_add = False
     allow_partner_delete = False
