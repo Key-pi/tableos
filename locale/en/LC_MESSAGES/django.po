@@ -3656,6 +3656,10 @@ msgstr "Stop list"
 msgid "Позиция меню"
 msgstr "Menu item"
 
+#: apps/menu/admin.py apps/menu/models.py
+msgid "Полуфабрикат"
+msgstr "Semi-finished"
+
 #: apps/menu/admin.py
 msgid "Фактически"
 msgstr "Actual"
@@ -3685,16 +3689,28 @@ msgid "Документ проведён, остатки изменились."
 msgstr "Document posted, stock levels changed."
 
 #: apps/menu/admin.py
+msgid "Сколько приготовили"
+msgstr "Amount made"
+
+#: apps/menu/admin.py
 msgid "Вариант — другой позиции."
 msgstr "The variant belongs to another item."
 
 #: apps/menu/admin.py
-msgid "Техкарта — для позиции или варианта, или для добавки."
-msgstr "A tech card is for an item or a variant, or for an add-on."
+msgid "Техкарта — для позиции или варианта, для добавки или для полуфабриката: выберите что-то одно."
+msgstr "A tech card is for an item or variant, an add-on or a semi-finished product: choose one."
 
 #: apps/menu/admin.py
-msgid "Выберите позицию, вариант или добавку."
-msgstr "Choose an item, a variant or an add-on."
+msgid "Выберите позицию, вариант, добавку или полуфабрикат."
+msgstr "Choose an item, variant, add-on or semi-finished product."
+
+#: apps/menu/admin.py
+msgid "Укажите выход партии — сколько полуфабриката получается из этого состава."
+msgstr "Enter the batch yield — how much semi-finished product these ingredients make."
+
+#: apps/menu/admin.py apps/menu/warehouse.py
+msgid "«{name}» считается в штуках — без дробей."
+msgstr "«{name}» is counted in pieces — no fractions."
 
 #: apps/menu/admin.py apps/partners/models.py
 msgid "Для чего"
@@ -3719,6 +3735,10 @@ msgstr "Cost and markup"
 #: apps/menu/admin.py
 msgid "Сохраните техкарту — здесь появится себестоимость порции."
 msgstr "Save the tech card to see the cost of a portion here."
+
+#: apps/menu/admin.py
+msgid "Себестоимость партии {cost}, выход {output} {unit}, единица {each}."
+msgstr "Batch cost {cost}, yield {output} {unit}, per unit {each}."
 
 #: apps/menu/admin.py
 msgid "Себестоимость {cost}, цена {price}, наценка {markup}, доля себестоимости в цене {share}."
@@ -4240,6 +4260,10 @@ msgstr "Receipt"
 msgid "Инвентаризация"
 msgstr "Stocktake"
 
+#: apps/menu/models.py
+msgid "Приготовление"
+msgstr "Production"
+
 #: apps/menu/models.py apps/users/models.py
 msgid "Изменение"
 msgstr "Change"
@@ -4325,6 +4349,14 @@ msgid "Инвентаризации"
 msgstr "Stocktakes"
 
 #: apps/menu/models.py
+msgid "приготовление"
+msgstr "production"
+
+#: apps/menu/models.py
+msgid "Приготовления"
+msgstr "Production"
+
+#: apps/menu/models.py
 msgid "Цена закупки"
 msgstr "Purchase price"
 
@@ -4353,6 +4385,18 @@ msgid "Прибавляется к порции, когда гость её вы
 msgstr "Added to the portion when the guest chose it."
 
 #: apps/menu/models.py
+msgid "Товар склада, который готовят заранее: соус, тесто, смесь. Состав — на одну партию."
+msgstr "A stock item made in advance: a sauce, dough, a mix. Ingredients are for one batch."
+
+#: apps/menu/models.py
+msgid "Выход партии"
+msgstr "Batch yield"
+
+#: apps/menu/models.py
+msgid "Сколько полуфабриката получается из этого состава, в его единице."
+msgstr "How much semi-finished product these ingredients make, in its unit."
+
+#: apps/menu/models.py
 msgid "Как готовить"
 msgstr "How to make it"
 
@@ -4377,12 +4421,8 @@ msgid "Ингредиент"
 msgstr "Ingredient"
 
 #: apps/menu/models.py
-msgid "На порцию"
-msgstr "Per portion"
-
-#: apps/menu/models.py
-msgid "В единице ингредиента: г, мл, шт."
-msgstr "In the ingredient's unit: g, ml, pcs."
+msgid "На порцию; у полуфабриката — на партию. В единице ингредиента: г, мл, шт."
+msgstr "Per portion; for a semi-finished product — per batch. In the ingredient's unit: g, ml, pcs."
 
 #: apps/menu/models.py
 msgid "ингредиент техкарты"
@@ -4452,6 +4492,14 @@ msgstr "First turn on «Track stock» for the item."
 msgid "Позиция не найдена."
 msgstr "Item not found."
 
+#: apps/menu/tech_cards.py
+msgid "Полуфабрикат «{name}» не может состоять сам из себя."
+msgstr "Semi-finished «{name}» cannot be made of itself."
+
+#: apps/menu/tech_cards.py
+msgid "Полуфабрикат «{name}» не может состоять сам из себя: «{part}» уже сделан из него."
+msgstr "Semi-finished «{name}» cannot be made of itself: «{part}» is already made of it."
+
 #: apps/menu/translations.py
 msgid "Переводы — словарь по языкам."
 msgstr "Translations are a dictionary by language."
@@ -4481,16 +4529,16 @@ msgid "«{name}»: количество должно быть больше ну�
 msgstr "«{name}»: the quantity must be above zero."
 
 #: apps/menu/warehouse.py
-msgid "«{name}» считается в штуках — без дробей."
-msgstr "«{name}» is counted in pieces — no fractions."
-
-#: apps/menu/warehouse.py
 msgid "«{name}»: укажите цену закупки."
 msgstr "«{name}»: enter the purchase price."
 
 #: apps/menu/warehouse.py
 msgid "«{name}» — в двух строках: оставьте одну."
 msgstr "«{name}» is on two lines: keep one."
+
+#: apps/menu/warehouse.py
+msgid "«{name}» — не полуфабрикат: у него нет техкарты. Добавьте её в «Техкартах»."
+msgstr "«{name}» is not semi-finished: it has no tech card. Add one in «Tech cards»."
 
 #: apps/menu/warehouse.py
 msgid "Документ не найден."

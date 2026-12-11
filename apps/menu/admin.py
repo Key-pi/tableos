@@ -35,6 +35,7 @@ from apps.menu.models import (
     StockInventory,
     StockItem,
     StockMovement,
+    StockProduction,
     StockReceipt,
     StockWriteOff,
     TechCard,
@@ -42,7 +43,7 @@ from apps.menu.models import (
 )
 from apps.menu.options import options_on
 from apps.menu.stock import choose_stock_item, count_stock, ensure_stock_items, left
-from apps.menu.tech_cards import card_costing
+from apps.menu.tech_cards import TechCardError, batch_costing, card_costing, check_ingredient
 from apps.menu.translations import fields_of, set_translation, translation_languages
 from apps.menu.warehouse import WarehouseError, post_document, shown
 from apps.orders.kitchen import missing_screen_warnings
@@ -820,7 +821,8 @@ class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
     pieces. «Осталось мало» is each one's own (step 2)."""
 
     admin_section = AdminSection.WAREHOUSE
-    list_display = ("name", "unit", "left", "low_level", "cost", "price", "menu_row", "partner")
+    list_display = ("name", "unit", "left", "low_level", "cost", "price", "menu_row",
+                    "semi_finished", "partner")
     list_filter = ("partner", StockItemStateFilter, "unit")
     search_fields = ("name",)
     fields = ("partner", "name", "unit", "low_level", "price", "left", "cost", "menu_row")
@@ -828,7 +830,7 @@ class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related(
-            "menu_items", "menu_variants__item"
+            "menu_items", "menu_variants__item", "recipes"
         )
 
     def get_readonly_fields(self, request, obj=None):
@@ -852,6 +854,11 @@ class StockItemAdmin(VenueFormMixin, ScopedAdminMixin):
     @admin.display(description=_lazy("Позиция меню"))
     def menu_row(self, obj):
         return "; ".join(self._menu_rows(obj)) or "—"
+
+    @admin.display(description=_lazy("Полуфабрикат"), boolean=True)
+    def semi_finished(self, obj):
+        # Step 5: a stock item with its own card is made in «Приготовлениях».
+        return bool(obj.recipes.all())
 
 
 class StockLineInline(SectionInlineMixin, TabularInline):
@@ -991,12 +998,55 @@ class StockInventoryAdmin(StockDocumentAdmin):
     inlines = [InventoryLineInline]
 
 
+class ProductionLineInline(StockLineInline):
+    """Only the venue's semi-finished goods: the stock items with a card."""
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "stock_item":
+            field.queryset = field.queryset.filter(recipes__isnull=False)
+        return field
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "quantity":
+            field.label = _("Сколько приготовили")
+        elif db_field.name == "stock_item":
+            field.label = _("Полуфабрикат")
+        return field
+
+
+@admin.register(StockProduction)
+class StockProductionAdmin(StockDocumentAdmin):
+    """«Приготовления» (warehouse step 5): semi-finished goods made in
+    advance; posting writes off what they are made of by their cards."""
+
+    search_fields = ("comment", "lines__stock_item__name")
+    inlines = [ProductionLineInline]
+
+
 # --- «Техкарты» (warehouse step 3, PQ-064) -----------------------------------
+
+
+class TechCardLineFormSet(BaseInlineFormSet):
+    """A semi-finished one is never made of itself (step 5)."""
+
+    def clean(self):
+        super().clean()
+        for form in self.forms:
+            data = getattr(form, "cleaned_data", None) or {}
+            if data.get("DELETE") or data.get("stock_item") is None:
+                continue
+            try:
+                check_ingredient(self.instance, data["stock_item"])
+            except TechCardError as error:
+                form.add_error("stock_item", str(error))
 
 
 class TechCardLineInline(SectionInlineMixin, TabularInline):
     admin_section = AdminSection.MENU
     model = TechCardLine
+    formset = TechCardLineFormSet
     fields = ("stock_item", "amount", "sort_order")
     extra = 1
 
@@ -1012,19 +1062,33 @@ class TechCardLineInline(SectionInlineMixin, TabularInline):
 class TechCardForm(forms.ModelForm):
     class Meta:
         model = TechCard
-        fields = ("partner", "item", "variant", "modifier", "comment")
+        fields = ("partner", "item", "variant", "modifier", "product", "output", "comment")
 
     def clean(self):
         data = super().clean()
-        item, variant, modifier = (data.get(name) for name in ("item", "variant", "modifier"))
+        item, variant, modifier, product = (
+            data.get(name) for name in ("item", "variant", "modifier", "product")
+        )
         if variant is not None:
             if item is not None and item != variant.item:
                 raise forms.ValidationError(_("Вариант — другой позиции."))
             data["item"] = self.instance.item = variant.item
-        if modifier is not None and (data.get("item") or variant):
-            raise forms.ValidationError(_("Техкарта — для позиции или варианта, или для добавки."))
-        if modifier is None and data.get("item") is None:
-            raise forms.ValidationError(_("Выберите позицию, вариант или добавку."))
+        targets = [target for target in (data.get("item"), modifier, product) if target]
+        if len(targets) > 1:
+            raise forms.ValidationError(_(
+                "Техкарта — для позиции или варианта, для добавки или для полуфабриката: "
+                "выберите что-то одно."
+            ))
+        if not targets:
+            raise forms.ValidationError(_("Выберите позицию, вариант, добавку или полуфабрикат."))
+        if product is None:
+            data["output"] = self.instance.output = None
+        elif data.get("output") is None:
+            self.add_error("output", _("Укажите выход партии — сколько полуфабриката "
+                                       "получается из этого состава."))
+        elif product.unit == StockItem.Unit.PIECE and data["output"] != int(data["output"]):
+            self.add_error("output", _("«{name}» считается в штуках — без дробей.",
+                                       name=product.name))
         return data
 
 
@@ -1038,27 +1102,30 @@ class TechCardAdmin(VenueFormMixin, ScopedAdminMixin):
     form = TechCardForm
     list_display = ("target", "lines_count", "cost", "price", "markup", "partner")
     list_filter = ("partner",)
-    search_fields = ("item__name", "variant__name", "modifier__name")
-    fields = ("partner", "item", "variant", "modifier", "comment", "costing_view")
+    search_fields = ("item__name", "variant__name", "modifier__name", "product__name")
+    fields = ("partner", "item", "variant", "modifier", "product", "output", "comment",
+              "costing_view")
     readonly_fields = ("costing_view",)
     inlines = [TechCardLineInline]
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related(
-            "item", "variant__item", "modifier__group"
+            "item", "variant__item", "modifier__group", "product"
         ).annotate(lines_total=Count("lines"))
 
     def _costing(self, obj):
         cached = getattr(obj, "_costing", None)
         if cached is None:
-            cached = obj._costing = card_costing(obj, stock_on=stock_levels.stock_on(
-                obj.partner_id
-            ))
+            stock_on = stock_levels.stock_on(obj.partner_id)
+            cached = obj._costing = (
+                batch_costing(obj, stock_on=stock_on) if obj.product_id
+                else card_costing(obj, stock_on=stock_on)
+            )
         return cached
 
     @admin.display(description=_lazy("Для чего"))
     def target(self, obj):
-        return obj.modifier or obj.variant or obj.item
+        return obj.product or obj.modifier or obj.variant or obj.item
 
     @admin.display(description=_lazy("Ингредиентов"), ordering="lines_total")
     def lines_count(self, obj):
@@ -1070,17 +1137,24 @@ class TechCardAdmin(VenueFormMixin, ScopedAdminMixin):
 
     @admin.display(description=_lazy("Цена"))
     def price(self, obj):
-        return self._costing(obj).price
+        return "—" if obj.product_id else self._costing(obj).price
 
     @admin.display(description=_lazy("Наценка"))
     def markup(self, obj):
-        markup = self._costing(obj).markup
+        markup = None if obj.product_id else self._costing(obj).markup
         return "—" if markup is None else f"{markup}%"
 
     @admin.display(description=_lazy("Себестоимость и наценка"))
     def costing_view(self, obj):
         if obj is None or obj.pk is None:
             return _("Сохраните техкарту — здесь появится себестоимость порции.")
+        if obj.product_id:
+            batch = self._costing(obj)
+            return _(
+                "Себестоимость партии {cost}, выход {output} {unit}, единица {each}.",
+                cost=batch.cost, output=shown(batch.output),
+                unit=obj.product.get_unit_display(), each=batch.unit,
+            )
         costing = self._costing(obj)
         share = "—" if costing.cost_share is None else f"{costing.cost_share}%"
         return _(
