@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+{% load botera_i18n %}
+{% block content %}
+<div class="px-4">
+  {% if venues is not None %}
+    <form method="get" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center;">
+      <label for="payroll-venue">{% tr "Заведение" %}</label>
+      <select id="payroll-venue" name="partner" onchange="this.form.submit()">
+        {% for item in venues %}<option value="{{ item.id }}"{% if item.id == venue.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+      </select>
+    </form>
+  {% endif %}
+  <form method="get" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px;">
+    {% if venues is not None %}<input type="hidden" name="partner" value="{{ venue.id }}">{% endif %}
+    <label>{% tr "С" %} <input type="date" name="from" value="{{ first|date:'Y-m-d' }}"></label>
+    <label>{% tr "По" %} <input type="date" name="to" value="{{ last|date:'Y-m-d' }}"></label>
+    <button type="submit" class="border rounded-md px-3 py-1">{% tr "Показать" %}</button>
+    {% for item in quick %}<a href="{{ item.url }}">{{ item.label }}</a>{% endfor %}
+    <a href="{{ file_url }}" style="margin-left: auto;">{% tr "Скачать в Excel" %}</a>
+  </form>
+  <p><strong>{{ first|date:"d.m.Y" }} – {{ last|date:"d.m.Y" }}</strong></p>
+  {% if rows %}
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; min-width: 860px;">
+        <thead>
+          <tr>{% for column in columns %}<th style="text-align: {% if forloop.first %}left{% else %}right{% endif %}; padding: 6px 8px;">{{ column }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr style="border-top: 1px solid rgba(128,128,128,.25);">
+              {% for cell in row.cells %}
+                <td style="padding: 6px 8px; {% if forloop.first %}text-align: left;{% else %}text-align: right; font-variant-numeric: tabular-nums;{% endif %}{% if forloop.last %} font-weight: 600;{% endif %}">{{ cell }}{% if forloop.first and row.open_marks %}<div style="font-size: 12px; color: #b45309;">{% tr "на смене — эта отметка ещё не посчитана" %}</div>{% endif %}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+          <tr style="border-top: 2px solid rgba(128,128,128,.5); font-weight: 600;">
+            {% for cell in totals %}<td style="padding: 6px 8px; text-align: {% if forloop.first %}left{% else %}right; font-variant-numeric: tabular-nums{% endif %};">{{ cell }}</td>{% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>{% tr "Сотрудников пока нет — пригласите их в «Персонал» → «Приглашения сотрудников»." %}</p>
+  {% endif %}
+  <p style="margin-top: 12px; color: var(--color-base-500, #888);">{% tr "Часы — по закрытым отметкам табеля после исправлений, ночная смена — в день начала. Процент — с оплат деньгами, которые провёл сам сотрудник (без бонусов). Возврат вычитается у того, кому за эту оплату начислился процент, — в периоде, когда сделан возврат. Ставка и процент — из карточки сотрудника." %}</p>
+</div>
+{% endblock %}

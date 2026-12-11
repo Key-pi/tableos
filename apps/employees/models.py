@@ -253,6 +253,16 @@ class WorkPeriod(PartnerBoundModel):
         return venue_label(self, f"{self.employee.user} {self.started_at:%Y-%m-%d %H:%M}")
 
 
+class Payroll(WorkPeriod):
+    """«Персонал» → «Зарплата» in Admin (PQ-066, step 4): the page of the
+    payroll; counted by ``apps/employees/payroll.py``, nothing is stored."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _lazy("зарплата")
+        verbose_name_plural = _lazy("Зарплата")
+
+
 class WorkPeriodEdit(PartnerBoundModel):
     """A manager's correction of a work period, with its reason (owner
     2026-12-11: the history stays)."""

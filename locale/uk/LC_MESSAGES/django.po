@@ -16,7 +16,7 @@ msgstr "7 днів"
 msgid "30 дней"
 msgstr "30 днів"
 
-#: apps/analytics/admin.py
+#: apps/analytics/admin.py apps/employees/admin.py
 msgid "Этот месяц"
 msgstr "Цей місяць"
 
@@ -52,7 +52,7 @@ msgstr "Маржа"
 msgid "Маржа, %"
 msgstr "Маржа, %"
 
-#: apps/analytics/admin.py apps/billing/models.py apps/orders/models.py webapp/texts.py
+#: apps/analytics/admin.py apps/billing/models.py apps/employees/payroll.py apps/orders/models.py webapp/texts.py
 msgid "Итого"
 msgstr "Разом"
 
@@ -624,11 +624,11 @@ msgstr "Замовлень сьогодні"
 msgid "по всем партнёрам"
 msgstr "по всіх партнерах"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html templates/admin/menu/menu_import.html
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py templates/admin/employees/payroll/list.html templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html templates/admin/menu/menu_import.html
 msgid "Заведение"
 msgstr "Заклад"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html apps/employees/admin.py
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/employees/admin.py templates/admin/employees/payroll/list.html
 msgid "С"
 msgstr "З"
 
@@ -636,7 +636,7 @@ msgstr "З"
 msgid "по"
 msgstr "по"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html
+#: apps/analytics/templates/admin/analytics/stock_report.html templates/admin/employees/payroll/list.html
 msgid "Показать"
 msgstr "Показати"
 
@@ -1228,7 +1228,7 @@ msgstr "Хто створив"
 msgid "оплата"
 msgstr "оплата"
 
-#: apps/billing/models.py
+#: apps/billing/models.py apps/employees/payroll.py
 msgid "Оплаты"
 msgstr "Оплати"
 
@@ -1364,7 +1364,7 @@ msgstr "Кешбек не знято (гість уже витратив)"
 msgid "возврат"
 msgstr "повернення"
 
-#: apps/billing/models.py webapp/staff_sales.py
+#: apps/billing/models.py apps/employees/payroll.py webapp/staff_sales.py
 msgid "Возвраты"
 msgstr "Повернення"
 
@@ -2576,7 +2576,7 @@ msgstr "Відхилити"
 msgid "Отменить ссылку"
 msgstr "Скасувати посилання"
 
-#: apps/employees/admin.py apps/employees/models.py apps/notifications/models.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+#: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py apps/notifications/models.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
 msgid "Сотрудник"
 msgstr "Працівник"
 
@@ -2668,6 +2668,22 @@ msgstr "Нова відмітка"
 msgid "Табель исправлен."
 msgstr "Табель виправлено."
 
+#: apps/employees/admin.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Эта неделя"
+msgstr "Цей тиждень"
+
+#: apps/employees/admin.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Прошлая неделя"
+msgstr "Минулий тиждень"
+
+#: apps/employees/admin.py
+msgid "Прошлый месяц"
+msgstr "Минулий місяць"
+
+#: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py
+msgid "Зарплата"
+msgstr "Зарплата"
+
 #: apps/employees/apps.py apps/employees/models.py apps/users/constants.py
 msgid "Сотрудники"
 msgstr "Працівники"
@@ -2744,11 +2760,11 @@ msgstr "Користувач"
 msgid "Должность"
 msgstr "Посада"
 
-#: apps/employees/models.py
+#: apps/employees/models.py apps/employees/payroll.py
 msgid "Ставка в час"
 msgstr "Ставка за годину"
 
-#: apps/employees/models.py
+#: apps/employees/models.py apps/employees/payroll.py
 msgid "Процент с продаж"
 msgstr "Відсоток із продажів"
 
@@ -2893,6 +2909,10 @@ msgid "отметка прихода и ухода"
 msgstr "відмітка приходу й виходу"
 
 #: apps/employees/models.py
+msgid "зарплата"
+msgstr "зарплата"
+
+#: apps/employees/models.py
 msgid "Отметка"
 msgstr "Відмітка"
 
@@ -2923,6 +2943,30 @@ msgstr "виправлення табеля"
 #: apps/employees/models.py
 msgid "Исправления табеля"
 msgstr "Виправлення табеля"
+
+#: apps/employees/payroll.py
+msgid "Часы"
+msgstr "Години"
+
+#: apps/employees/payroll.py
+msgid "За часы"
+msgstr "За години"
+
+#: apps/employees/payroll.py
+msgid "С продаж"
+msgstr "З продажів"
+
+#: apps/employees/payroll.py
+msgid "Минус с возвратов"
+msgstr "Мінус з повернень"
+
+#: apps/employees/payroll.py
+msgid "Всего"
+msgstr "Усього"
+
+#: apps/employees/payroll.py
+msgid "Зарплата {first} – {last}"
+msgstr "Зарплата {first} – {last}"
 
 #: apps/employees/schedule.py apps/menu/catalog.py
 msgid "пн"
@@ -11552,6 +11596,26 @@ msgstr "Демо-дані (логіни, посилання на столи):"
 msgid "Что сделать"
 msgstr "Що зробити"
 
+#: templates/admin/employees/payroll/list.html
+msgid "По"
+msgstr "По"
+
+#: templates/admin/employees/payroll/list.html
+msgid "Скачать в Excel"
+msgstr "Завантажити в Excel"
+
+#: templates/admin/employees/payroll/list.html
+msgid "на смене — эта отметка ещё не посчитана"
+msgstr "на зміні — ця відмітка ще не порахована"
+
+#: templates/admin/employees/payroll/list.html templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Сотрудников пока нет — пригласите их в «Персонал» → «Приглашения сотрудников»."
+msgstr "Працівників поки немає — запросіть їх у «Персонал» → «Запрошення працівників»."
+
+#: templates/admin/employees/payroll/list.html
+msgid "Часы — по закрытым отметкам табеля после исправлений, ночная смена — в день начала. Процент — с оплат деньгами, которые провёл сам сотрудник (без бонусов). Возврат вычитается у того, кому за эту оплату начислился процент, — в периоде, когда сделан возврат. Ставка и процент — из карточки сотрудника."
+msgstr "Години — за закритими відмітками табеля після виправлень, нічна зміна — в день початку. Відсоток — з оплат грошима, які провів сам працівник (без бонусів). Повернення віднімається в того, кому за цю оплату нарахувався відсоток, — у періоді, коли зроблено повернення. Ставка і відсоток — з картки працівника."
+
 #: templates/admin/employees/staffshift/form.html
 msgid "К графику"
 msgstr "До графіка"
@@ -11565,16 +11629,8 @@ msgid "Удалить смену"
 msgstr "Видалити зміну"
 
 #: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
-msgid "Прошлая неделя"
-msgstr "Минулий тиждень"
-
-#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
 msgid "Следующая неделя"
 msgstr "Наступний тиждень"
-
-#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
-msgid "Эта неделя"
-msgstr "Цей тиждень"
 
 #: templates/admin/employees/staffshift/week.html
 msgid "Скопировать смены прошлой недели в эту? Смены, которые пересекутся с уже поставленными, будут пропущены."
@@ -11587,10 +11643,6 @@ msgstr "Скопіювати минулий тиждень"
 #: templates/admin/employees/staffshift/week.html
 msgid "Часов"
 msgstr "Годин"
-
-#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
-msgid "Сотрудников пока нет — пригласите их в «Персонал» → «Приглашения сотрудников»."
-msgstr "Працівників поки немає — запросіть їх у «Персонал» → «Запрошення працівників»."
 
 #: templates/admin/employees/staffshift/week.html
 msgid "Сотрудник видит свои смены в «Рабочем режиме» бота и на рабочем экране; накануне смены в 18:00 бот ему напоминает."

@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -21,7 +21,8 @@ from apps.employees.invites import (
     revoke_staff_invite,
     roles_invitable_by,
 )
-from apps.employees.models import EmployeeProfile, StaffInvite, StaffShift, WorkPeriod
+from apps.employees.models import EmployeeProfile, Payroll, StaffInvite, StaffShift, WorkPeriod
+from apps.employees.payroll import cells, columns, payroll, payroll_file, presets, totals
 from apps.employees.schedule import (
     WEEKDAYS,
     ScheduleError,
@@ -739,3 +740,73 @@ class WorkPeriodAdmin(ScheduleAdminMixin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # a mark is corrected with a reason, not deleted
+
+
+@admin.register(Payroll)
+class PayrollAdmin(ScheduleAdminMixin):
+    """«Персонал» → «Зарплата» (PQ-066, step 4): hours × rate, the percent of
+    the employee's own payments, less refunds of what he earned it on — for
+    any dates or a quick period, and the same as an Excel file. Read only:
+    ``apps/employees/payroll.py``."""
+
+    QUICK = (
+        ("this_week", _lazy("Эта неделя")),
+        ("last_week", _lazy("Прошлая неделя")),
+        ("this_month", _lazy("Этот месяц")),
+        ("last_month", _lazy("Прошлый месяц")),
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def _period(self, request, venue) -> tuple[date, date]:
+        quick = presets(timezone.now().astimezone(venue_zone(venue)).date())
+        if request.GET.get("preset") in quick:
+            return quick[request.GET["preset"]]
+        try:
+            first = date.fromisoformat(request.GET.get("from", ""))
+            last = date.fromisoformat(request.GET.get("to", ""))
+        except ValueError:
+            return quick["this_month"]
+        return (first, last) if first <= last else (last, first)
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        venue = self._venue(request)
+        first, last = self._period(request, venue)
+        if request.GET.get("file") == "xlsx":
+            response = HttpResponse(
+                payroll_file(venue, first, last),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            response["Content-Disposition"] = (
+                f'attachment; filename="payroll-{first.isoformat()}-{last.isoformat()}.xlsx"')
+            return response
+        rows = payroll(venue, first, last)
+        period = {"from": first.isoformat(), "to": last.isoformat()}
+        return TemplateResponse(request, "admin/employees/payroll/list.html", {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": _("Зарплата"),
+            "venue": venue,
+            "venues": Partner.objects.order_by("name") if self.is_platform_admin(request) else None,
+            "first": first, "last": last,
+            "quick": [{"label": label, "url": self._url(request, "changelist", venue, preset=key)}
+                      for key, label in self.QUICK],
+            "columns": columns(),
+            "rows": [{"cells": [self._shown(value) for value in cells(row)],
+                      "open_marks": row.open_marks} for row in rows],
+            "totals": [self._shown(value) for value in totals(rows)],
+            "file_url": self._url(request, "changelist", venue, file="xlsx", **period),
+        })
+
+    @staticmethod
+    def _shown(value) -> str:
+        if value is None:
+            return ""
+        return f"{value:.2f}" if not isinstance(value, str) else value
+
