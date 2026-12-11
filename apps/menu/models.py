@@ -965,3 +965,32 @@ class TechCardLine(PartnerBoundModel):
         if self.card_id and not self.partner_id:
             self.partner_id = self.card.partner_id
         return super().save(*args, **kwargs)
+
+
+class MenuImport(PartnerBoundModel):
+    """A menu file waiting for «Загрузить» after its preview, or loaded
+    (PQ-065, ``apps/menu/menu_import.py``). The file is kept only until it is
+    loaded; then its report stays."""
+
+    class Status(models.TextChoices):
+        PREVIEW = "preview", _lazy("Предпросмотр")
+        APPLIED = "applied", _lazy("Загружен")
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", verbose_name=_lazy("Кто загрузил"),
+    )
+    file_name = models.CharField(max_length=255, verbose_name=_lazy("Файл"))
+    content = models.BinaryField(default=b"", blank=True, verbose_name=_lazy("Содержимое"))
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PREVIEW,
+                              verbose_name=_lazy("Статус"))
+    applied_at = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Загружен"))
+    report = models.JSONField(default=dict, blank=True, verbose_name=_lazy("Итог"))
+
+    class Meta:
+        verbose_name = _lazy("загрузка меню")
+        verbose_name_plural = _lazy("Загрузки меню")
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.file_name
