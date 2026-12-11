@@ -196,6 +196,7 @@
       }
       var previous = data;
       data = result.data;
+      if (window.BoteraBrand) window.BoteraBrand.apply(data.brand);
       var serverNow = Date.parse(data.now || "");
       if (!isNaN(serverNow)) clockOffset = Date.now() - serverNow;
       T = data.texts || T;

@@ -2808,7 +2808,7 @@ msgstr "Bill requests"
 msgid "Заказы за столом"
 msgstr "Table orders"
 
-#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/forms.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
 msgid "Самовывоз"
 msgstr "Pickup"
 
@@ -4344,7 +4344,7 @@ msgstr "Offer with"
 msgid "Категория — для всех её позиций и подкатегорий; позиции — по одной."
 msgstr "A category covers all its items and subcategories; items are picked one by one."
 
-#: apps/menu/apps.py apps/menu/menu_files.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
+#: apps/menu/apps.py apps/menu/menu_files.py apps/partners/forms.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
 msgid "Меню"
 msgstr "Menu"
 
@@ -6780,6 +6780,18 @@ msgstr "Markup: only Telegram tags (<b>, <i>, <u>, <s>, <a>, <code>, <pre>), eac
 msgid "Подпись кнопки — одна строка до 64 знаков."
 msgstr "A button label is one line of up to 64 characters."
 
+#: apps/partners/branding.py
+msgid "Цвет — в виде #RRGGBB, например #E30613."
+msgstr "A colour as #RRGGBB, for example #E30613."
+
+#: apps/partners/branding.py
+msgid "Логотип больше 2 МБ — уменьшите его."
+msgstr "The logo is over 2 MB — make it smaller."
+
+#: apps/partners/branding.py
+msgid "Это не картинка: JPG, PNG или WebP."
+msgstr "This is not a picture: JPG, PNG or WebP."
+
 #: apps/partners/forms.py
 msgid "Имя бота (без @)"
 msgstr "Bot username (without @)"
@@ -6823,6 +6835,30 @@ msgstr "Placeholders: "
 #: apps/partners/forms.py
 msgid "Для этого текста и языка уже есть свой вариант — измените его."
 msgstr "This text and language already have an own version, edit it instead."
+
+#: apps/partners/forms.py
+msgid "Цвета Telegram"
+msgstr "Telegram colours"
+
+#: apps/partners/forms.py
+msgid "Светлая тема"
+msgstr "Light theme"
+
+#: apps/partners/forms.py
+msgid "Тёмная тема"
+msgstr "Dark theme"
+
+#: apps/partners/forms.py
+msgid "В корзину"
+msgstr "Add to cart"
+
+#: apps/partners/forms.py
+msgid "Корзина · 2 · 180 грн"
+msgstr "Cart · 2 · 180 UAH"
+
+#: apps/partners/forms.py
+msgid "Лате"
+msgstr "Latte"
 
 #: apps/partners/forms.py
 msgid "Точка заведения"
@@ -7327,6 +7363,22 @@ msgstr "Mini App (menu and ordering in the app)"
 #: apps/partners/models.py
 msgid "Кнопка «📱 Меню и заказ» в боте открывает меню с фото, корзину и оформление внутри Telegram. Бот работает как прежде, гость выбирает, где удобнее. Нужен адрес сайта (WEBAPP_BASE_URL) и модуль корзины."
 msgstr "The «📱 Menu & order» button in the bot opens the menu with photos, the cart and checkout inside Telegram. The bot works as before; the guest chooses what is handier. Needs the site address (WEBAPP_BASE_URL) and the cart module."
+
+#: apps/partners/models.py
+msgid "Цвет бренда"
+msgstr "Brand colour"
+
+#: apps/partners/models.py
+msgid "Кнопки, выбранные вкладки и шапка Mini App и рабочего экрана. Фон и текст остаются светлыми или тёмными, как в Telegram гостя. Пусто — цвета Telegram."
+msgstr "Buttons, chosen tabs and the header of the Mini App and the staff screen. The background and text stay light or dark, as in the guest's Telegram. Empty — Telegram's colours."
+
+#: apps/partners/models.py
+msgid "Логотип"
+msgstr "Logo"
+
+#: apps/partners/models.py
+msgid "В шапке Mini App. JPG, PNG или WebP до 2 МБ; хранится уменьшенным (до 256 px)."
+msgstr "In the Mini App header. JPG, PNG or WebP up to 2 MB; kept small (up to 256 px)."
 
 #: apps/partners/models.py
 msgid "Рабочий экран персонала (Mini App)"

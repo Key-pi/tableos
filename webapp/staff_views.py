@@ -62,6 +62,7 @@ from apps.orders.services import (
     requested_time_label,
     transition_order_status,
 )
+from apps.partners.branding import brand_of
 from apps.tables.floor_plan import table_alerts
 from apps.tables.reservations import ReservationError
 from apps.tables.services import TableSessionError
@@ -410,10 +411,11 @@ def staff_api(method: str):
 @xframe_options_exempt
 def staff_page(request, bot_hex: str):
     try:
-        find_bot(bot_hex)
+        bot = find_bot(bot_hex)
     except WebAppDenied as exc:
         raise Http404 from exc
-    response = render(request, "webapp/staff.html", {"bot_hex": bot_hex})
+    response = render(request, "webapp/staff.html",
+                      {"bot_hex": bot_hex, "brand": brand_of(bot.partner)})  # PQ-068
     response["Content-Security-Policy"] = (
         "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
     )
@@ -523,6 +525,7 @@ def staff_state_view(request, staff: StaffRequest, body: dict) -> dict:
         "texts": {key: _(msgid) for key, msgid in STAFF_TEXTS.items()},
         "language": staff.language,  # dates of the bookings are written in it
         "venue": {"id": staff.partner.id.hex, "name": staff.partner.name},
+        "brand": brand_of(staff.partner),  # PQ-068: the point's own colours
         "venues": [
             {"id": venue.id.hex, "name": venue.name} for venue in staff.venues
         ] if len(staff.venues) > 1 else [],

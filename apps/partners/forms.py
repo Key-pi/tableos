@@ -3,6 +3,8 @@ import re
 from decimal import Decimal
 
 from django import forms
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 from unfold.widgets import (
     UnfoldAdminPasswordToggleWidget,
     UnfoldAdminSelectWidget,
@@ -161,6 +163,36 @@ class MapPointWidget(UnfoldAdminTextInputWidget):
         js = ("vendor/leaflet-1.9.4/leaflet.js", "partners/point-map.js")
 
 
+class BrandColorWidget(UnfoldAdminTextInputWidget):
+    """«#RRGGBB» with a colour picker, «Цвета Telegram» to clear it, and a
+    preview of the menu in a light and a dark Telegram (PQ-068,
+    ``partners/brand-preview.js``). The logo is taken from the field next to
+    it; the venue's name from ``data-venue``."""
+
+    class Media:
+        js = ("partners/brand-preview.js",)
+
+    def __init__(self, attrs=None):
+        super().__init__(attrs={"placeholder": "#E30613", "maxlength": 7, "data-brand": "1",
+                                **(attrs or {})})
+
+    def render(self, name, value, attrs=None, renderer=None):
+        field = super().render(name, value, attrs, renderer)
+        texts = {
+            "telegram": _("Цвета Telegram"), "light": _("Светлая тема"),
+            "dark": _("Тёмная тема"), "menu": _("Меню"), "add": _("В корзину"),
+            "cart": _("Корзина · 2 · 180 грн"), "chip": _("Самовывоз"),
+            "item": _("Лате"), "price": "90 грн",
+        }
+        preview = format_html(
+            '<div data-brand-preview data-texts="{}" data-logo="{}" data-venue="{}" '
+            'style="margin-top:10px"></div>',
+            json.dumps(texts, ensure_ascii=False), self.attrs.get("data-logo", ""),
+            self.attrs.get("data-venue", ""),
+        )
+        return mark_safe(field + preview)  # noqa: S308 — both parts are escaped above
+
+
 def parse_point(value: str) -> tuple[Decimal, Decimal] | None:
     match = POINT_RE.match(value or "")
     if match is None:
@@ -187,6 +219,7 @@ class PartnerBotSettingsForm(forms.ModelForm):
     class Meta:
         model = PartnerBotSettings
         fields = ()  # Admin gives the fields: its fieldsets
+        widgets = {"brand_color": BrandColorWidget}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -202,6 +235,10 @@ class PartnerBotSettingsForm(forms.ModelForm):
             if instance.pk else []
         )
         self.fields["delivery_origin"].widget.attrs["data-zones"] = json.dumps(radii)
+        if "brand_color" in self.fields:  # the preview shows the stored logo and the name
+            attrs = self.fields["brand_color"].widget.attrs
+            attrs["data-logo"] = instance.brand_logo.url if instance.brand_logo else ""
+            attrs["data-venue"] = instance.partner.name if instance.partner_id else ""
 
     def clean_delivery_origin(self):
         value = (self.cleaned_data.get("delivery_origin") or "").strip()

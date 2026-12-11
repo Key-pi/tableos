@@ -4,9 +4,16 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator
 from django.db import models
 
+from apps.partners.branding import (
+    LOGO_EXTENSIONS,
+    compress_logo,
+    logo_path,
+    validate_color,
+    validate_logo,
+)
 from core.database.models import TimeStampedModel
 from core.i18n import LANGUAGE_NAMES, LANGUAGES, _, default_language
 from core.i18n import gettext_lazy as _lazy
@@ -631,6 +638,22 @@ class PartnerBotSettings(TimeStampedModel):
             "адрес сайта (WEBAPP_BASE_URL) и модуль корзины.",
         ),
     )
+    # PQ-068: the venue's brand in the Mini App over the guest's Telegram theme.
+    brand_color = models.CharField(
+        max_length=7, blank=True, validators=[validate_color],
+        verbose_name=_lazy("Цвет бренда"),
+        help_text=_lazy(
+            "Кнопки, выбранные вкладки и шапка Mini App и рабочего экрана. Фон и текст "
+            "остаются светлыми или тёмными, как в Telegram гостя. Пусто — цвета Telegram.",
+        ),
+    )
+    brand_logo = models.ImageField(
+        upload_to=logo_path, blank=True,
+        validators=[FileExtensionValidator(LOGO_EXTENSIONS), validate_logo],
+        verbose_name=_lazy("Логотип"),
+        help_text=_lazy("В шапке Mini App. JPG, PNG или WebP до 2 МБ; хранится уменьшенным "
+                        "(до 256 px)."),
+    )
     module_staff_screen_enabled = models.BooleanField(
         default=False,
         verbose_name=_lazy("Рабочий экран персонала (Mini App)"),
@@ -792,6 +815,25 @@ class PartnerBotSettings(TimeStampedModel):
         if within_one_venue():
             return str(self._meta.verbose_name)
         return f"{self.partner.name} / bot settings"
+
+    def save(self, *args, **kwargs):
+        """The brand colour in one way of writing; a new logo kept small,
+        the one it replaces removed after the commit (PQ-068)."""
+
+        self.brand_color = (self.brand_color or "").upper()
+        replaced = ""
+        if self.pk:
+            replaced = (PartnerBotSettings.objects.filter(pk=self.pk)
+                        .values_list("brand_logo", flat=True).first() or "")
+        logo = self.brand_logo
+        if logo and not getattr(logo, "_committed", True):
+            logo.save("logo.webp", compress_logo(logo.file), save=False)
+        super().save(*args, **kwargs)
+        if replaced and replaced != (self.brand_logo.name or ""):
+            from django.db import transaction
+
+            storage = self.brand_logo.storage
+            transaction.on_commit(lambda: storage.delete(replaced))
 
     def clean(self) -> None:
         super().clean()
