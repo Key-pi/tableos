@@ -9,6 +9,9 @@
 процент с продаж — с оплат, которые провёл сам сотрудник, возвраты
 вычитаются.
 
+Демо: у «Night Owl · Поділ» смены прошлой, этой и следующей недели и табель
+прошедших смен (`seed_baseline_demo`, [DEVELOPMENT.md](../engineering/DEVELOPMENT.md)).
+
 План по шагам: 1 — график смен (ветка `staff-schedule`), 2 — табель (ветка
 `staff-timesheet`), 3 — уведомления по смене (ветка `staff-notifications`),
 4 — зарплата (ветка `staff-payroll`).

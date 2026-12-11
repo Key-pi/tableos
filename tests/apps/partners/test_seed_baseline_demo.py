@@ -5,12 +5,14 @@ everything on, Night Owl · Оболонь in its network, Riverstone Cafe and t
 plant shop «Зелена полиця»."""
 
 import re
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from apps.analytics.models import TrafficSource
 from apps.bonuses.models import BonusProgram, BonusTransaction
@@ -188,6 +190,91 @@ class SeedBaselineDemoTests(TestCase):
         self.assertEqual(Reservation.objects.filter(partner__slug="green-shelf-plants").count(), 0)
         _seed()  # a re-run adds none
         self.assertEqual(Reservation.objects.filter(partner=podil).count(), 2)
+
+    def test_the_staff_schedule_once(self):
+        # PQ-066/067: Поділ has shifts for last, this and next week (waiters
+        # with their tables), and the shifts already over are marked in the
+        # timesheet — so «График», «Табель» and «Зарплата» show at once.
+        from apps.employees.models import StaffShift, WorkPeriod
+        from apps.employees.payroll import payroll
+        from apps.employees.schedule import venue_zone, week_start
+
+        _seed()
+        podil = Partner.objects.get(slug=PODIL)
+        zone = venue_zone(podil)
+        now = timezone.now()
+        this_week = week_start(now.astimezone(zone).date())
+        shifts = StaffShift.objects.filter(partner=podil)
+        for week in (this_week - timedelta(days=7), this_week, this_week + timedelta(days=7)):
+            with self.subTest(week=week):
+                start = datetime.combine(week, time.min, tzinfo=zone)
+                self.assertTrue(shifts.filter(starts_at__gte=start,
+                                              starts_at__lt=start + timedelta(days=7)).exists())
+        self.assertTrue(EmployeeProfile.objects.filter(partner=podil,
+                                                       user__username="smoke_waiter_2").exists())
+        bohdan = shifts.filter(employee__user__username="smoke_waiter_1").first()
+        anna = shifts.filter(employee__user__username="smoke_waiter_2").first()
+        self.assertEqual(list(bohdan.halls.values_list("name", flat=True)), ["Тераса"])
+        self.assertEqual(sorted(anna.tables.values_list("number", flat=True)), [1, 2, 5])
+        self.assertFalse(_settings(PODIL).waiters_by_tables)  # the tester switches it on
+
+        marks = WorkPeriod.objects.filter(partner=podil)
+        self.assertFalse(marks.filter(ended_at__isnull=True).exists())
+        self.assertFalse(marks.filter(ended_at__gt=now).exists())
+        self.assertTrue(marks.filter(shift__isnull=True).exists())  # «вне графика»
+        late = [mark for mark in marks.filter(shift__isnull=False).select_related("shift")
+                if (mark.started_at - mark.shift.starts_at).total_seconds() > 15 * 60]
+        self.assertTrue(late)
+        last_week = (this_week - timedelta(days=7), this_week - timedelta(days=1))
+        worked = {row.employee.user.username: row.hours for row in payroll(podil, *last_week)}
+        self.assertGreater(worked["smoke_waiter_1"], 0)
+        self.assertGreater(worked["smoke_waiter_2"], 0)
+
+        counts = (shifts.count(), marks.count())
+        _seed(keep_existing=True)
+        _seed()
+        self.assertEqual((shifts.count(), marks.count()), counts)  # once
+
+    def test_the_staff_schedule_comes_to_a_kept_venue(self):
+        # A database seeded before the schedules: Docker's start adds them once.
+        from apps.employees.models import StaffShift, WorkPeriod
+
+        _seed()
+        WorkPeriod.objects.all().delete()
+        StaffShift.objects.all().delete()
+        EmployeeProfile.objects.filter(user__username="smoke_waiter_2").delete()
+        User.objects.filter(username="smoke_waiter_2").delete()
+        PartnerBotSettings.objects.filter(partner__slug=PODIL).update(
+            module_staff_schedule_enabled=False)
+
+        output = _seed(keep_existing=True)
+
+        self.assertTrue(_settings(PODIL).module_staff_schedule_enabled)
+        self.assertTrue(StaffShift.objects.filter(employee__user__username="smoke_waiter_2")
+                        .exists())
+        self.assertTrue(WorkPeriod.objects.exists())
+        self.assertIn("графики сотрудников", output)
+
+    def test_own_shifts_are_left_alone(self):
+        from apps.employees.models import StaffShift, WorkPeriod
+        from apps.employees.schedule import save_shift
+
+        _seed()
+        WorkPeriod.objects.all().delete()
+        StaffShift.objects.all().delete()
+        podil = Partner.objects.get(slug=PODIL)
+        save_shift(partner_id=podil.id, user=User.objects.get(username="smoke_owner_1"),
+                   employee_id=EmployeeProfile.objects.get(
+                       partner=podil, user__username="smoke_waiter_1").pk,
+                   day=timezone.now().date() + timedelta(days=3), start=time(10), end=time(12))
+        PartnerBotSettings.objects.filter(partner=podil).update(
+            module_staff_schedule_enabled=False)
+
+        _seed(keep_existing=True)
+
+        self.assertEqual(StaffShift.objects.count(), 1)
+        self.assertFalse(WorkPeriod.objects.exists())
+        self.assertFalse(_settings(PODIL).module_staff_schedule_enabled)
 
     def test_translations_for_the_guest_languages_on(self):
         _seed()

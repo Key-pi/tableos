@@ -244,6 +244,8 @@ STAFF = {
                   "Барменка", D(170), D(3), 700100006),
         StaffSeed("smoke_waiter_1", "waiter@nightowl.local", "Bohdan", "Sydorenko", "waiter",
                   "Офіціант", D(145), D(4), 700100007),
+        StaffSeed("smoke_waiter_2", "waiter2@nightowl.local", "Anna", "Shevchenko", "waiter",
+                  "Офіціантка", D(145), D(4), 700100008),
     ],
     OBOLON: [
         StaffSeed("obolon_manager_1", "manager@obolon.nightowl.local", "Kateryna", "Lytvyn",
@@ -297,6 +299,25 @@ TABLES = {
             f"river_tbl_{n:02d}") for n in range(1, 13)],
     SHOP: [],
 }
+
+# Staff schedules (PQ-066/067): (username, weekdays — 0 is Monday, start, end,
+# tables, halls). Made once, for last, this and next week, when the venue has
+# no shifts of its own; the shifts already over are marked in the timesheet —
+# one late, plus one mark «вне графика». An end not after the start is the
+# next day.
+SHIFTS = {
+    PODIL: [
+        ("smoke_manager_1", (0, 1, 2, 3, 4), time(11), time(20), (), ()),
+        ("smoke_hookah_1", (2, 3, 4, 5, 6), time(18), time(2), (), ()),
+        ("smoke_bar_1", (1, 2, 3, 4, 5), time(15), time(23), (), ()),
+        ("smoke_waiter_1", (0, 1, 2, 3, 4, 5), time(12), time(22), (), ("Тераса",)),
+        ("smoke_waiter_2", (1, 2, 3, 4, 5, 6), time(14), time(0), (1, 2, 5), ()),
+    ],
+}
+# (username, weekday of last week, start, end) — came without a shift.
+OFF_SCHEDULE = {PODIL: [("smoke_waiter_2", 0, time(17), time(20))]}
+# (username, minutes) — late to the first shift of last week.
+LATE = {PODIL: [("smoke_waiter_1", 20)]}
 
 # Bookings (PQ-052, step 3), made when the venue is seeded: (table, in how many
 # minutes, or ``(days ahead, "HH:MM")``, guests, name, phone, comment).
