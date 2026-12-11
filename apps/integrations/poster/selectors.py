@@ -185,6 +185,19 @@ def poster_fields(obj) -> tuple[str, ...]:
     return obj.__dict__[_CACHE]
 
 
+def poster_recipe(item) -> list[dict]:
+    """A menu item's tech card in Poster (warehouse step 7), read with the
+    menu: what one portion takes; nothing for Botera's own item or a venue
+    without Poster."""
+
+    if item is None or getattr(item, "pk", None) is None or not poster_menu_on(item.partner_id):
+        return []
+    ref = PosterRef.objects.filter(
+        partner_id=item.partner_id, kind=PosterRef.Kind.PRODUCT, object_id=item.pk,
+    ).only("recipe").first()
+    return list(ref.recipe) if ref is not None else []
+
+
 def table_waiter(connection: PosterConnection) -> tuple[int, str] | None:
     """The waiter Poster gets with a table's order (v3.2): the one chosen in
     Admin, otherwise the one who connected Poster."""

@@ -272,7 +272,8 @@ def _stock_changed(event, connections, task) -> str:
     """One reading of the stock a minute after a change, unless one is
     coming already."""
 
-    hiding = [connection for connection in connections if connection.hide_out_of_stock]
+    hiding = [connection for connection in connections
+              if connection.hide_out_of_stock or connection.hide_short_dishes]
     if not hiding:
         return _finish(event, Status.IGNORED, _(
             "Склад Poster в этом заведении не скрывает позиции."
