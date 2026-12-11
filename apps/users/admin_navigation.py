@@ -95,6 +95,7 @@ GROUPS = (
     (_lazy("Персонал"), (
         Page("employees.employeeprofile", "badge", add=True),
         Page("employees.staffinvite", "person_add", add=True),
+        Page("employees.staffshift", "calendar_month", module="module_staff_schedule_enabled"),
         Page("users.user", "key", title=_lazy("Входы в Admin"), add=True),
         Page("users.adminaccessprofile", "admin_panel_settings"),
     )),

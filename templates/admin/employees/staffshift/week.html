@@ -1,0 +1,58 @@
+{% extends "admin/base_site.html" %}
+{% load botera_i18n %}
+{% block content %}
+<div class="px-4">
+  {% if venues is not None %}
+    <form method="get" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center;">
+      <label for="shift-venue">{% tr "Заведение" %}</label>
+      <select id="shift-venue" name="partner" onchange="this.form.submit()">
+        {% for item in venues %}<option value="{{ item.id }}"{% if item.id == venue.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+      </select>
+    </form>
+  {% endif %}
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px;">
+    <a href="{{ previous_url }}">← {% tr "Прошлая неделя" %}</a>
+    <strong>{{ week_label }}</strong>
+    <a href="{{ next_url }}">{% tr "Следующая неделя" %} →</a>
+    <a href="{{ this_url }}">{% tr "Эта неделя" %}</a>
+    {% if may_change %}
+      <form method="post" action="{{ copy_action }}" style="margin-left: auto;"
+            onsubmit="return confirm('{% tr "Скопировать смены прошлой недели в эту? Смены, которые пересекутся с уже поставленными, будут пропущены." %}');">
+        {% csrf_token %}
+        <input type="hidden" name="copy" value="1">
+        <button type="submit" class="bg-primary-600 text-white px-3 py-2 rounded">{% tr "Скопировать прошлую неделю" %}</button>
+      </form>
+    {% endif %}
+  </div>
+  {% if rows %}
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; min-width: 760px;">
+        <thead>
+          <tr>
+            <th style="text-align: left; padding: 6px 8px 6px 0;">{% tr "Сотрудник" %}</th>
+            {% for day in days %}<th style="text-align: left; padding: 6px 8px;{% if day.today %} color: var(--color-primary-600, #2563eb);{% endif %}">{{ day.label }}</th>{% endfor %}
+            <th style="text-align: right; padding: 6px 0 6px 8px;">{% tr "Часов" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr style="border-top: 1px solid rgba(128,128,128,.25); vertical-align: top;">
+              <td style="padding: 6px 8px 6px 0;">{{ row.name }}{% if row.title %}<div style="color: var(--color-base-500, #888); font-size: 12px;">{{ row.title }}</div>{% endif %}</td>
+              {% for cell in row.cells %}
+                <td style="padding: 6px 8px;">
+                  {% for shift in cell.shifts %}<div><a href="{{ shift.url }}" title="{{ shift.note }}">{{ shift.time }}</a>{% if shift.note %} <span style="color: var(--color-base-500, #888);">·</span>{% endif %}</div>{% endfor %}
+                  {% if cell.add %}<a href="{{ cell.add }}" style="color: var(--color-base-400, #aaa);" title="{% tr "Новая смена" %}">+</a>{% endif %}
+                </td>
+              {% endfor %}
+              <td style="padding: 6px 0 6px 8px; text-align: right; font-variant-numeric: tabular-nums;">{{ row.hours }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>{% tr "Сотрудников пока нет — пригласите их в «Персонал» → «Приглашения сотрудников»." %}</p>
+  {% endif %}
+  <p style="margin-top: 12px; color: var(--color-base-500, #888);">{% tr "Сотрудник видит свои смены в «Рабочем режиме» бота и на рабочем экране; накануне смены в 18:00 бот ему напоминает." %}</p>
+</div>
+{% endblock %}

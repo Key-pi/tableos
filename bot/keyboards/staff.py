@@ -386,6 +386,7 @@ def build_staff_home_keyboard(
     can_view_tables: bool = False,
     can_invite: bool = False,
     can_enter_admin: bool = False,
+    can_view_schedule: bool = False,
 ) -> InlineKeyboardMarkup:
     first_row = []
     if can_view_orders:
@@ -436,6 +437,11 @@ def build_staff_home_keyboard(
                     callback_data="staffreport:today",
                 )
             ]
+        )
+    if can_view_schedule:
+        # Shifts of the staff (PQ-066): bot/handlers/staff_schedule.py.
+        inline_keyboard.append(
+            [InlineKeyboardButton(text=_("🗓 Мой график"), callback_data="staffsched")]
         )
     if can_invite:
         # Staff invite links (PQ-046): bot/handlers/staff_invites.py.

@@ -564,6 +564,12 @@ def _can_view_tables(employee: EmployeeProfile) -> bool:
     )
 
 
+def _can_view_schedule(employee: EmployeeProfile) -> bool:
+    # Every employee sees their own shifts while the module is on (PQ-066).
+    content = getattr(employee, "bot_content", None)
+    return content is not None and content.supports_staff_schedule()
+
+
 def _can_invite(employee: EmployeeProfile) -> bool:
     # The button only; apps/employees/invites.py checks the right again (PQ-046).
     return employee.is_active and employee.user.role in ("owner", "manager")
@@ -579,6 +585,7 @@ def _build_staff_home_markup(employee: EmployeeProfile | None):
         can_view_orders=_can_view_open_orders(employee),
         can_view_tables=_can_view_tables(employee),
         can_invite=_can_invite(employee),
+        can_view_schedule=_can_view_schedule(employee),
     )
 
 
@@ -1761,6 +1768,7 @@ def _staff_home_keyboard(employee, screen_link: str = "", *, admin: bool = False
         can_view_tables=_can_view_tables(employee),
         can_invite=_can_invite(employee),
         can_enter_admin=admin,
+        can_view_schedule=_can_view_schedule(employee),
     )
     if screen_link and _can_view_open_orders(employee):
         # PQ-048: orders and calls on one screen that refreshes itself.

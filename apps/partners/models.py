@@ -681,6 +681,17 @@ class PartnerBotSettings(TimeStampedModel):
         verbose_name=_lazy("Отчёт дня"),
         help_text=_lazy("Операционный отчёт в staff-боте."),
     )
+    # PQ-066: shifts of the staff (step 1), the timesheet, notifications by
+    # the shift and the payroll (next steps).
+    module_staff_schedule_enabled = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Графики сотрудников"),
+        help_text=_lazy(
+            "Владелец и менеджер ставят смены в Admin («Персонал» → «График смен»), "
+            "сотрудник видит свой график в «Рабочем режиме» бота и на рабочем экране и "
+            "получает напоминание накануне смены.",
+        ),
+    )
     auto_close_table_session_after_payment = models.BooleanField(
         default=True,
         verbose_name=_lazy("Закрывать стол после полной оплаты"),

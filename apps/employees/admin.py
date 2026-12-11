@@ -1,6 +1,15 @@
+import uuid
+from datetime import date, timedelta
+from urllib.parse import urlencode
+
 from django import forms
 from django.contrib import admin, messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+from django.urls import reverse
+from django.utils import timezone
 from unfold.widgets import UnfoldAdminSelectWidget
 
 from apps.employees.forms import EmployeeProfileAdminForm
@@ -12,7 +21,20 @@ from apps.employees.invites import (
     revoke_staff_invite,
     roles_invitable_by,
 )
-from apps.employees.models import EmployeeProfile, StaffInvite
+from apps.employees.models import EmployeeProfile, StaffInvite, StaffShift
+from apps.employees.schedule import (
+    WEEKDAYS,
+    ScheduleError,
+    copy_week,
+    delete_shift,
+    employee_name,
+    save_shift,
+    time_label,
+    venue_zone,
+    week_grid,
+    week_start,
+)
+from apps.partners.models import Partner
 from apps.partners.networks import bot_for_partner
 from apps.users.admin import is_owner_user
 from apps.users.constants import AdminSection
@@ -270,3 +292,229 @@ class StaffInviteAdmin(ScopedAdminMixin):
         self._decide(request, queryset, lambda invite: revoke_staff_invite(
             partner_id=invite.partner_id, invite_id=invite.id, actor=request.user
         ))
+
+
+class ShiftForm(forms.Form):
+    """A shift as the owner writes it: who, which day, from, until."""
+
+    employee = forms.ModelChoiceField(
+        queryset=EmployeeProfile.objects.none(), label=_lazy("Сотрудник"),
+        widget=UnfoldAdminSelectWidget,
+    )
+    day = forms.DateField(label=_lazy("День"), widget=forms.DateInput(attrs={"type": "date"}))
+    start = forms.TimeField(label=_lazy("С"), widget=forms.TimeInput(attrs={"type": "time"}))
+    end = forms.TimeField(
+        label=_lazy("До"), widget=forms.TimeInput(attrs={"type": "time"}),
+        help_text=_lazy("Раньше начала — значит, до следующего дня (ночная смена)."),
+    )
+    note = forms.CharField(max_length=120, required=False, label=_lazy("Заметка"))
+
+    def __init__(self, *args, partner_id=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        employees = EmployeeProfile.objects.filter(
+            partner_id=partner_id, is_active=True, user__is_active=True,
+        ).select_related("user")
+        self.fields["employee"].queryset = employees
+        self.fields["employee"].label_from_instance = employee_name
+
+
+@admin.register(StaffShift)
+class StaffShiftAdmin(ScopedAdminMixin):
+    """«Персонал» → «График смен» (PQ-066, step 1): a week of the venue,
+    employees by days; every change goes through
+    ``apps/employees/schedule.py``."""
+
+    admin_section = AdminSection.EMPLOYEES
+    MODULE = "module_staff_schedule_enabled"
+
+    def _module(self, request) -> bool:
+        return self.is_platform_admin(request) or self.module_on(request, self.MODULE)
+
+    def has_module_permission(self, request):
+        return super().has_module_permission(request) and self._module(request)
+
+    def has_view_permission(self, request, obj=None):
+        return super().has_view_permission(request, obj) and self._module(request)
+
+    def has_add_permission(self, request):
+        return super().has_add_permission(request) and self._module(request)
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and self._module(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self.has_change_permission(request, obj)
+
+    def get_actions(self, request):
+        return {}
+
+    # --- the venue and the week ---
+
+    def _venue(self, request) -> Partner:
+        if self.is_platform_admin(request):
+            chosen = request.POST.get("partner") or request.GET.get("partner") or None
+            try:
+                venue = (Partner.objects.filter(id=chosen).first() if chosen
+                         else Partner.objects.order_by("name").first())
+            except (ValueError, ValidationError):
+                venue = None
+        else:
+            venue = Partner.objects.filter(id=self.get_partner_scope_id(request)).first()
+        if venue is None:
+            raise PermissionDenied
+        return venue
+
+    def _week(self, request, venue) -> date:
+        try:
+            chosen = date.fromisoformat(request.GET.get("week", ""))
+        except ValueError:
+            chosen = timezone.now().astimezone(venue_zone(venue)).date()
+        return week_start(chosen)
+
+    def _url(self, request, name, venue, *args, **params) -> str:
+        url = reverse(f"admin:employees_staffshift_{name}", args=args)
+        if self.is_platform_admin(request):
+            params["partner"] = venue.id
+        return f"{url}?{urlencode(params)}" if params else url
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        venue = self._venue(request)
+        week = self._week(request, venue)
+        if request.method == "POST" and request.POST.get("copy"):
+            if not self.has_change_permission(request):
+                raise PermissionDenied
+            try:
+                copied, skipped = copy_week(partner_id=venue.id, user=request.user, week=week)
+            except ScheduleError as exc:
+                self.message_user(request, str(exc), messages.ERROR)
+            else:
+                self.message_user(request, _(
+                    "Скопировано смен: {copied}; пропущено (пересекаются или сотрудник не "
+                    "активен): {skipped}.", copied=copied, skipped=skipped,
+                ), messages.SUCCESS if copied else messages.WARNING)
+            return redirect(self._url(request, "changelist", venue, week=week.isoformat()))
+        zone = venue_zone(venue)
+        today = timezone.now().astimezone(zone).date()
+        days = [week + timedelta(days=offset) for offset in range(7)]
+        may_change = self.has_change_permission(request)
+        rows = []
+        for row in week_grid(venue, week):
+            cells = []
+            for day, shifts in zip(days, row.days, strict=True):
+                cells.append({
+                    "shifts": [{
+                        "time": time_label(shift, zone), "note": shift.note,
+                        "url": self._url(request, "change", venue, shift.pk),
+                    } for shift in shifts],
+                    "add": self._url(request, "add", venue, employee=row.employee.pk,
+                                     day=day.isoformat()) if may_change else "",
+                })
+            rows.append({"name": row.name, "title": row.employee.title, "cells": cells,
+                         "hours": f"{row.hours:g}"})
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": _("График смен"),
+            "venue": venue,
+            "venues": Partner.objects.order_by("name") if self.is_platform_admin(request) else None,
+            "days": [{"label": f"{_(WEEKDAYS[day.weekday()])} {day:%d.%m}", "today": day == today}
+                     for day in days],
+            "rows": rows,
+            "may_change": may_change,
+            "week_label": f"{days[0]:%d.%m} – {days[-1]:%d.%m.%Y}",
+            "previous_url": self._url(request, "changelist", venue,
+                                      week=(week - timedelta(days=7)).isoformat()),
+            "next_url": self._url(request, "changelist", venue,
+                                  week=(week + timedelta(days=7)).isoformat()),
+            "this_url": self._url(request, "changelist", venue),
+            "copy_action": self._url(request, "changelist", venue, week=week.isoformat()),
+        }
+        return TemplateResponse(request, "admin/employees/staffshift/week.html", context)
+
+    # --- one shift ---
+
+    def _shift_page(self, request, venue, form, shift=None):
+        return TemplateResponse(request, "admin/employees/staffshift/form.html", {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": _("Смена") if shift else _("Новая смена"),
+            "form": form,
+            "shift": shift,
+            "venue": venue,
+            "back_url": self._url(request, "changelist", venue, week=(
+                week_start(shift.starts_at.astimezone(venue_zone(venue)).date()).isoformat()
+                if shift else request.GET.get("day") or request.POST.get("day") or ""
+            )),
+            "delete_url": self._url(request, "delete", venue, shift.pk) if shift else "",
+        })
+
+    def _save(self, request, venue, shift=None):
+        form = ShiftForm(request.POST or None, partner_id=venue.id, initial=self._initial(
+            request, venue, shift))
+        if request.method == "POST" and form.is_valid():
+            data = form.cleaned_data
+            try:
+                saved = save_shift(
+                    partner_id=venue.id, user=request.user, employee_id=data["employee"].pk,
+                    day=data["day"], start=data["start"], end=data["end"], note=data["note"],
+                    shift_id=shift.pk if shift else None,
+                )
+            except ScheduleError as exc:
+                form.add_error(None, str(exc))
+            else:
+                self.message_user(request, _("Смена сохранена."), messages.SUCCESS)
+                week = week_start(saved.starts_at.astimezone(venue_zone(venue)).date())
+                return redirect(self._url(request, "changelist", venue, week=week.isoformat()))
+        return self._shift_page(request, venue, form, shift)
+
+    def _initial(self, request, venue, shift) -> dict:
+        if shift is not None:
+            zone = venue_zone(venue)
+            return {"employee": shift.employee_id, "day": shift.starts_at.astimezone(zone).date(),
+                    "start": shift.starts_at.astimezone(zone).time(),
+                    "end": shift.ends_at.astimezone(zone).time(), "note": shift.note}
+        return {"employee": request.GET.get("employee"), "day": request.GET.get("day")}
+
+    def _shift(self, request, venue, object_id):
+        shift = StaffShift.objects.filter(pk=object_id, partner_id=venue.id).first() if (
+            _uuid(object_id)) else None
+        if shift is None:
+            raise Http404
+        return shift
+
+    def add_view(self, request, form_url="", extra_context=None):
+        if not self.has_add_permission(request):
+            raise PermissionDenied
+        return self._save(request, self._venue(request))
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        venue = self._venue(request)
+        return self._save(request, venue, self._shift(request, venue, object_id))
+
+    def delete_view(self, request, object_id, extra_context=None):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        venue = self._venue(request)
+        shift = self._shift(request, venue, object_id)
+        week = week_start(shift.starts_at.astimezone(venue_zone(venue)).date())
+        if request.method != "POST":
+            return redirect(self._url(request, "change", venue, shift.pk))
+        try:
+            delete_shift(partner_id=venue.id, user=request.user, shift_id=shift.pk)
+        except ScheduleError as exc:
+            self.message_user(request, str(exc), messages.ERROR)
+        else:
+            self.message_user(request, _("Смена удалена."), messages.SUCCESS)
+        return redirect(self._url(request, "changelist", venue, week=week.isoformat()))
+
+
+def _uuid(value) -> bool:
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return False
+    return True

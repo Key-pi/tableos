@@ -5,6 +5,7 @@ from webapp import (
     staff_billing,
     staff_reservations,
     staff_sales,
+    staff_schedule,
     staff_settlement,
     staff_table_orders,
     staff_views,
@@ -68,6 +69,8 @@ urlpatterns += [
     # PQ-052, step 3: reservations.
     path("<str:bot_hex>/api/staff/reservations", staff_reservations.list_view,
          name="staff_reservations"),
+    path("<str:bot_hex>/api/staff/schedule", staff_schedule.schedule_view,
+         name="staff_schedule"),
     path("<str:bot_hex>/api/staff/reservation_save", staff_reservations.save_view,
          name="staff_reservation_save"),
     path("<str:bot_hex>/api/staff/reservation_action", staff_reservations.action_view,

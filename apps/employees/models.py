@@ -170,3 +170,37 @@ class StaffInvite(PartnerBoundModel):
             role = dict(self._meta.apps.get_model("users", "User").Role.choices)
             return f"{role.get(self.role, self.role)} · {self.get_status_display()}"
         return f"{self.partner} / {self.role} / {self.status}"
+
+
+class StaffShift(PartnerBoundModel):
+    """A planned shift of an employee (PQ-066, step 1): set by the owner or a
+    manager in Admin, seen by the employee in the bot and on the staff
+    screen, reminded of the evening before. Every change —
+    ``apps/employees/schedule.py``."""
+
+    employee = models.ForeignKey(
+        EmployeeProfile, on_delete=models.CASCADE, related_name="shifts",
+        verbose_name=_lazy("Сотрудник"),
+    )
+    starts_at = models.DateTimeField(verbose_name=_lazy("Начало"))
+    ends_at = models.DateTimeField(verbose_name=_lazy("Конец"))
+    note = models.CharField(max_length=120, blank=True, verbose_name=_lazy("Заметка"))
+    reminded_at = models.DateTimeField(null=True, blank=True, editable=False,
+                                       verbose_name=_lazy("Напомнили"))
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", editable=False, verbose_name=_lazy("Кто поставил"),
+    )
+
+    class Meta:
+        verbose_name = _lazy("смена")
+        verbose_name_plural = _lazy("График смен")
+        ordering = ["starts_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")),
+                                   name="staff_shift_ends_after_start"),
+        ]
+        indexes = [models.Index(fields=["partner", "starts_at"], name="staff_shift_partner_start")]
+
+    def __str__(self) -> str:
+        return venue_label(self, f"{self.employee.user} {self.starts_at:%Y-%m-%d %H:%M}")

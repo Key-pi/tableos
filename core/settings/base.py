@@ -188,6 +188,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tables.remind_reservations",
         "schedule": timedelta(minutes=5),
     },
+    # PQ-066: a shift reminded the evening before, once (apps/employees/schedule.py).
+    "remind-shifts": {
+        "task": "employees.remind_shifts",
+        "schedule": timedelta(minutes=5),
+    },
     # PQ-036: unconfirmed transfers past the venue's wait are canceled.
     "cancel-expired-transfer-orders": {
         "task": "billing.cancel_expired_transfer_orders",
