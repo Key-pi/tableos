@@ -191,6 +191,12 @@ class StaffShift(PartnerBoundModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="+", editable=False, verbose_name=_lazy("Кто поставил"),
     )
+    # PQ-067: the tables and whole halls the waiter serves in this shift, with
+    # the venue setting «Официанты по столам».
+    tables = models.ManyToManyField("tables.Table", blank=True, related_name="+",
+                                    verbose_name=_lazy("Столы"))
+    halls = models.ManyToManyField("tables.Hall", blank=True, related_name="+",
+                                   verbose_name=_lazy("Залы"))
 
     class Meta:
         verbose_name = _lazy("смена")

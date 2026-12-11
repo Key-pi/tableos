@@ -28,9 +28,11 @@ from apps.employees.schedule import (
     copy_week,
     delete_shift,
     employee_name,
+    places_label,
     save_shift,
     time_label,
     venue_zone,
+    waiters_by_tables,
     week_grid,
     week_start,
 )
@@ -316,13 +318,32 @@ class ShiftForm(forms.Form):
     )
     note = forms.CharField(max_length=120, required=False, label=_lazy("Заметка"))
 
-    def __init__(self, *args, partner_id=None, **kwargs):
+    def __init__(self, *args, partner_id=None, places=False, **kwargs):
         super().__init__(*args, **kwargs)
         employees = EmployeeProfile.objects.filter(
             partner_id=partner_id, is_active=True, user__is_active=True,
         ).select_related("user")
         self.fields["employee"].queryset = employees
         self.fields["employee"].label_from_instance = employee_name
+        if places:  # «Официанты по столам» (PQ-067)
+            from apps.tables.models import Hall, Table
+
+            self.fields["tables"] = forms.ModelMultipleChoiceField(
+                queryset=Table.objects.filter(partner_id=partner_id, is_active=True)
+                .order_by("number"),
+                required=False, widget=forms.CheckboxSelectMultiple, label=_lazy("Столы"),
+                help_text=_lazy("Заказы, вызовы и счета этих столов придут этому официанту, "
+                                "пока он на смене."),
+            )
+            self.fields["tables"].label_from_instance = lambda table: (
+                f"№{table.number}" + (f" {table.name}" if table.name else ""))
+            self.fields["halls"] = forms.ModelMultipleChoiceField(
+                queryset=Hall.objects.filter(partner_id=partner_id)
+                .order_by("sort_order", "name"),
+                required=False, widget=forms.CheckboxSelectMultiple,
+                label=_lazy("Залы целиком"),
+            )
+            self.fields["halls"].label_from_instance = lambda hall: hall.name
 
 
 class ScheduleAdminMixin(ScopedAdminMixin):
@@ -411,6 +432,7 @@ class StaffShiftAdmin(ScheduleAdminMixin):
         today = timezone.now().astimezone(zone).date()
         days = [week + timedelta(days=offset) for offset in range(7)]
         may_change = self.has_change_permission(request)
+        by_tables = waiters_by_tables(venue.id)
         rows = []
         for row in week_grid(venue, week):
             cells = []
@@ -418,6 +440,7 @@ class StaffShiftAdmin(ScheduleAdminMixin):
                 cells.append({
                     "shifts": [{
                         "time": time_label(shift, zone), "note": shift.note,
+                        "places": places_label(shift) if by_tables else "",
                         "url": self._url(request, "change", venue, shift.pk),
                     } for shift in shifts],
                     "add": self._url(request, "add", venue, employee=row.employee.pk,
@@ -463,8 +486,9 @@ class StaffShiftAdmin(ScheduleAdminMixin):
         })
 
     def _save(self, request, venue, shift=None):
-        form = ShiftForm(request.POST or None, partner_id=venue.id, initial=self._initial(
-            request, venue, shift))
+        places = waiters_by_tables(venue.id)
+        form = ShiftForm(request.POST or None, partner_id=venue.id, places=places,
+                         initial=self._initial(request, venue, shift))
         if request.method == "POST" and form.is_valid():
             data = form.cleaned_data
             try:
@@ -472,6 +496,8 @@ class StaffShiftAdmin(ScheduleAdminMixin):
                     partner_id=venue.id, user=request.user, employee_id=data["employee"].pk,
                     day=data["day"], start=data["start"], end=data["end"], note=data["note"],
                     shift_id=shift.pk if shift else None,
+                    tables=[table.pk for table in data["tables"]] if places else None,
+                    halls=[hall.pk for hall in data["halls"]] if places else None,
                 )
             except ScheduleError as exc:
                 form.add_error(None, str(exc))
@@ -486,7 +512,9 @@ class StaffShiftAdmin(ScheduleAdminMixin):
             zone = venue_zone(venue)
             return {"employee": shift.employee_id, "day": shift.starts_at.astimezone(zone).date(),
                     "start": shift.starts_at.astimezone(zone).time(),
-                    "end": shift.ends_at.astimezone(zone).time(), "note": shift.note}
+                    "end": shift.ends_at.astimezone(zone).time(), "note": shift.note,
+                    "tables": list(shift.tables.values_list("pk", flat=True)),
+                    "halls": list(shift.halls.values_list("pk", flat=True))}
         return {"employee": request.GET.get("employee"), "day": request.GET.get("day")}
 
     def _shift(self, request, venue, object_id):

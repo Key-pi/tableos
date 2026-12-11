@@ -47,6 +47,8 @@ def render_schedule(lines: list[dict], status: str = "", note: str = "") -> str:
         row = f"{escape_html(line['day'])} · {escape_html(line['time'])}"
         if line["note"]:
             row += f" · {escape_html(line['note'])}"
+        if line.get("tables"):
+            row += f" · {escape_html(line['tables'])}"
         if line["now"]:
             row = _("▶ {row} — сейчас", row=row)
         text.append(row)

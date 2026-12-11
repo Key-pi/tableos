@@ -2588,6 +2588,18 @@ msgstr "Until"
 msgid "Раньше начала — значит, до следующего дня (ночная смена)."
 msgstr "Earlier than the start means until the next day (a night shift)."
 
+#: apps/employees/admin.py apps/employees/models.py apps/tables/apps.py apps/tables/models.py apps/users/constants.py bot/keyboards/staff.py webapp/staff_views.py
+msgid "Столы"
+msgstr "Tables"
+
+#: apps/employees/admin.py
+msgid "Заказы, вызовы и счета этих столов придут этому официанту, пока он на смене."
+msgstr "Orders, calls and bills of these tables go to this waiter while they are on shift."
+
+#: apps/employees/admin.py
+msgid "Залы целиком"
+msgstr "Whole halls"
+
 #: apps/employees/admin.py
 msgid "Скопировано смен: {copied}; пропущено (пересекаются или сотрудник не активен): {skipped}."
 msgstr "Shifts copied: {copied}; skipped (overlapping or the employee is inactive): {skipped}."
@@ -2857,6 +2869,10 @@ msgid "Кто поставил"
 msgstr "Set by"
 
 #: apps/employees/models.py
+msgid "Залы"
+msgstr "Halls"
+
+#: apps/employees/models.py
 msgid "смена"
 msgstr "shift"
 
@@ -2953,12 +2969,20 @@ msgid "Сотрудник не активен — смену ему не пос�
 msgstr "The employee is inactive — no shift can be set."
 
 #: apps/employees/schedule.py
+msgid "Стол или зал другого заведения."
+msgstr "A table or hall of another venue."
+
+#: apps/employees/schedule.py
 msgid "Смена не найдена."
 msgstr "The shift is not found."
 
 #: apps/employees/schedule.py
 msgid "Пересекается со сменой {day} {time}."
 msgstr "Overlaps the shift {day} {time}."
+
+#: apps/employees/schedule.py
+msgid "Столы: {places}"
+msgstr "Tables: {places}"
 
 #: apps/employees/schedule.py
 msgid "{when}, {day}, ваша смена {time}{note}."
@@ -2991,6 +3015,10 @@ msgstr "No shift in the schedule now — marked “off the schedule”."
 #: apps/employees/timesheet.py
 msgid "Пока вы на смене, вам приходят заказы и вызовы гостей."
 msgstr "While you are on shift, you get orders and guest calls."
+
+#: apps/employees/timesheet.py
+msgid "Ваши столы: {places}."
+msgstr "Your tables: {places}."
 
 #: apps/employees/timesheet.py
 msgid "Смена закончена в {time}: {hours} ч."
@@ -7269,6 +7297,14 @@ msgid "Приход позже начала смены на столько ми�
 msgstr "Coming this many minutes or less after the shift start is not counted as late. 0 — from the first minute."
 
 #: apps/partners/models.py
+msgid "Официанты по столам"
+msgstr "Waiters by tables"
+
+#: apps/partners/models.py
+msgid "В смене графика отмечаются столы или залы официанта. Заказы, вызовы и счета стола приходят официанту на смене, у которого этот стол; стол без такого официанта — всем официантам на смене."
+msgstr "A shift in the schedule marks the waiter's tables or halls. Orders, calls and bills of a table go to the waiter on shift who has that table; a table without such a waiter goes to all the waiters on shift."
+
+#: apps/partners/models.py
 msgid "Графики сотрудников"
 msgstr "Staff schedules"
 
@@ -7911,10 +7947,6 @@ msgstr "Table {table}: the guests arrived, the visit is open."
 #: apps/tables/admin.py webapp/staff_reservations.py
 msgid "Бронь отмечена: «{status}»."
 msgstr "Reservation marked: «{status}»."
-
-#: apps/tables/apps.py apps/tables/models.py apps/users/constants.py bot/keyboards/staff.py webapp/staff_views.py
-msgid "Столы"
-msgstr "Tables"
 
 #: apps/tables/floor_plan.py
 msgid "Неизвестная форма стола."

@@ -11,6 +11,11 @@ start is the next day (a night shift, so at most 24 hours), and an
 employee's shifts do not overlap. Locks: the employee's ``EmployeeProfile``
 (``no_key``) → their ``StaffShift`` rows — two managers cannot put two
 overlapping shifts at once.
+
+With the venue setting «Официанты по столам» (PQ-067) a shift also has the
+tables and whole halls the waiter serves (``tables``, ``halls``) — the
+notifications of a table go to its waiter on shift
+(``apps/employees/timesheet.py:only_on_shift``).
 """
 
 from __future__ import annotations
@@ -136,10 +141,30 @@ def _overlap(employee, starts: datetime, ends: datetime, *, exclude=None):
     return clash.order_by("starts_at").first()
 
 
+def _venue_places(partner_id, tables, halls) -> tuple[list | None, list | None]:
+    """The ids of the tables and halls, all of this venue; ``None`` — not given."""
+
+    from apps.tables.models import Hall, Table
+
+    found = []
+    for model, ids in ((Table, tables), (Hall, halls)):
+        if ids is None:
+            found.append(None)
+            continue
+        ids = list(dict.fromkeys(ids))
+        own = list(model.objects.filter(partner_id=partner_id, pk__in=ids)
+                   .values_list("pk", flat=True))
+        if len(own) != len(ids):
+            raise ScheduleError(_("Стол или зал другого заведения."))
+        found.append(own)
+    return found[0], found[1]
+
+
 def save_shift(*, partner_id, user, employee_id, day: date, start: time, end: time,
-               note: str = "", shift_id=None):
+               note: str = "", shift_id=None, tables=None, halls=None):
     """Put a new shift or change one; the employee's other shifts must not
-    overlap it."""
+    overlap it. ``tables`` and ``halls`` — ids of the venue's tables and
+    halls the waiter serves (PQ-067); ``None`` keeps those the shift has."""
 
     from apps.employees.models import StaffShift
 
@@ -147,6 +172,7 @@ def save_shift(*, partner_id, user, employee_id, day: date, start: time, end: ti
     partner = _venue(partner_id)
     starts, ends = shift_bounds(partner, day, start, end)
     note = (note or "").strip()[:120]
+    tables, halls = _venue_places(partner_id, tables, halls)
     with transaction.atomic():
         employee = _locked_employee(partner_id, employee_id)
         shift = None
@@ -166,17 +192,23 @@ def save_shift(*, partner_id, user, employee_id, day: date, start: time, end: ti
                                   day=day_label(clash.starts_at, zone),
                                   time=time_label(clash, zone)))
         if shift is None:
-            return StaffShift.objects.create(
+            shift = StaffShift.objects.create(
                 partner_id=partner_id, employee=employee, starts_at=starts, ends_at=ends,
                 note=note, created_by=user if getattr(user, "pk", None) else None,
             )
-        moved = shift.starts_at != starts
-        shift.employee, shift.starts_at, shift.ends_at, shift.note = employee, starts, ends, note
-        fields = ["employee", "starts_at", "ends_at", "note", "updated_at"]
-        if moved:
-            shift.reminded_at = None  # a new time is reminded again
-            fields.append("reminded_at")
-        shift.save(update_fields=fields)
+        else:
+            moved = shift.starts_at != starts
+            shift.employee, shift.starts_at, shift.ends_at = employee, starts, ends
+            shift.note = note
+            fields = ["employee", "starts_at", "ends_at", "note", "updated_at"]
+            if moved:
+                shift.reminded_at = None  # a new time is reminded again
+                fields.append("reminded_at")
+            shift.save(update_fields=fields)
+        if tables is not None:
+            shift.tables.set(tables)
+        if halls is not None:
+            shift.halls.set(halls)
         return shift
 
 
@@ -206,7 +238,7 @@ def copy_week(*, partner_id, user, week: date) -> tuple[int, int]:
     start = datetime.combine(week - timedelta(days=7), time.min, tzinfo=zone)
     previous = list(StaffShift.objects.filter(
         partner_id=partner_id, starts_at__gte=start, starts_at__lt=start + timedelta(days=7),
-    ).order_by("employee_id", "starts_at"))
+    ).order_by("employee_id", "starts_at").prefetch_related("tables", "halls"))
     copied = skipped = 0
     for shift in previous:
         local_start = shift.starts_at.astimezone(zone)
@@ -214,7 +246,9 @@ def copy_week(*, partner_id, user, week: date) -> tuple[int, int]:
         try:
             save_shift(partner_id=partner_id, user=user, employee_id=shift.employee_id,
                        day=local_start.date() + timedelta(days=7), start=local_start.time(),
-                       end=local_end.time(), note=shift.note)
+                       end=local_end.time(), note=shift.note,
+                       tables=[table.pk for table in shift.tables.all()],
+                       halls=[hall.pk for hall in shift.halls.all()])
         except ScheduleError:
             skipped += 1
         else:
@@ -223,6 +257,24 @@ def copy_week(*, partner_id, user, week: date) -> tuple[int, int]:
 
 
 # --- reading ------------------------------------------------------------------------------
+
+
+def waiters_by_tables(partner_id) -> bool:
+    """«Официанты по столам» is on (PQ-067): with the schedule only."""
+
+    from apps.partners.models import PartnerBotSettings
+
+    return PartnerBotSettings.objects.filter(
+        partner_id=partner_id, module_staff_schedule_enabled=True, waiters_by_tables=True,
+    ).exists()
+
+
+def places_label(shift) -> str:
+    """«№1, №2, Терраса» — the tables, then the halls of a shift."""
+
+    tables = sorted(shift.tables.all(), key=lambda table: table.number)
+    halls = sorted(shift.halls.all(), key=lambda hall: (hall.sort_order, hall.name))
+    return ", ".join([f"№{table.number}" for table in tables] + [hall.name for hall in halls])
 
 
 @dataclass
@@ -243,7 +295,7 @@ def week_grid(partner, week: date) -> list[GridRow]:
     start = datetime.combine(week, time.min, tzinfo=zone)
     shifts = StaffShift.objects.filter(
         partner_id=partner.pk, starts_at__gte=start, starts_at__lt=start + timedelta(days=7),
-    ).order_by("starts_at")
+    ).order_by("starts_at").prefetch_related("tables", "halls")
     by_employee: dict = {}
     for shift in shifts:
         by_employee.setdefault(shift.employee_id, []).append(shift)
@@ -269,7 +321,7 @@ def upcoming_shifts(employee, *, now=None, days: int = SHOWN_DAYS) -> list:
     now = now or timezone.now()
     return list(StaffShift.objects.filter(
         employee=employee, ends_at__gt=now, starts_at__lt=now + timedelta(days=days),
-    ).order_by("starts_at"))
+    ).order_by("starts_at").prefetch_related("tables", "halls"))
 
 
 def shift_lines(employee, *, now=None) -> list[dict]:
@@ -277,12 +329,15 @@ def shift_lines(employee, *, now=None) -> list[dict]:
 
     zone = venue_zone(employee.partner)
     now = now or timezone.now()
+    by_tables = waiters_by_tables(employee.partner_id)
     lines = []
     for shift in upcoming_shifts(employee, now=now):
+        places = places_label(shift) if by_tables else ""
         lines.append({
             "day": day_label(shift.starts_at, zone),
             "time": time_label(shift, zone),
             "note": shift.note,
+            "tables": _("Столы: {places}", places=places) if places else "",
             "now": shift.starts_at <= now < shift.ends_at,
         })
     return lines

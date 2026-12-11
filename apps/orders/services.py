@@ -1369,13 +1369,19 @@ def _staff_notification_recipients(order: Order):
     return recipients
 
 
+def _table_of(order: Order):
+    """The table an order is of — only an order at a table (PQ-067)."""
+
+    return order.table_id if order.channel == Order.Channel.TABLE else None
+
+
 def _create_staff_notifications_for_order_created(
     order: Order, *, note: Callable[[], str] | None = None
 ) -> None:
     notifications = []
-    recipients = only_on_shift(  # PQ-066, step 3
+    recipients = only_on_shift(  # PQ-066, step 3; PQ-067
         _staff_notification_recipients(order).filter(notify_on_order_created=True),
-        order.partner_id,
+        order.partner_id, table_id=_table_of(order),
     )
     for employee in recipients.select_related("user", "telegram_account"):
         # Each employee reads the notification in their own language (PQ-040).
@@ -1412,7 +1418,7 @@ def _create_staff_notifications_for_status_change(
 ) -> None:
     recipients = _staff_notification_recipients(order).filter(notify_on_order_status_changed=True)
     # Who is on shift is counted with the employee who pressed (PQ-066).
-    recipients = only_on_shift(recipients, order.partner_id)
+    recipients = only_on_shift(recipients, order.partner_id, table_id=_table_of(order))
     if actor_user is not None:
         # The employee who pressed the button already sees the new status.
         recipients = recipients.exclude(user_id=actor_user.pk)

@@ -157,7 +157,7 @@ class SendersTests(ShiftNotificationFixture):
     def test_a_bill_request_and_a_new_visit(self):
         self.on_shift(self.anna)
         request = SimpleNamespace(
-            partner_id=self.partner.id, bill_id=None, table=self.table,
+            partner_id=self.partner.id, bill_id=None, table=self.table, table_id=self.table.pk,
             guest=SimpleNamespace(staff_label=lambda: "Guest"),
             get_request_type_display=lambda: "Счёт",
         )
@@ -165,7 +165,8 @@ class SendersTests(ShiftNotificationFixture):
         self.assertEqual(self.got(StaffNotification.Category.BILLING_REQUEST),
                          {"orders_manager", "shop_owner", "anna_w"})
         notify_staff_about_parallel_visit(SimpleNamespace(partner_id=self.partner.id,
-                                                          table=self.table))
+                                                          table=self.table,
+                                                          table_id=self.table.pk))
         self.assertEqual(self.got(StaffNotification.Category.TABLE_VISIT),
                          {"orders_manager", "shop_owner", "anna_w"})
 

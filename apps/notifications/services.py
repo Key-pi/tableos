@@ -829,6 +829,7 @@ def request_staff_assistance(
                 user__partner_id=partner_id,
             ),
             partner_id,
+            table_id=table_session.table_id,  # PQ-067
         ).select_related("telegram_account", "user", "partner")
     )
     if not recipients:
@@ -1012,6 +1013,7 @@ def notify_staff_about_parallel_visit(visit) -> int:
                 user__partner_id=visit.partner_id,
             ),
             visit.partner_id,
+            table_id=visit.table_id,  # PQ-067
         ).select_related("telegram_account", "user")
     )
     table_number = visit.table.number
@@ -1140,6 +1142,7 @@ def notify_staff_about_billing_request(billing_request) -> int:
                 user__partner_id=billing_request.partner_id,
             ),
             billing_request.partner_id,
+            table_id=billing_request.table_id,  # PQ-067
         ).select_related("telegram_account", "user")
     )
     if not recipients:

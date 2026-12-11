@@ -691,6 +691,16 @@ class PartnerBotSettings(TimeStampedModel):
         help_text=_lazy("Приход позже начала смены на столько минут и меньше табель не "
                         "считает опозданием. 0 — с первой минуты."),
     )
+    # PQ-067: a waiter gets the orders, calls and bills of their tables only.
+    waiters_by_tables = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Официанты по столам"),
+        help_text=_lazy(
+            "В смене графика отмечаются столы или залы официанта. Заказы, вызовы и счета "
+            "стола приходят официанту на смене, у которого этот стол; стол без такого "
+            "официанта — всем официантам на смене.",
+        ),
+    )
     module_staff_schedule_enabled = models.BooleanField(
         default=False,
         verbose_name=_lazy("Графики сотрудников"),

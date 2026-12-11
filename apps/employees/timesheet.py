@@ -24,7 +24,9 @@ automatic close and its reminder claim the row with a conditional
 Notifications by the shift (step 3, ``only_on_shift``): orders, statuses,
 guest calls, bill requests and a new visit go to those on shift; the owner
 and managers get them always; when none of the others is on shift —
-everyone, as before.
+everyone, as before. With «Официанты по столам» (PQ-067) those of a table
+go to the waiter on shift whose shift has it; a table no such waiter has —
+to all the waiters on shift.
 """
 
 from __future__ import annotations
@@ -40,8 +42,10 @@ from apps.employees.schedule import (
     day_label,
     employee_name,
     may_plan_shifts,
+    places_label,
     schedule_on,
     venue_zone,
+    waiters_by_tables,
 )
 from core.i18n import _
 
@@ -165,6 +169,10 @@ def clock_message(period, *, started: bool) -> str:
             text += " " + _("Смены в графике сейчас нет — отмечено «вне графика».")
         if schedule_on(period.partner_id) and not _always_notified(period.employee):
             text += " " + _("Пока вы на смене, вам приходят заказы и вызовы гостей.")
+        places = (places_label(period.shift) if period.shift_id is not None
+                  and waiters_by_tables(period.partner_id) else "")
+        if places:
+            text += " " + _("Ваши столы: {places}.", places=places)
         return text
     return _("Смена закончена в {time}: {hours} ч.",
              time=f"{period.ended_at.astimezone(zone):%H:%M}",
@@ -188,11 +196,14 @@ def _always_notified(employee) -> bool:
             or bool(profile and profile.is_partner_owner))
 
 
-def only_on_shift(recipients, partner_id):
+def only_on_shift(recipients, partner_id, *, table_id=None):
     """Of these staff (a queryset of ``EmployeeProfile``) — the owner,
     managers and those on shift (an open ``WorkPeriod``). When none of the
     others among them is on shift — all of them, as before: an order is never
     left without anyone. Without the module — all of them.
+
+    ``table_id`` — the event is of this table: with «Официанты по столам»
+    the waiters are narrowed to its own (``_waiters_of_table``).
 
     Narrow ``recipients`` to who would get it (role, switches, way of
     ordering) first: «on shift» is counted among them."""
@@ -204,9 +215,30 @@ def only_on_shift(recipients, partner_id):
     on_shift = Q(Exists(WorkPeriod.objects.filter(
         employee=OuterRef("pk"), partner_id=partner_id, ended_at__isnull=True,
     )))
-    if not recipients.filter(on_shift).exclude(_always_notified_q()).exists():
+    if recipients.filter(on_shift).exclude(_always_notified_q()).exists():
+        recipients = recipients.filter(on_shift | _always_notified_q())
+    if table_id is not None and waiters_by_tables(partner_id):
+        recipients = _waiters_of_table(recipients, partner_id, table_id)
+    return recipients
+
+
+WAITER_ROLE = "waiter"
+
+
+def _waiters_of_table(recipients, partner_id, table_id):
+    """PQ-067: the waiters on shift whose shift has the table (itself or its
+    hall) stay; the other waiters go. No such waiter among ``recipients`` —
+    all stay. Other roles, the owner and managers — as they are."""
+
+    from apps.employees.models import WorkPeriod
+
+    serves = Q(Exists(WorkPeriod.objects.filter(
+        employee=OuterRef("pk"), partner_id=partner_id, ended_at__isnull=True,
+    ).filter(Q(shift__tables=table_id) | Q(shift__halls__tables=table_id))))
+    waiter = Q(user__role=WAITER_ROLE)
+    if not recipients.filter(waiter & serves).exclude(_always_notified_q()).exists():
         return recipients
-    return recipients.filter(on_shift | _always_notified_q())
+    return recipients.filter(~waiter | serves | _always_notified_q())
 
 
 # --- forgotten «Закончить» ------------------------------------------------------------

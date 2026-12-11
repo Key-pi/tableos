@@ -1870,7 +1870,8 @@
     info.shifts.forEach(function (shift) {
       card.appendChild(el("div", { class: "row" },
         el("span", null, shift.day, shift.now ? el("span", { class: "meta", text: " · " + T.shift_now }) : null),
-        el("span", null, shift.time, shift.note ? el("span", { class: "meta", text: " · " + shift.note }) : null)));
+        el("span", null, shift.time, shift.note ? el("span", { class: "meta", text: " · " + shift.note }) : null,
+          shift.tables ? el("span", { class: "meta", text: " · " + shift.tables }) : null)));
     });
     page.appendChild(el("div", { class: "board" }, card));
   }

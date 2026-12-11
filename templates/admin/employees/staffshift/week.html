@@ -40,7 +40,7 @@
               <td style="padding: 6px 8px 6px 0;">{{ row.name }}{% if row.title %}<div style="color: var(--color-base-500, #888); font-size: 12px;">{{ row.title }}</div>{% endif %}</td>
               {% for cell in row.cells %}
                 <td style="padding: 6px 8px;">
-                  {% for shift in cell.shifts %}<div><a href="{{ shift.url }}" title="{{ shift.note }}">{{ shift.time }}</a>{% if shift.note %} <span style="color: var(--color-base-500, #888);">·</span>{% endif %}</div>{% endfor %}
+                  {% for shift in cell.shifts %}<div><a href="{{ shift.url }}" title="{{ shift.note }}">{{ shift.time }}</a>{% if shift.note %} <span style="color: var(--color-base-500, #888);">·</span>{% endif %}{% if shift.places %}<div style="color: var(--color-base-500, #888); font-size: 12px;">{{ shift.places }}</div>{% endif %}</div>{% endfor %}
                   {% if cell.add %}<a href="{{ cell.add }}" style="color: var(--color-base-400, #aaa);" title="{% tr "Новая смена" %}">+</a>{% endif %}
                 </td>
               {% endfor %}
