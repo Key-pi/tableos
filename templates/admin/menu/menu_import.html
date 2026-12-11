@@ -1,0 +1,90 @@
+{% extends "admin/base_site.html" %}
+{% load botera_i18n %}
+{% block content %}
+<div class="px-4" style="max-width: 1100px;">
+  {% if venues is not None %}
+    <form method="get" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center;">
+      <label for="import-venue">{% tr "Заведение" %}</label>
+      <select id="import-venue" name="partner" onchange="this.form.submit()">
+        {% for item in venues %}<option value="{{ item.id }}"{% if item.id == venue.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+      </select>
+    </form>
+  {% endif %}
+
+  {% if poster_only %}
+    <p>{% tr "Меню ведёт Poster («Только меню Poster») — загрузка из файла выключена." %}</p>
+  {% else %}
+    {% if error %}<p style="color: #c0392b; font-weight: 600; margin-bottom: 12px;">{{ error }}</p>{% endif %}
+
+    {% if made %}
+      <h2 style="font-weight: 600; margin: 8px 0;">{{ made.file_name }}</h2>
+      {% if made.status == "applied" %}
+        <p>{{ report }}</p>
+      {% else %}
+        <ul style="margin: 8px 0 12px 18px; list-style: disc;">
+          <li>{% tr "Новых позиций" %}: <strong>{{ summary.added }}</strong></li>
+          <li>{% tr "Изменится позиций" %}: <strong>{{ summary.changed }}</strong></li>
+          <li>{% tr "Без изменений" %}: {{ summary.unchanged }}</li>
+          <li>{% tr "Новых категорий" %}: {{ summary.categories }}</li>
+          <li>{% tr "Новых вариантов" %}: {{ summary.variants }}</li>
+          {% if summary.skipped %}<li>{% tr "Пропущено позиций Poster" %}: {{ summary.skipped }}</li>{% endif %}
+        </ul>
+
+        {% if problems %}
+          <h3 style="font-weight: 600; margin-top: 12px;">{% tr "Ошибки — исправьте файл и загрузите снова" %}</h3>
+          <table style="width: 100%; margin-bottom: 12px;">
+            {% for problem in problems %}<tr style="border-top: 1px solid rgba(128,128,128,.25);"><td style="padding: 4px 8px 4px 0; white-space: nowrap;">{% if problem.row %}{% tr "Строка" %} {{ problem.row }}{% endif %}</td><td style="padding: 4px 0;">{{ problem.text }}</td></tr>{% endfor %}
+          </table>
+        {% endif %}
+
+        {% if warnings %}
+          <h3 style="font-weight: 600; margin-top: 12px;">{% tr "Пропущено" %}</h3>
+          <table style="width: 100%; margin-bottom: 12px;">
+            {% for problem in warnings %}<tr style="border-top: 1px solid rgba(128,128,128,.25);"><td style="padding: 4px 8px 4px 0; white-space: nowrap;">{% if problem.row %}{% tr "Строка" %} {{ problem.row }}{% endif %}</td><td style="padding: 4px 0;">{{ problem.text }}</td></tr>{% endfor %}
+          </table>
+        {% endif %}
+
+        {% if added %}
+          <h3 style="font-weight: 600; margin-top: 12px;">{% tr "Добавится" %}</h3>
+          <table style="width: 100%; margin-bottom: 12px;">
+            {% for item in added %}<tr style="border-top: 1px solid rgba(128,128,128,.25);"><td style="padding: 4px 8px 4px 0; white-space: nowrap;">{% tr "Строка" %} {{ item.row }}</td><td style="padding: 4px 8px 4px 0;">{{ item.name }}</td><td style="padding: 4px 8px 4px 0;">{{ item.category.0 }}{% if item.category.1 %} › {{ item.category.1 }}{% endif %}</td><td style="padding: 4px 0; text-align: right;">{{ item.values.price|default:"" }}</td></tr>{% endfor %}
+          </table>
+        {% endif %}
+
+        {% if changed %}
+          <h3 style="font-weight: 600; margin-top: 12px;">{% tr "Изменится" %}</h3>
+          <table style="width: 100%; margin-bottom: 12px;">
+            {% for item in changed %}<tr style="border-top: 1px solid rgba(128,128,128,.25);"><td style="padding: 4px 8px 4px 0; white-space: nowrap;">{% tr "Строка" %} {{ item.row }}</td><td style="padding: 4px 8px 4px 0;">{{ item.name }}</td><td style="padding: 4px 0;">{{ item.changes|join:"; " }}{% for variant in item.variants %}{% if variant.variant is None %}{% if item.changes or not forloop.first %}; {% endif %}{% tr "Новый вариант" %} «{{ variant.name }}»{% elif variant.changes %}{% if item.changes or not forloop.first %}; {% endif %}«{{ variant.name }}»: {{ variant.changes|join:", " }}{% endif %}{% endfor %}</td></tr>{% endfor %}
+          </table>
+        {% endif %}
+
+        <form method="post" style="display: flex; gap: 12px; align-items: center; margin-top: 12px;">
+          {% csrf_token %}
+          {% if problems %}
+            <button type="submit" disabled>{% tr "Загрузить" %}</button>
+          {% else %}
+            <button type="submit" class="bg-primary-600 text-white px-3 py-2 rounded">{% tr "Загрузить" %}</button>
+          {% endif %}
+          <a href="{{ upload_url }}">{% tr "Другой файл" %}</a>
+        </form>
+      {% endif %}
+    {% else %}
+      <p style="margin-bottom: 12px;">{% tr "Скачайте меню — это и есть шаблон. Поправьте или допишите строки в Excel и загрузите файл: сначала покажем, что добавится и что изменится, записываем только по кнопке «Загрузить»." %}</p>
+      <ul style="margin: 0 0 12px 18px; list-style: disc;">
+        <li>{% tr "Позиция с тем же артикулом — меняется; без артикула — та, что с тем же названием в той же категории. Остальные строки — новые позиции." %}</li>
+        <li>{% tr "Пустая ячейка ничего не меняет; позиции, которых нет в файле, остаются как есть." %}</li>
+        <li>{% tr "Подкатегория — колонка «Подкатегория». Вариант — строка под позицией: пустое название, заполнены «Вариант» и «Цена»." %}</li>
+        <li>{% tr "Способы заказа — «да» или «нет». Переводы — колонки «Название (en)», «Описание (en)» и т. д." %}</li>
+      </ul>
+      <p style="display: flex; gap: 16px; margin-bottom: 16px;">
+        {% for label, url in exports %}<a href="{{ url }}">{{ label }}</a>{% endfor %}
+      </p>
+      <form method="post" enctype="multipart/form-data" action="{{ upload_url }}" style="display: flex; gap: 12px; align-items: center;">
+        {% csrf_token %}
+        <input type="file" name="file" accept=".xlsx,.csv" required>
+        <button type="submit" class="bg-primary-600 text-white px-3 py-2 rounded">{% tr "Проверить файл" %}</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

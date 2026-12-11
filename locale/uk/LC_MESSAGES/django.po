@@ -264,7 +264,7 @@ msgstr "метрика за день"
 msgid "Метрики по дням"
 msgstr "Метрики за днями"
 
-#: apps/analytics/models.py apps/bonuses/models.py apps/menu/models.py apps/orders/models.py apps/tables/models.py
+#: apps/analytics/models.py apps/bonuses/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/tables/models.py
 msgid "Название"
 msgstr "Назва"
 
@@ -624,7 +624,7 @@ msgstr "Замовлень сьогодні"
 msgid "по всем партнёрам"
 msgstr "по всіх партнерах"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py templates/admin/menu/menu_import.html
 msgid "Заведение"
 msgstr "Заклад"
 
@@ -1128,7 +1128,7 @@ msgstr "Замовлення в рахунках"
 msgid "Строка заказа"
 msgstr "Рядок замовлення"
 
-#: apps/billing/models.py apps/menu/admin.py apps/menu/models.py apps/orders/models.py
+#: apps/billing/models.py apps/menu/admin.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py
 msgid "Цена"
 msgstr "Ціна"
 
@@ -2680,15 +2680,15 @@ msgstr "Про запити рахунку"
 msgid "Заказы за столом"
 msgstr "Замовлення за столом"
 
-#: apps/employees/models.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
 msgid "Самовывоз"
 msgstr "Самовивіз"
 
-#: apps/employees/models.py apps/menu/models.py apps/notifications/models.py apps/orders/admin.py apps/orders/models.py apps/orders/services.py apps/partners/admin.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py webapp/texts.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/notifications/models.py apps/orders/admin.py apps/orders/models.py apps/orders/services.py apps/partners/admin.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py webapp/texts.py
 msgid "Доставка"
 msgstr "Доставка"
 
-#: apps/employees/models.py apps/menu/models.py apps/orders/admin.py apps/orders/models.py apps/partners/bot_texts.py apps/partners/models.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/admin.py apps/orders/models.py apps/partners/bot_texts.py apps/partners/models.py
 msgid "Отправка почтой"
 msgstr "Відправлення поштою"
 
@@ -3192,11 +3192,11 @@ msgstr "встановлення з Poster"
 msgid "Установки из Poster"
 msgstr "Встановлення з Poster"
 
-#: apps/integrations/poster/models.py apps/menu/models.py
+#: apps/integrations/poster/models.py apps/menu/menu_import.py apps/menu/models.py
 msgid "Категория"
 msgstr "Категорія"
 
-#: apps/integrations/poster/models.py apps/menu/models.py apps/orders/models.py webapp/staff_views.py webapp/texts.py
+#: apps/integrations/poster/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py webapp/staff_views.py webapp/texts.py
 msgid "Вариант"
 msgstr "Варіант"
 
@@ -3785,6 +3785,10 @@ msgid "Ниже нуля"
 msgstr "Нижче нуля"
 
 #: apps/menu/admin.py
+msgid "Меню загружено: новых позиций — {added}, изменено — {changed}, без изменений — {unchanged}, новых категорий — {categories}, новых вариантов — {variants}, пропущено позиций Poster — {skipped}."
+msgstr "Меню завантажено: нових позицій — {added}, змінено — {changed}, без змін — {unchanged}, нових категорій — {categories}, нових варіантів — {variants}, пропущено позицій Poster — {skipped}."
+
+#: apps/menu/admin.py
 msgid "Где продаётся"
 msgstr "Де продається"
 
@@ -3819,6 +3823,22 @@ msgstr "«{name}» знову в меню гостей."
 #: apps/menu/admin.py
 msgid "«{name}» убрана из меню гостей."
 msgstr "«{name}» прибрано з меню гостей."
+
+#: apps/menu/admin.py templates/admin/menu/menuitem/change_list.html
+msgid "Меню из файла"
+msgstr "Меню з файлу"
+
+#: apps/menu/admin.py
+msgid "Скачать меню (Excel)"
+msgstr "Вивантажити меню (Excel)"
+
+#: apps/menu/admin.py
+msgid "Скачать меню (CSV)"
+msgstr "Вивантажити меню (CSV)"
+
+#: apps/menu/admin.py
+msgid "Выберите файл."
+msgstr "Виберіть файл."
 
 #: apps/menu/admin.py
 msgid "Из Poster"
@@ -3940,7 +3960,7 @@ msgstr "До чого пропонувати"
 msgid "Категория — для всех её позиций и подкатегорий; позиции — по одной."
 msgstr "Категорія — для всіх її позицій і підкатегорій; позиції — по одній."
 
-#: apps/menu/apps.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
+#: apps/menu/apps.py apps/menu/menu_files.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
 msgid "Меню"
 msgstr "Меню"
 
@@ -4028,6 +4048,214 @@ msgstr "з {start} до {end}"
 msgid "«{name}» продаётся {when} — сейчас заказать нельзя."
 msgstr "«{name}» продається {when} — зараз замовити не можна."
 
+#: apps/menu/menu_files.py apps/menu/menu_import.py
+msgid "Нужен файл Excel (.xlsx) или CSV (.csv)."
+msgstr "Потрібен файл Excel (.xlsx) або CSV (.csv)."
+
+#: apps/menu/menu_files.py
+msgid "Файл больше 2 МБ — разделите меню на несколько файлов."
+msgstr "Файл більший за 2 МБ — розділіть меню на кілька файлів."
+
+#: apps/menu/menu_files.py
+msgid "В файле больше {limit} строк."
+msgstr "У файлі більше {limit} рядків."
+
+#: apps/menu/menu_files.py
+msgid "Файл Excel не читается — сохраните его заново как .xlsx."
+msgstr "Файл Excel не читається — збережіть його заново як .xlsx."
+
+#: apps/menu/menu_files.py
+msgid "Файл Excel слишком большой внутри — сохраните только меню."
+msgstr "Файл Excel завеликий усередині — збережіть лише меню."
+
+#: apps/menu/menu_files.py
+msgid "CSV не читается — сохраните его в UTF-8."
+msgstr "CSV не читається — збережіть його в UTF-8."
+
+#: apps/menu/menu_files.py
+msgid "CSV не читается — проверьте кавычки в ячейках."
+msgstr "CSV не читається — перевірте лапки в клітинках."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория"
+msgstr "Підкатегорія"
+
+#: apps/menu/menu_import.py apps/menu/models.py
+msgid "Описание"
+msgstr "Опис"
+
+#: apps/menu/menu_import.py apps/menu/models.py webapp/texts.py
+msgid "Артикул"
+msgstr "Артикул"
+
+#: apps/menu/menu_import.py
+msgid "Фото (ссылка)"
+msgstr "Фото (посилання)"
+
+#: apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py webapp/views.py
+msgid "За столом"
+msgstr "За столом"
+
+#: apps/menu/menu_import.py
+msgid "да"
+msgstr "так"
+
+#: apps/menu/menu_import.py
+msgid "нет"
+msgstr "ні"
+
+#: apps/menu/menu_import.py
+msgid "Файл пустой."
+msgstr "Файл порожній."
+
+#: apps/menu/menu_import.py
+msgid "Нет колонки «{name}» — возьмите шаблон: «Скачать меню»."
+msgstr "Немає колонки «{name}» — візьміть шаблон: «Вивантажити меню»."
+
+#: apps/menu/menu_import.py
+msgid "Колонки не из шаблона пропущены: {names}."
+msgstr "Колонки не з шаблону пропущено: {names}."
+
+#: apps/menu/menu_import.py
+msgid "Вариант без позиции: над ним нет строки с названием."
+msgstr "Варіант без позиції: над ним немає рядка з назвою."
+
+#: apps/menu/menu_import.py
+msgid "Способ заказа выключен в заведении — колонки пропущены: {names}."
+msgstr "Спосіб замовлення вимкнено в закладі — колонки пропущено: {names}."
+
+#: apps/menu/menu_import.py
+msgid "Модуль «Варианты и добавки» выключен — строки вариантов пропущены."
+msgstr "Модуль «Варіанти й добавки» вимкнено — рядки варіантів пропущено."
+
+#: apps/menu/menu_import.py
+msgid "Неизвестный язык «{language}» — колонка пропущена."
+msgstr "Невідома мова «{language}» — колонку пропущено."
+
+#: apps/menu/menu_import.py
+msgid "Язык «{language}» не включён для гостей (или основной) — колонка «{name}» пропущена."
+msgstr "Мову «{language}» не ввімкнено для гостей (або вона основна) — колонку «{name}» пропущено."
+
+#: apps/menu/menu_import.py
+msgid "перевод «{name}» длиннее {limit} символов"
+msgstr "переклад «{name}» довший за {limit} символів"
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория «{sub}» без категории."
+msgstr "Підкатегорія «{sub}» без категорії."
+
+#: apps/menu/menu_import.py
+msgid "Не указана категория."
+msgstr "Не вказано категорію."
+
+#: apps/menu/menu_import.py
+msgid "Название категории длиннее 255 символов."
+msgstr "Назва категорії довша за 255 символів."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» — подкатегория в «{parent}», а не верхняя категория."
+msgstr "«{name}» — підкатегорія в «{parent}», а не верхня категорія."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» в файле — и категория, и подкатегория."
+msgstr "«{name}» у файлі — і категорія, і підкатегорія."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория называется так же, как категория."
+msgstr "Підкатегорія називається так само, як категорія."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» уже есть как верхняя категория — подкатегорией она не станет."
+msgstr "«{name}» уже є як верхня категорія — підкатегорією вона не стане."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория «{name}» уже есть в «{parent}»."
+msgstr "Підкатегорія «{name}» уже є в «{parent}»."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория «{name}» в файле — в двух разных категориях."
+msgstr "Підкатегорія «{name}» у файлі — у двох різних категоріях."
+
+#: apps/menu/menu_import.py
+msgid "В «{category}» несколько позиций «{name}» — укажите артикул."
+msgstr "У «{category}» кілька позицій «{name}» — вкажіть артикул."
+
+#: apps/menu/menu_import.py
+msgid "Нет названия позиции."
+msgstr "Немає назви позиції."
+
+#: apps/menu/menu_import.py
+msgid "Название длиннее 255 символов."
+msgstr "Назва довша за 255 символів."
+
+#: apps/menu/menu_import.py
+msgid "Артикул длиннее 64 символов."
+msgstr "Артикул довший за 64 символи."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» — позиция из Poster: её меняют в Poster, строка пропущена."
+msgstr "«{name}» — позиція з Poster: її змінюють у Poster, рядок пропущено."
+
+#: apps/menu/menu_import.py
+msgid "цена «{price}» — нужна сумма больше нуля, до копеек"
+msgstr "ціна «{price}» — потрібна сума більша за нуль, до копійок"
+
+#: apps/menu/menu_import.py
+msgid "фото — нужна ссылка http(s), до 200 символов"
+msgstr "фото — потрібне посилання http(s), до 200 символів"
+
+#: apps/menu/menu_import.py
+msgid "«{column}»: «{text}» — пишите «да» или «нет»"
+msgstr "«{column}»: «{text}» — пишіть «так» або «ні»"
+
+#: apps/menu/menu_import.py apps/menu/models.py
+msgid "Фото"
+msgstr "Фото"
+
+#: apps/menu/menu_import.py
+msgid "Перевод ({language})"
+msgstr "Переклад ({language})"
+
+#: apps/menu/menu_import.py
+msgid "Вариант длиннее 80 символов."
+msgstr "Варіант довший за 80 символів."
+
+#: apps/menu/menu_import.py
+msgid "Вариант «{name}» у «{item}» в файле дважды."
+msgstr "Варіант «{name}» у «{item}» у файлі двічі."
+
+#: apps/menu/menu_import.py
+msgid "у нового варианта нет цены"
+msgstr "у нового варіанта немає ціни"
+
+#: apps/menu/menu_import.py
+msgid "«{name}» уже есть в файле в строке {row}."
+msgstr "«{name}» уже є у файлі в рядку {row}."
+
+#: apps/menu/menu_import.py
+msgid "Артикул «{sku}» уже есть в файле в строке {row}."
+msgstr "Артикул «{sku}» уже є у файлі в рядку {row}."
+
+#: apps/menu/menu_import.py
+msgid "У новой позиции «{name}» нет цены."
+msgstr "У нової позиції «{name}» немає ціни."
+
+#: apps/menu/menu_import.py
+msgid "Загружать меню может сотрудник с правом «Меню» — добавлять и изменять."
+msgstr "Завантажувати меню може працівник із правом «Меню» — додавати й змінювати."
+
+#: apps/menu/menu_import.py templates/admin/menu/menu_import.html
+msgid "Меню ведёт Poster («Только меню Poster») — загрузка из файла выключена."
+msgstr "Меню веде Poster («Лише меню Poster») — завантаження з файлу вимкнено."
+
+#: apps/menu/menu_import.py
+msgid "В файле есть ошибки — ничего не записано."
+msgstr "У файлі є помилки — нічого не записано."
+
+#: apps/menu/menu_import.py
+msgid "Меню изменилось во время загрузки — загрузите файл ещё раз."
+msgstr "Меню змінилося під час завантаження — завантажте файл ще раз."
+
 #: apps/menu/models.py
 msgid "Фото больше {size} МБ — уменьшите его."
 msgstr "Фото більше {size} МБ — зменште його."
@@ -4075,10 +4303,6 @@ msgstr "Усередині категорії"
 #: apps/menu/models.py
 msgid "Подкатегория: например, «Футболки» внутри «Одежды». Два уровня."
 msgstr "Підкатегорія: наприклад, «Футболки» усередині «Одягу». Два рівні."
-
-#: apps/menu/models.py
-msgid "Описание"
-msgstr "Опис"
 
 #: apps/menu/models.py
 msgid "Продаётся с"
@@ -4157,10 +4381,6 @@ msgid "Код позиции"
 msgstr "Код позиції"
 
 #: apps/menu/models.py
-msgid "Фото"
-msgstr "Фото"
-
-#: apps/menu/models.py
 msgid "JPG, PNG или WebP до 5 МБ; сохраняется уменьшенным (WebP, до 1200 px). Без фото берётся ссылка ниже."
 msgstr "JPG, PNG або WebP до 5 МБ; зберігається зменшеним (WebP, до 1200 px). Без фото береться посилання нижче."
 
@@ -4175,10 +4395,6 @@ msgstr "Тип"
 #: apps/menu/models.py
 msgid "В наличии"
 msgstr "У наявності"
-
-#: apps/menu/models.py apps/orders/models.py apps/partners/admin.py webapp/views.py
-msgid "За столом"
-msgstr "За столом"
 
 #: apps/menu/models.py
 msgid "г"
@@ -4231,10 +4447,6 @@ msgstr "Показується закресленою поруч із ціною
 #: apps/menu/models.py
 msgid "Свои метки"
 msgstr "Свої мітки"
-
-#: apps/menu/models.py webapp/texts.py
-msgid "Артикул"
-msgstr "Артикул"
 
 #: apps/menu/models.py
 msgid "Штрихкод"
@@ -4607,6 +4819,38 @@ msgstr "інгредієнт техкарти"
 #: apps/menu/models.py
 msgid "Состав"
 msgstr "Склад страви"
+
+#: apps/menu/models.py
+msgid "Предпросмотр"
+msgstr "Попередній перегляд"
+
+#: apps/menu/models.py
+msgid "Загружен"
+msgstr "Завантажено"
+
+#: apps/menu/models.py
+msgid "Кто загрузил"
+msgstr "Хто завантажив"
+
+#: apps/menu/models.py
+msgid "Файл"
+msgstr "Файл"
+
+#: apps/menu/models.py
+msgid "Содержимое"
+msgstr "Вміст"
+
+#: apps/menu/models.py
+msgid "Итог"
+msgstr "Підсумок"
+
+#: apps/menu/models.py
+msgid "загрузка меню"
+msgstr "завантаження меню"
+
+#: apps/menu/models.py
+msgid "Загрузки меню"
+msgstr "Завантаження меню"
 
 #: apps/menu/options.py
 msgid "Варианты и добавки сейчас не выбираются."
@@ -8400,7 +8644,7 @@ msgstr "📱 Відкрити меню в застосунку"
 msgid "Меню сейчас отключено для этого бота."
 msgstr "Меню зараз вимкнено для цього бота."
 
-#: bot/handlers/menu.py bot/handlers/order.py bot/handlers/profile.py bot/handlers/session.py bot/handlers/staff.py
+#: bot/handlers/menu.py bot/handlers/order.py bot/handlers/profile.py bot/handlers/session.py bot/handlers/staff.py templates/admin/menu/menu_import.html
 msgid "Без изменений"
 msgstr "Без змін"
 
@@ -11023,6 +11267,82 @@ msgstr "Повернення: −{amount}."
 #: templates/admin/index.html
 msgid "Быстрые действия"
 msgstr "Швидкі дії"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новых позиций"
+msgstr "Нових позицій"
+
+#: templates/admin/menu/menu_import.html
+msgid "Изменится позиций"
+msgstr "Зміниться позицій"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новых категорий"
+msgstr "Нових категорій"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новых вариантов"
+msgstr "Нових варіантів"
+
+#: templates/admin/menu/menu_import.html
+msgid "Пропущено позиций Poster"
+msgstr "Пропущено позицій Poster"
+
+#: templates/admin/menu/menu_import.html
+msgid "Ошибки — исправьте файл и загрузите снова"
+msgstr "Помилки — виправте файл і завантажте знову"
+
+#: templates/admin/menu/menu_import.html
+msgid "Строка"
+msgstr "Рядок"
+
+#: templates/admin/menu/menu_import.html
+msgid "Пропущено"
+msgstr "Пропущено"
+
+#: templates/admin/menu/menu_import.html
+msgid "Добавится"
+msgstr "Додасться"
+
+#: templates/admin/menu/menu_import.html
+msgid "Изменится"
+msgstr "Зміниться"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новый вариант"
+msgstr "Новий варіант"
+
+#: templates/admin/menu/menu_import.html
+msgid "Загрузить"
+msgstr "Завантажити"
+
+#: templates/admin/menu/menu_import.html
+msgid "Другой файл"
+msgstr "Інший файл"
+
+#: templates/admin/menu/menu_import.html
+msgid "Скачайте меню — это и есть шаблон. Поправьте или допишите строки в Excel и загрузите файл: сначала покажем, что добавится и что изменится, записываем только по кнопке «Загрузить»."
+msgstr "Вивантажте меню — це і є шаблон. Виправте або допишіть рядки в Excel і завантажте файл: спершу покажемо, що додасться і що зміниться, записуємо лише за кнопкою «Завантажити»."
+
+#: templates/admin/menu/menu_import.html
+msgid "Позиция с тем же артикулом — меняется; без артикула — та, что с тем же названием в той же категории. Остальные строки — новые позиции."
+msgstr "Позиція з тим самим артикулом — змінюється; без артикула — та, що з тією самою назвою в тій самій категорії. Решта рядків — нові позиції."
+
+#: templates/admin/menu/menu_import.html
+msgid "Пустая ячейка ничего не меняет; позиции, которых нет в файле, остаются как есть."
+msgstr "Порожня клітинка нічого не змінює; позиції, яких немає у файлі, лишаються як є."
+
+#: templates/admin/menu/menu_import.html
+msgid "Подкатегория — колонка «Подкатегория». Вариант — строка под позицией: пустое название, заполнены «Вариант» и «Цена»."
+msgstr "Підкатегорія — колонка «Підкатегорія». Варіант — рядок під позицією: порожня назва, заповнені «Варіант» і «Ціна»."
+
+#: templates/admin/menu/menu_import.html
+msgid "Способы заказа — «да» или «нет». Переводы — колонки «Название (en)», «Описание (en)» и т. д."
+msgstr "Способи замовлення — «так» або «ні». Переклади — колонки «Назва (en)», «Опис (en)» тощо."
+
+#: templates/admin/menu/menu_import.html
+msgid "Проверить файл"
+msgstr "Перевірити файл"
 
 #: templates/admin/poster/connect.html
 msgid "Откроется вход в Poster: войдите в аккаунт заведения и разрешите доступ для Botera."

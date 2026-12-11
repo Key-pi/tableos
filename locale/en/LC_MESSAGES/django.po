@@ -264,7 +264,7 @@ msgstr "daily metric"
 msgid "Метрики по дням"
 msgstr "Daily metrics"
 
-#: apps/analytics/models.py apps/bonuses/models.py apps/menu/models.py apps/orders/models.py apps/tables/models.py
+#: apps/analytics/models.py apps/bonuses/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/tables/models.py
 msgid "Название"
 msgstr "Name"
 
@@ -624,7 +624,7 @@ msgstr "Orders today"
 msgid "по всем партнёрам"
 msgstr "across all partners"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py templates/admin/menu/menu_import.html
 msgid "Заведение"
 msgstr "Venue"
 
@@ -1128,7 +1128,7 @@ msgstr "Orders in bills"
 msgid "Строка заказа"
 msgstr "Order line"
 
-#: apps/billing/models.py apps/menu/admin.py apps/menu/models.py apps/orders/models.py
+#: apps/billing/models.py apps/menu/admin.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py
 msgid "Цена"
 msgstr "Price"
 
@@ -2680,15 +2680,15 @@ msgstr "Bill requests"
 msgid "Заказы за столом"
 msgstr "Table orders"
 
-#: apps/employees/models.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
 msgid "Самовывоз"
 msgstr "Pickup"
 
-#: apps/employees/models.py apps/menu/models.py apps/notifications/models.py apps/orders/admin.py apps/orders/models.py apps/orders/services.py apps/partners/admin.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py webapp/texts.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/notifications/models.py apps/orders/admin.py apps/orders/models.py apps/orders/services.py apps/partners/admin.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py webapp/texts.py
 msgid "Доставка"
 msgstr "Delivery"
 
-#: apps/employees/models.py apps/menu/models.py apps/orders/admin.py apps/orders/models.py apps/partners/bot_texts.py apps/partners/models.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/admin.py apps/orders/models.py apps/partners/bot_texts.py apps/partners/models.py
 msgid "Отправка почтой"
 msgstr "Ship by post"
 
@@ -3192,11 +3192,11 @@ msgstr "installation from Poster"
 msgid "Установки из Poster"
 msgstr "Installations from Poster"
 
-#: apps/integrations/poster/models.py apps/menu/models.py
+#: apps/integrations/poster/models.py apps/menu/menu_import.py apps/menu/models.py
 msgid "Категория"
 msgstr "Category"
 
-#: apps/integrations/poster/models.py apps/menu/models.py apps/orders/models.py webapp/staff_views.py webapp/texts.py
+#: apps/integrations/poster/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py webapp/staff_views.py webapp/texts.py
 msgid "Вариант"
 msgstr "Variant"
 
@@ -3785,6 +3785,10 @@ msgid "Ниже нуля"
 msgstr "Below zero"
 
 #: apps/menu/admin.py
+msgid "Меню загружено: новых позиций — {added}, изменено — {changed}, без изменений — {unchanged}, новых категорий — {categories}, новых вариантов — {variants}, пропущено позиций Poster — {skipped}."
+msgstr "Menu loaded: new items — {added}, changed — {changed}, unchanged — {unchanged}, new categories — {categories}, new variants — {variants}, Poster items skipped — {skipped}."
+
+#: apps/menu/admin.py
 msgid "Где продаётся"
 msgstr "Where it is sold"
 
@@ -3819,6 +3823,22 @@ msgstr "“{name}” is back on the guests' menu."
 #: apps/menu/admin.py
 msgid "«{name}» убрана из меню гостей."
 msgstr "“{name}” is off the guests' menu."
+
+#: apps/menu/admin.py templates/admin/menu/menuitem/change_list.html
+msgid "Меню из файла"
+msgstr "Menu from a file"
+
+#: apps/menu/admin.py
+msgid "Скачать меню (Excel)"
+msgstr "Download the menu (Excel)"
+
+#: apps/menu/admin.py
+msgid "Скачать меню (CSV)"
+msgstr "Download the menu (CSV)"
+
+#: apps/menu/admin.py
+msgid "Выберите файл."
+msgstr "Choose a file."
 
 #: apps/menu/admin.py
 msgid "Из Poster"
@@ -3940,7 +3960,7 @@ msgstr "Offer with"
 msgid "Категория — для всех её позиций и подкатегорий; позиции — по одной."
 msgstr "A category covers all its items and subcategories; items are picked one by one."
 
-#: apps/menu/apps.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
+#: apps/menu/apps.py apps/menu/menu_files.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
 msgid "Меню"
 msgstr "Menu"
 
@@ -4028,6 +4048,214 @@ msgstr "from {start} to {end}"
 msgid "«{name}» продаётся {when} — сейчас заказать нельзя."
 msgstr "“{name}” is sold {when} — it cannot be ordered now."
 
+#: apps/menu/menu_files.py apps/menu/menu_import.py
+msgid "Нужен файл Excel (.xlsx) или CSV (.csv)."
+msgstr "An Excel (.xlsx) or CSV (.csv) file is needed."
+
+#: apps/menu/menu_files.py
+msgid "Файл больше 2 МБ — разделите меню на несколько файлов."
+msgstr "The file is over 2 MB — split the menu into several files."
+
+#: apps/menu/menu_files.py
+msgid "В файле больше {limit} строк."
+msgstr "The file has more than {limit} rows."
+
+#: apps/menu/menu_files.py
+msgid "Файл Excel не читается — сохраните его заново как .xlsx."
+msgstr "The Excel file cannot be read — save it again as .xlsx."
+
+#: apps/menu/menu_files.py
+msgid "Файл Excel слишком большой внутри — сохраните только меню."
+msgstr "The Excel file is too large inside — save only the menu."
+
+#: apps/menu/menu_files.py
+msgid "CSV не читается — сохраните его в UTF-8."
+msgstr "The CSV cannot be read — save it in UTF-8."
+
+#: apps/menu/menu_files.py
+msgid "CSV не читается — проверьте кавычки в ячейках."
+msgstr "The CSV cannot be read — check the quotes in the cells."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория"
+msgstr "Subcategory"
+
+#: apps/menu/menu_import.py apps/menu/models.py
+msgid "Описание"
+msgstr "Description"
+
+#: apps/menu/menu_import.py apps/menu/models.py webapp/texts.py
+msgid "Артикул"
+msgstr "SKU"
+
+#: apps/menu/menu_import.py
+msgid "Фото (ссылка)"
+msgstr "Photo (link)"
+
+#: apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py webapp/views.py
+msgid "За столом"
+msgstr "At the table"
+
+#: apps/menu/menu_import.py
+msgid "да"
+msgstr "yes"
+
+#: apps/menu/menu_import.py
+msgid "нет"
+msgstr "no"
+
+#: apps/menu/menu_import.py
+msgid "Файл пустой."
+msgstr "The file is empty."
+
+#: apps/menu/menu_import.py
+msgid "Нет колонки «{name}» — возьмите шаблон: «Скачать меню»."
+msgstr "There is no column “{name}” — take the template: “Download the menu”."
+
+#: apps/menu/menu_import.py
+msgid "Колонки не из шаблона пропущены: {names}."
+msgstr "Columns not from the template skipped: {names}."
+
+#: apps/menu/menu_import.py
+msgid "Вариант без позиции: над ним нет строки с названием."
+msgstr "A variant without an item: there is no row with a name above it."
+
+#: apps/menu/menu_import.py
+msgid "Способ заказа выключен в заведении — колонки пропущены: {names}."
+msgstr "This way to order is off in the venue — columns skipped: {names}."
+
+#: apps/menu/menu_import.py
+msgid "Модуль «Варианты и добавки» выключен — строки вариантов пропущены."
+msgstr "The “Variants and add-ons” module is off — variant rows skipped."
+
+#: apps/menu/menu_import.py
+msgid "Неизвестный язык «{language}» — колонка пропущена."
+msgstr "Unknown language “{language}” — column skipped."
+
+#: apps/menu/menu_import.py
+msgid "Язык «{language}» не включён для гостей (или основной) — колонка «{name}» пропущена."
+msgstr "The language “{language}” is not on for guests (or is the main one) — column “{name}” skipped."
+
+#: apps/menu/menu_import.py
+msgid "перевод «{name}» длиннее {limit} символов"
+msgstr "the translation “{name}” is longer than {limit} characters"
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория «{sub}» без категории."
+msgstr "Subcategory “{sub}” without a category."
+
+#: apps/menu/menu_import.py
+msgid "Не указана категория."
+msgstr "No category given."
+
+#: apps/menu/menu_import.py
+msgid "Название категории длиннее 255 символов."
+msgstr "The category name is longer than 255 characters."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» — подкатегория в «{parent}», а не верхняя категория."
+msgstr "“{name}” is a subcategory in “{parent}”, not a top category."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» в файле — и категория, и подкатегория."
+msgstr "“{name}” is both a category and a subcategory in the file."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория называется так же, как категория."
+msgstr "The subcategory has the same name as the category."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» уже есть как верхняя категория — подкатегорией она не станет."
+msgstr "“{name}” already exists as a top category — it will not become a subcategory."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория «{name}» уже есть в «{parent}»."
+msgstr "Subcategory “{name}” already exists in “{parent}”."
+
+#: apps/menu/menu_import.py
+msgid "Подкатегория «{name}» в файле — в двух разных категориях."
+msgstr "Subcategory “{name}” is in two different categories in the file."
+
+#: apps/menu/menu_import.py
+msgid "В «{category}» несколько позиций «{name}» — укажите артикул."
+msgstr "“{category}” has several items “{name}” — give the SKU."
+
+#: apps/menu/menu_import.py
+msgid "Нет названия позиции."
+msgstr "No item name."
+
+#: apps/menu/menu_import.py
+msgid "Название длиннее 255 символов."
+msgstr "The name is longer than 255 characters."
+
+#: apps/menu/menu_import.py
+msgid "Артикул длиннее 64 символов."
+msgstr "The SKU is longer than 64 characters."
+
+#: apps/menu/menu_import.py
+msgid "«{name}» — позиция из Poster: её меняют в Poster, строка пропущена."
+msgstr "“{name}” is a Poster item: it is changed in Poster, row skipped."
+
+#: apps/menu/menu_import.py
+msgid "цена «{price}» — нужна сумма больше нуля, до копеек"
+msgstr "price “{price}” — an amount above zero is needed, to kopecks"
+
+#: apps/menu/menu_import.py
+msgid "фото — нужна ссылка http(s), до 200 символов"
+msgstr "photo — an http(s) link up to 200 characters is needed"
+
+#: apps/menu/menu_import.py
+msgid "«{column}»: «{text}» — пишите «да» или «нет»"
+msgstr "“{column}”: “{text}” — write “yes” or “no”"
+
+#: apps/menu/menu_import.py apps/menu/models.py
+msgid "Фото"
+msgstr "Photo"
+
+#: apps/menu/menu_import.py
+msgid "Перевод ({language})"
+msgstr "Translation ({language})"
+
+#: apps/menu/menu_import.py
+msgid "Вариант длиннее 80 символов."
+msgstr "The variant is longer than 80 characters."
+
+#: apps/menu/menu_import.py
+msgid "Вариант «{name}» у «{item}» в файле дважды."
+msgstr "Variant “{name}” of “{item}” is in the file twice."
+
+#: apps/menu/menu_import.py
+msgid "у нового варианта нет цены"
+msgstr "the new variant has no price"
+
+#: apps/menu/menu_import.py
+msgid "«{name}» уже есть в файле в строке {row}."
+msgstr "“{name}” is already in the file in row {row}."
+
+#: apps/menu/menu_import.py
+msgid "Артикул «{sku}» уже есть в файле в строке {row}."
+msgstr "SKU “{sku}” is already in the file in row {row}."
+
+#: apps/menu/menu_import.py
+msgid "У новой позиции «{name}» нет цены."
+msgstr "The new item “{name}” has no price."
+
+#: apps/menu/menu_import.py
+msgid "Загружать меню может сотрудник с правом «Меню» — добавлять и изменять."
+msgstr "The menu can be loaded by an employee with the “Menu” right to add and to change."
+
+#: apps/menu/menu_import.py templates/admin/menu/menu_import.html
+msgid "Меню ведёт Poster («Только меню Poster») — загрузка из файла выключена."
+msgstr "Poster keeps the menu (“Poster menu only”) — loading from a file is off."
+
+#: apps/menu/menu_import.py
+msgid "В файле есть ошибки — ничего не записано."
+msgstr "The file has errors — nothing was written."
+
+#: apps/menu/menu_import.py
+msgid "Меню изменилось во время загрузки — загрузите файл ещё раз."
+msgstr "The menu changed during loading — load the file again."
+
 #: apps/menu/models.py
 msgid "Фото больше {size} МБ — уменьшите его."
 msgstr "The photo is larger than {size} MB — make it smaller."
@@ -4075,10 +4303,6 @@ msgstr "Inside category"
 #: apps/menu/models.py
 msgid "Подкатегория: например, «Футболки» внутри «Одежды». Два уровня."
 msgstr "A subcategory: e.g. “T-shirts” inside “Clothes”. Two levels."
-
-#: apps/menu/models.py
-msgid "Описание"
-msgstr "Description"
 
 #: apps/menu/models.py
 msgid "Продаётся с"
@@ -4157,10 +4381,6 @@ msgid "Код позиции"
 msgstr "Item code"
 
 #: apps/menu/models.py
-msgid "Фото"
-msgstr "Photo"
-
-#: apps/menu/models.py
 msgid "JPG, PNG или WebP до 5 МБ; сохраняется уменьшенным (WebP, до 1200 px). Без фото берётся ссылка ниже."
 msgstr "JPG, PNG or WebP up to 5 MB; stored smaller (WebP, up to 1200 px). Without a photo, the link below is used."
 
@@ -4175,10 +4395,6 @@ msgstr "Type"
 #: apps/menu/models.py
 msgid "В наличии"
 msgstr "In stock"
-
-#: apps/menu/models.py apps/orders/models.py apps/partners/admin.py webapp/views.py
-msgid "За столом"
-msgstr "At the table"
 
 #: apps/menu/models.py
 msgid "г"
@@ -4231,10 +4447,6 @@ msgstr "Shown struck out next to the price; must be above the price."
 #: apps/menu/models.py
 msgid "Свои метки"
 msgstr "Own labels"
-
-#: apps/menu/models.py webapp/texts.py
-msgid "Артикул"
-msgstr "SKU"
 
 #: apps/menu/models.py
 msgid "Штрихкод"
@@ -4607,6 +4819,38 @@ msgstr "tech card ingredient"
 #: apps/menu/models.py
 msgid "Состав"
 msgstr "Ingredients"
+
+#: apps/menu/models.py
+msgid "Предпросмотр"
+msgstr "Preview"
+
+#: apps/menu/models.py
+msgid "Загружен"
+msgstr "Loaded"
+
+#: apps/menu/models.py
+msgid "Кто загрузил"
+msgstr "Loaded by"
+
+#: apps/menu/models.py
+msgid "Файл"
+msgstr "File"
+
+#: apps/menu/models.py
+msgid "Содержимое"
+msgstr "Content"
+
+#: apps/menu/models.py
+msgid "Итог"
+msgstr "Result"
+
+#: apps/menu/models.py
+msgid "загрузка меню"
+msgstr "menu load"
+
+#: apps/menu/models.py
+msgid "Загрузки меню"
+msgstr "Menu loads"
 
 #: apps/menu/options.py
 msgid "Варианты и добавки сейчас не выбираются."
@@ -8400,7 +8644,7 @@ msgstr "📱 Open the menu in the app"
 msgid "Меню сейчас отключено для этого бота."
 msgstr "The menu is turned off for this bot."
 
-#: bot/handlers/menu.py bot/handlers/order.py bot/handlers/profile.py bot/handlers/session.py bot/handlers/staff.py
+#: bot/handlers/menu.py bot/handlers/order.py bot/handlers/profile.py bot/handlers/session.py bot/handlers/staff.py templates/admin/menu/menu_import.html
 msgid "Без изменений"
 msgstr "No changes"
 
@@ -11023,6 +11267,82 @@ msgstr "Refunds: −{amount}."
 #: templates/admin/index.html
 msgid "Быстрые действия"
 msgstr "Quick actions"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новых позиций"
+msgstr "New items"
+
+#: templates/admin/menu/menu_import.html
+msgid "Изменится позиций"
+msgstr "Items to change"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новых категорий"
+msgstr "New categories"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новых вариантов"
+msgstr "New variants"
+
+#: templates/admin/menu/menu_import.html
+msgid "Пропущено позиций Poster"
+msgstr "Poster items skipped"
+
+#: templates/admin/menu/menu_import.html
+msgid "Ошибки — исправьте файл и загрузите снова"
+msgstr "Errors — fix the file and load it again"
+
+#: templates/admin/menu/menu_import.html
+msgid "Строка"
+msgstr "Row"
+
+#: templates/admin/menu/menu_import.html
+msgid "Пропущено"
+msgstr "Skipped"
+
+#: templates/admin/menu/menu_import.html
+msgid "Добавится"
+msgstr "To be added"
+
+#: templates/admin/menu/menu_import.html
+msgid "Изменится"
+msgstr "To be changed"
+
+#: templates/admin/menu/menu_import.html
+msgid "Новый вариант"
+msgstr "New variant"
+
+#: templates/admin/menu/menu_import.html
+msgid "Загрузить"
+msgstr "Load"
+
+#: templates/admin/menu/menu_import.html
+msgid "Другой файл"
+msgstr "Another file"
+
+#: templates/admin/menu/menu_import.html
+msgid "Скачайте меню — это и есть шаблон. Поправьте или допишите строки в Excel и загрузите файл: сначала покажем, что добавится и что изменится, записываем только по кнопке «Загрузить»."
+msgstr "Download the menu — it is the template. Fix or add rows in Excel and upload the file: first we show what will be added and what will change; it is written only with the “Load” button."
+
+#: templates/admin/menu/menu_import.html
+msgid "Позиция с тем же артикулом — меняется; без артикула — та, что с тем же названием в той же категории. Остальные строки — новые позиции."
+msgstr "An item with the same SKU is changed; without a SKU — the one with the same name in the same category. Other rows are new items."
+
+#: templates/admin/menu/menu_import.html
+msgid "Пустая ячейка ничего не меняет; позиции, которых нет в файле, остаются как есть."
+msgstr "An empty cell changes nothing; items not in the file stay as they are."
+
+#: templates/admin/menu/menu_import.html
+msgid "Подкатегория — колонка «Подкатегория». Вариант — строка под позицией: пустое название, заполнены «Вариант» и «Цена»."
+msgstr "A subcategory is the “Subcategory” column. A variant is a row under its item: an empty name, “Variant” and “Price” filled."
+
+#: templates/admin/menu/menu_import.html
+msgid "Способы заказа — «да» или «нет». Переводы — колонки «Название (en)», «Описание (en)» и т. д."
+msgstr "Ways to order — “yes” or “no”. Translations — the columns “Name (en)”, “Description (en)” and so on."
+
+#: templates/admin/menu/menu_import.html
+msgid "Проверить файл"
+msgstr "Check the file"
 
 #: templates/admin/poster/connect.html
 msgid "Откроется вход в Poster: войдите в аккаунт заведения и разрешите доступ для Botera."

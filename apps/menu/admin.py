@@ -3,9 +3,13 @@ from decimal import Decimal
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, F
 from django.forms.models import BaseInlineFormSet
+from django.http import Http404, HttpResponse
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils.html import format_html_join
 from django.utils.safestring import mark_safe
 from unfold.admin import TabularInline
@@ -24,11 +28,14 @@ from apps.integrations.poster.selectors import (
     poster_recipe,
     with_poster_mark,
 )
+from apps.menu import menu_import
 from apps.menu import stock as stock_levels
 from apps.menu.catalog import BUILTIN_BADGES, WEEKDAYS
+from apps.menu.menu_files import CSV, MAX_BYTES, XLSX, MenuFileError
 from apps.menu.models import (
     MenuBadge,
     MenuCategory,
+    MenuImport,
     MenuItem,
     MenuItemAttribute,
     MenuItemPhoto,
@@ -52,6 +59,7 @@ from apps.menu.tech_cards import TechCardError, batch_costing, card_costing, che
 from apps.menu.translations import fields_of, set_translation, translation_languages
 from apps.menu.warehouse import WarehouseError, post_document, shown
 from apps.orders.kitchen import missing_screen_warnings
+from apps.partners.models import Partner
 from apps.users.constants import AdminSection
 from core.admin_mixins import ObjectAction, ObjectActionsMixin, ScopedAdminMixin, SectionInlineMixin
 from core.i18n import LANGUAGE_NAMES, _
@@ -544,6 +552,19 @@ class StockStateFilter(admin.SimpleListFilter):
         return stock_levels.items_in_stock_state(queryset, self.value(), variants=variants)
 
 
+def import_report(report: dict) -> str:
+    """What a loaded menu file did, in one line (PQ-065)."""
+
+    return _(
+        "Меню загружено: новых позиций — {added}, изменено — {changed}, без изменений — "
+        "{unchanged}, новых категорий — {categories}, новых вариантов — {variants}, "
+        "пропущено позиций Poster — {skipped}.",
+        added=report.get("added", 0), changed=report.get("changed", 0),
+        unchanged=report.get("unchanged", 0), categories=report.get("categories", 0),
+        variants=report.get("variants", 0), skipped=report.get("skipped", 0),
+    )
+
+
 AVAILABILITY_TOGGLE = "availability"
 # «Где продаётся»: a way to order the venue has not switched on is not asked
 # about (admin step 4, PQ-050); its mark keeps its value.
@@ -561,6 +582,7 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
     admin_section = AdminSection.MENU
     form = MenuItemForm
     list_before_template = "admin/botera/row_actions.html"
+    change_list_template = "admin/menu/menuitem/change_list.html"
     list_display = (
         "public_id",
         "name",
@@ -627,6 +649,137 @@ class MenuItemAdmin(PosterFieldsMixin, ObjectActionsMixin, TranslatedAdminMixin,
         if obj.is_available:
             return _("«{name}» снова в меню гостей.", name=obj.name)
         return _("«{name}» убрана из меню гостей.", name=obj.name)
+
+    # --- the menu from a file and back (PQ-065, owner 2026-12-11) ---
+
+    def get_urls(self):
+        return [
+            path("import/", self.admin_site.admin_view(self.import_view),
+                 name="menu_menuitem_import"),
+            path("import/<uuid:pk>/", self.admin_site.admin_view(self.import_preview_view),
+                 name="menu_menuitem_import_preview"),
+            path("export/<str:kind>/", self.admin_site.admin_view(self.export_view),
+                 name="menu_menuitem_export"),
+            *super().get_urls(),
+        ]
+
+    def may_import(self, request) -> bool:
+        return self.has_add_permission(request) and self.has_change_permission(request)
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = dict(extra_context or {})
+        if self.may_import(request):
+            extra_context["menu_import_url"] = reverse("admin:menu_menuitem_import")
+        return super().changelist_view(request, extra_context)
+
+    def _import_venue(self, request) -> Partner:
+        """The venue whose menu is loaded or given: the platform picks one."""
+
+        if not self.may_import(request):
+            raise PermissionDenied
+        if self.is_platform_admin(request):
+            chosen = request.POST.get("partner") or request.GET.get("partner") or None
+            try:
+                venue = (Partner.objects.filter(id=chosen).first() if chosen
+                         else Partner.objects.order_by("name").first())
+            except (ValueError, ValidationError):
+                venue = None
+        else:
+            venue = Partner.objects.filter(id=self.get_partner_scope_id(request)).first()
+        if venue is None:
+            raise PermissionDenied
+        return venue
+
+    def _import_page(self, request, venue, **context):
+        return TemplateResponse(request, "admin/menu/menu_import.html", {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": _("Меню из файла"),
+            "venue": venue,
+            "venues": (Partner.objects.order_by("name")
+                       if self.is_platform_admin(request) else None),
+            "poster_only": menu_import.poster_only(venue.id),
+            "exports": [
+                (_("Скачать меню (Excel)"),
+                 self._venue_url(request, "admin:menu_menuitem_export", venue, XLSX)),
+                (_("Скачать меню (CSV)"),
+                 self._venue_url(request, "admin:menu_menuitem_export", venue, CSV)),
+            ],
+            "upload_url": self._venue_url(request, "admin:menu_menuitem_import", venue),
+            **context,
+        })
+
+    def _venue_url(self, request, name, venue, *args) -> str:
+        url = reverse(name, args=args)
+        return f"{url}?partner={venue.id}" if self.is_platform_admin(request) else url
+
+    def import_view(self, request):
+        venue = self._import_venue(request)
+        error = ""
+        if request.method == "POST":
+            upload = request.FILES.get("file")
+            if upload is None:
+                error = _("Выберите файл.")
+            else:
+                try:
+                    made = menu_import.upload(
+                        partner_id=venue.id, user=request.user, file_name=upload.name,
+                        content=upload.read(MAX_BYTES + 1),
+                    )
+                except menu_import.MenuImportError as exc:
+                    error = exc.message
+                else:
+                    return redirect("admin:menu_menuitem_import_preview", pk=made.pk)
+        return self._import_page(request, venue, error=error)
+
+    def _venue_import(self, request, pk) -> MenuImport:
+        if not self.may_import(request):
+            raise PermissionDenied
+        made = MenuImport.objects.filter(pk=pk).first()
+        if made is None or (not self.is_platform_admin(request)
+                            and str(made.partner_id) != str(self.get_partner_scope_id(request))):
+            raise Http404
+        return made
+
+    def import_preview_view(self, request, pk):
+        made = self._venue_import(request, pk)
+        error, problems = "", []
+        if request.method == "POST" and made.status == MenuImport.Status.PREVIEW:
+            try:
+                report = menu_import.apply_import(import_id=made.pk, user=request.user)
+            except menu_import.MenuImportError as exc:
+                error, problems = exc.message, exc.problems
+            else:
+                self.message_user(request, import_report(report), messages.SUCCESS)
+                return redirect("admin:menu_menuitem_changelist")
+        made.refresh_from_db()
+        plan = None
+        if made.status == MenuImport.Status.PREVIEW:
+            try:
+                plan = menu_import.preview(made)
+            except MenuFileError as exc:
+                error = str(exc)
+        return self._import_page(
+            request, made.partner, made=made, plan=plan, error=error,
+            problems=problems or (sorted(plan.errors, key=lambda item: item.row) if plan else []),
+            warnings=sorted(plan.warnings, key=lambda item: item.row) if plan else [],
+            added=plan.added[:menu_import.SHOWN_ROWS] if plan else [],
+            changed=plan.changed[:menu_import.SHOWN_ROWS] if plan else [],
+            summary=plan.summary() if plan else made.report,
+            report=import_report(made.report) if made.report else "",
+        )
+
+    def export_view(self, request, kind):
+        if kind not in (XLSX, CSV):
+            raise Http404
+        venue = self._import_venue(request)
+        content = menu_import.export_menu(venue.id, kind)
+        response = HttpResponse(content, content_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            if kind == XLSX else "text/csv; charset=utf-8"
+        ))
+        response["Content-Disposition"] = f'attachment; filename="menu.{kind}"'
+        return response
 
     def _channels_off(self, request) -> tuple[str, ...]:
         return tuple(
