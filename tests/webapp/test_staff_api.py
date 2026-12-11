@@ -653,7 +653,8 @@ class StaffSaleAndReportTests(StaffFixture):
         self.assertEqual([row["value"] for row in rows if row.get("money")], ["80.00"])
         self.assertEqual(self.staff_call("state", user_id=7700204)[1]["rights"],
                          {"billing": False, "tables": True, "sale": True, "report": True,
-                          "invite": False, "table_orders": False, "reservations": False})
+                          "invite": False, "table_orders": False, "reservations": False,
+                          "schedule": False})
 
 
 class StaffInviteTests(StaffFixture):

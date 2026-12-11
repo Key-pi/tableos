@@ -681,6 +681,35 @@ class PartnerBotSettings(TimeStampedModel):
         verbose_name=_lazy("Отчёт дня"),
         help_text=_lazy("Операционный отчёт в staff-боте."),
     )
+    # PQ-066: shifts of the staff (step 1), the timesheet, notifications by
+    # the shift and the payroll (next steps).
+    # PQ-066, step 2: «опоздал» in the timesheet, the venue's own minutes.
+    late_after_minutes = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MaxValueValidator(240)],
+        verbose_name=_lazy("Опоздание — позже начала смены больше чем на, минут"),
+        help_text=_lazy("Приход позже начала смены на столько минут и меньше табель не "
+                        "считает опозданием. 0 — с первой минуты."),
+    )
+    # PQ-067: a waiter gets the orders, calls and bills of their tables only.
+    waiters_by_tables = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Официанты по столам"),
+        help_text=_lazy(
+            "В смене графика отмечаются столы или залы официанта. Заказы, вызовы и счета "
+            "стола приходят официанту на смене, у которого этот стол; стол без такого "
+            "официанта — всем официантам на смене.",
+        ),
+    )
+    module_staff_schedule_enabled = models.BooleanField(
+        default=False,
+        verbose_name=_lazy("Графики сотрудников"),
+        help_text=_lazy(
+            "Владелец и менеджер ставят смены в Admin («Персонал» → «График смен»), "
+            "сотрудник видит свой график в «Рабочем режиме» бота и на рабочем экране и "
+            "получает напоминание накануне смены.",
+        ),
+    )
     auto_close_table_session_after_payment = models.BooleanField(
         default=True,
         verbose_name=_lazy("Закрывать стол после полной оплаты"),

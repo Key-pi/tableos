@@ -4,7 +4,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: uk\n"
 
-#: apps/analytics/admin.py apps/billing/order_time.py apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
+#: apps/analytics/admin.py apps/billing/order_time.py apps/employees/schedule.py apps/partners/admin.py apps/users/admin_dashboard.py apps/users/admin_navigation.py templates/admin/index.html webapp/staff_views.py
 msgid "Сегодня"
 msgstr "Сьогодні"
 
@@ -120,7 +120,7 @@ msgstr "Втрати"
 msgid "Списания по причинам и недостачи инвентаризаций и пересчётов за период — по себестоимости их момента. Излишки — отдельной строкой, из потерь не вычитаются."
 msgstr "Списання за причинами й нестачі інвентаризацій і перерахунків за період — за собівартістю їхнього моменту. Надлишки — окремим рядком, із втрат не віднімаються."
 
-#: apps/analytics/admin.py apps/billing/admin_actions.py apps/billing/models.py apps/menu/models.py
+#: apps/analytics/admin.py apps/billing/admin_actions.py apps/billing/models.py apps/employees/admin.py apps/employees/models.py apps/menu/models.py
 msgid "Причина"
 msgstr "Причина"
 
@@ -224,7 +224,7 @@ msgstr "Навантаження"
 msgid "Аналитика"
 msgstr "Аналітика"
 
-#: apps/analytics/models.py
+#: apps/analytics/models.py apps/employees/admin.py
 msgid "День"
 msgstr "День"
 
@@ -288,7 +288,7 @@ msgstr "Активний"
 msgid "Выключенный источник не считает переходы; гость всё равно попадает в бота."
 msgstr "Вимкнене джерело не рахує переходи; гість однаково потрапляє в бота."
 
-#: apps/analytics/models.py
+#: apps/analytics/models.py apps/employees/admin.py apps/employees/models.py
 msgid "Заметка"
 msgstr "Нотатка"
 
@@ -624,11 +624,11 @@ msgstr "Замовлень сьогодні"
 msgid "по всем партнёрам"
 msgstr "по всіх партнерах"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py templates/admin/menu/menu_import.html
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/integrations/poster/models.py apps/partners/models.py apps/users/admin.py apps/users/admin_navigation.py apps/users/models.py core/database/models.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html templates/admin/menu/menu_import.html
 msgid "Заведение"
 msgstr "Заклад"
 
-#: apps/analytics/templates/admin/analytics/stock_report.html
+#: apps/analytics/templates/admin/analytics/stock_report.html apps/employees/admin.py
 msgid "С"
 msgstr "З"
 
@@ -1420,7 +1420,7 @@ msgstr "Сб"
 msgid "Вс"
 msgstr "Нд"
 
-#: apps/billing/order_time.py
+#: apps/billing/order_time.py apps/employees/schedule.py
 msgid "Завтра"
 msgstr "Завтра"
 
@@ -2576,6 +2576,98 @@ msgstr "Відхилити"
 msgid "Отменить ссылку"
 msgstr "Скасувати посилання"
 
+#: apps/employees/admin.py apps/employees/models.py apps/notifications/models.py templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Сотрудник"
+msgstr "Працівник"
+
+#: apps/employees/admin.py apps/tables/models.py
+msgid "До"
+msgstr "До"
+
+#: apps/employees/admin.py
+msgid "Раньше начала — значит, до следующего дня (ночная смена)."
+msgstr "Раніше за початок — отже, до наступного дня (нічна зміна)."
+
+#: apps/employees/admin.py apps/employees/models.py apps/tables/apps.py apps/tables/models.py apps/users/constants.py bot/keyboards/staff.py webapp/staff_views.py
+msgid "Столы"
+msgstr "Столи"
+
+#: apps/employees/admin.py
+msgid "Заказы, вызовы и счета этих столов придут этому официанту, пока он на смене."
+msgstr "Замовлення, виклики та рахунки цих столів надходитимуть цьому офіціанту, поки він на зміні."
+
+#: apps/employees/admin.py
+msgid "Залы целиком"
+msgstr "Зали повністю"
+
+#: apps/employees/admin.py
+msgid "Скопировано смен: {copied}; пропущено (пересекаются или сотрудник не активен): {skipped}."
+msgstr "Скопійовано змін: {copied}; пропущено (перетинаються або працівник неактивний): {skipped}."
+
+#: apps/employees/admin.py apps/employees/models.py
+msgid "График смен"
+msgstr "Графік змін"
+
+#: apps/employees/admin.py apps/employees/schedule.py apps/employees/timesheet.py
+msgid "Смена"
+msgstr "Зміна"
+
+#: apps/employees/admin.py templates/admin/employees/staffshift/week.html
+msgid "Новая смена"
+msgstr "Нова зміна"
+
+#: apps/employees/admin.py
+msgid "Смена сохранена."
+msgstr "Зміну збережено."
+
+#: apps/employees/admin.py
+msgid "Смена удалена."
+msgstr "Зміну видалено."
+
+#: apps/employees/admin.py apps/employees/models.py
+msgid "Пришёл"
+msgstr "Прийшов"
+
+#: apps/employees/admin.py apps/employees/models.py
+msgid "Ушёл"
+msgstr "Пішов"
+
+#: apps/employees/admin.py apps/employees/models.py
+msgid "Табель"
+msgstr "Табель"
+
+#: apps/employees/admin.py
+msgid "на смене"
+msgstr "на зміні"
+
+#: apps/employees/admin.py
+msgid "опоздал на {minutes} мин"
+msgstr "запізнився на {minutes} хв"
+
+#: apps/employees/admin.py
+msgid "вне графика"
+msgstr "поза графіком"
+
+#: apps/employees/admin.py
+msgid "закрыто само"
+msgstr "закрито саме"
+
+#: apps/employees/admin.py
+msgid "исправлено"
+msgstr "виправлено"
+
+#: apps/employees/admin.py
+msgid "Отметка — {name}"
+msgstr "Відмітка — {name}"
+
+#: apps/employees/admin.py templates/admin/employees/workperiod/week.html
+msgid "Новая отметка"
+msgstr "Нова відмітка"
+
+#: apps/employees/admin.py
+msgid "Табель исправлен."
+msgstr "Табель виправлено."
+
 #: apps/employees/apps.py apps/employees/models.py apps/users/constants.py
 msgid "Сотрудники"
 msgstr "Працівники"
@@ -2752,10 +2844,6 @@ msgstr "Вирішив"
 msgid "Решено"
 msgstr "Вирішено"
 
-#: apps/employees/models.py apps/notifications/models.py
-msgid "Сотрудник"
-msgstr "Працівник"
-
 #: apps/employees/models.py
 msgid "приглашение сотрудника"
 msgstr "запрошення працівника"
@@ -2763,6 +2851,218 @@ msgstr "запрошення працівника"
 #: apps/employees/models.py
 msgid "Приглашения сотрудников"
 msgstr "Запрошення працівників"
+
+#: apps/employees/models.py
+msgid "Начало"
+msgstr "Початок"
+
+#: apps/employees/models.py
+msgid "Конец"
+msgstr "Кінець"
+
+#: apps/employees/models.py
+msgid "Напомнили"
+msgstr "Нагадали"
+
+#: apps/employees/models.py
+msgid "Кто поставил"
+msgstr "Хто поставив"
+
+#: apps/employees/models.py
+msgid "Залы"
+msgstr "Зали"
+
+#: apps/employees/models.py
+msgid "смена"
+msgstr "зміна"
+
+#: apps/employees/models.py
+msgid "Смена по графику"
+msgstr "Зміна за графіком"
+
+#: apps/employees/models.py
+msgid "Закрыто само"
+msgstr "Закрито саме"
+
+#: apps/employees/models.py
+msgid "Напомнили закончить"
+msgstr "Нагадали завершити"
+
+#: apps/employees/models.py
+msgid "отметка прихода и ухода"
+msgstr "відмітка приходу й виходу"
+
+#: apps/employees/models.py
+msgid "Отметка"
+msgstr "Відмітка"
+
+#: apps/employees/models.py
+msgid "Кто исправил"
+msgstr "Хто виправив"
+
+#: apps/employees/models.py
+msgid "Пришёл, было"
+msgstr "Прийшов, було"
+
+#: apps/employees/models.py
+msgid "Ушёл, было"
+msgstr "Пішов, було"
+
+#: apps/employees/models.py
+msgid "Пришёл, стало"
+msgstr "Прийшов, стало"
+
+#: apps/employees/models.py
+msgid "Ушёл, стало"
+msgstr "Пішов, стало"
+
+#: apps/employees/models.py
+msgid "исправление табеля"
+msgstr "виправлення табеля"
+
+#: apps/employees/models.py
+msgid "Исправления табеля"
+msgstr "Виправлення табеля"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "пн"
+msgstr "пн"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "вт"
+msgstr "вт"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "ср"
+msgstr "ср"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "чт"
+msgstr "чт"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "пт"
+msgstr "пт"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "сб"
+msgstr "сб"
+
+#: apps/employees/schedule.py apps/menu/catalog.py
+msgid "вс"
+msgstr "нд"
+
+#: apps/employees/schedule.py
+msgid "Смены ставят владелец и менеджер (право «Персонал»)."
+msgstr "Зміни ставлять власник і менеджер (право «Персонал»)."
+
+#: apps/employees/schedule.py apps/employees/timesheet.py bot/handlers/staff_schedule.py webapp/staff_schedule.py
+msgid "Модуль «Графики сотрудников» выключен."
+msgstr "Модуль «Графіки працівників» вимкнено."
+
+#: apps/employees/schedule.py apps/employees/timesheet.py
+msgid "Это сотрудник другого заведения."
+msgstr "Це працівник іншого закладу."
+
+#: apps/employees/schedule.py
+msgid "Сотрудник не активен — смену ему не поставить."
+msgstr "Працівник неактивний — зміну йому не поставити."
+
+#: apps/employees/schedule.py
+msgid "Стол или зал другого заведения."
+msgstr "Стіл або зал іншого закладу."
+
+#: apps/employees/schedule.py
+msgid "Смена не найдена."
+msgstr "Зміну не знайдено."
+
+#: apps/employees/schedule.py
+msgid "Пересекается со сменой {day} {time}."
+msgstr "Перетинається зі зміною {day} {time}."
+
+#: apps/employees/schedule.py
+msgid "Столы: {places}"
+msgstr "Столи: {places}"
+
+#: apps/employees/schedule.py
+msgid "{when}, {day}, ваша смена {time}{note}."
+msgstr "{when}, {day}, ваша зміна {time}{note}."
+
+#: apps/employees/timesheet.py
+msgid "Сотрудник не активен."
+msgstr "Працівник неактивний."
+
+#: apps/employees/timesheet.py
+msgid "Смена уже начата в {time}."
+msgstr "Зміну вже розпочато о {time}."
+
+#: apps/employees/timesheet.py
+msgid "Смена не начата."
+msgstr "Зміну не розпочато."
+
+#: apps/employees/timesheet.py
+msgid "Смена начата в {time}."
+msgstr "Зміну розпочато о {time}."
+
+#: apps/employees/timesheet.py
+msgid "Опоздание — {minutes} мин."
+msgstr "Запізнення — {minutes} хв."
+
+#: apps/employees/timesheet.py
+msgid "Смены в графике сейчас нет — отмечено «вне графика»."
+msgstr "Зміни в графіку зараз немає — відмічено «поза графіком»."
+
+#: apps/employees/timesheet.py
+msgid "Пока вы на смене, вам приходят заказы и вызовы гостей."
+msgstr "Поки ви на зміні, вам надходять замовлення та виклики гостей."
+
+#: apps/employees/timesheet.py
+msgid "Ваши столы: {places}."
+msgstr "Ваші столи: {places}."
+
+#: apps/employees/timesheet.py
+msgid "Смена закончена в {time}: {hours} ч."
+msgstr "Зміну завершено о {time}: {hours} год."
+
+#: apps/employees/timesheet.py
+msgid "Вы не нажали «Закончить смену» — смена закрыта сама в {time}. Если ушли в другое время, скажите менеджеру."
+msgstr "Ви не натиснули «Завершити зміну» — зміну закрито саму о {time}. Якщо пішли в інший час, скажіть менеджеру."
+
+#: apps/employees/timesheet.py
+msgid "Вы на смене с {time}. Если уже ушли — нажмите «Закончить смену» в «Рабочем режиме»."
+msgstr "Ви на зміні з {time}. Якщо вже пішли — натисніть «Завершити зміну» в «Робочому режимі»."
+
+#: apps/employees/timesheet.py
+msgid "Табель правят владелец и менеджер (право «Персонал»)."
+msgstr "Табель виправляють власник і менеджер (право «Персонал»)."
+
+#: apps/employees/timesheet.py
+msgid "Напишите причину исправления."
+msgstr "Напишіть причину виправлення."
+
+#: apps/employees/timesheet.py
+msgid "Уход должен быть позже прихода."
+msgstr "Вихід має бути пізніше за прихід."
+
+#: apps/employees/timesheet.py
+msgid "Уход не может быть в будущем."
+msgstr "Вихід не може бути в майбутньому."
+
+#: apps/employees/timesheet.py
+msgid "Отметка — не больше 24 часов."
+msgstr "Відмітка — не більше 24 годин."
+
+#: apps/employees/timesheet.py
+msgid "Отметка не найдена."
+msgstr "Відмітку не знайдено."
+
+#: apps/employees/timesheet.py
+msgid "Пересекается с другой отметкой этого сотрудника."
+msgstr "Перетинається з іншою відміткою цього працівника."
+
+#: apps/employees/timesheet.py
+msgid "На смене с {time}"
+msgstr "На зміні з {time}"
 
 #: apps/integrations/poster/admin.py apps/integrations/poster/models.py
 msgid "Точка Poster"
@@ -4013,34 +4313,6 @@ msgid "Ручная работа"
 msgstr "Ручна робота"
 
 #: apps/menu/catalog.py
-msgid "пн"
-msgstr "пн"
-
-#: apps/menu/catalog.py
-msgid "вт"
-msgstr "вт"
-
-#: apps/menu/catalog.py
-msgid "ср"
-msgstr "ср"
-
-#: apps/menu/catalog.py
-msgid "чт"
-msgstr "чт"
-
-#: apps/menu/catalog.py
-msgid "пт"
-msgstr "пт"
-
-#: apps/menu/catalog.py
-msgid "сб"
-msgstr "сб"
-
-#: apps/menu/catalog.py
-msgid "вс"
-msgstr "нд"
-
-#: apps/menu/catalog.py
 msgid "с {start} до {end}"
 msgstr "з {start} до {end}"
 
@@ -5047,6 +5319,10 @@ msgstr "Візит столу"
 #: apps/notifications/models.py
 msgid "Безопасность"
 msgstr "Безпека"
+
+#: apps/notifications/models.py
+msgid "График"
+msgstr "Графік"
 
 #: apps/notifications/models.py
 msgid "Отправлено"
@@ -6190,6 +6466,14 @@ msgstr "Екрани"
 msgid "Mini App открывается внутри Telegram: меню и корзина для гостя, рабочий экран для персонала. Экран кухни и бара требует заказы; сами экраны — в разделе «Экраны кухни и бара»."
 msgstr "Mini App відкривається всередині Telegram: меню й кошик для гостя, робочий екран для персоналу. Екран кухні й бару потребує замовлень; самі екрани — у розділі «Екрани кухні й бару»."
 
+#: apps/partners/admin.py apps/users/admin_navigation.py
+msgid "Персонал"
+msgstr "Персонал"
+
+#: apps/partners/admin.py
+msgid "Смены сотрудников: график ставят владелец и менеджер в «Персонал» → «График смен»."
+msgstr "Зміни працівників: графік ставлять власник і менеджер у «Персонал» → «Графік змін»."
+
 #: apps/partners/admin.py
 msgid "Языки и бот"
 msgstr "Мови й бот"
@@ -7005,6 +7289,30 @@ msgid "Операционный отчёт в staff-боте."
 msgstr "Операційний звіт у боті персоналу."
 
 #: apps/partners/models.py
+msgid "Опоздание — позже начала смены больше чем на, минут"
+msgstr "Запізнення — пізніше за початок зміни більше ніж на, хвилин"
+
+#: apps/partners/models.py
+msgid "Приход позже начала смены на столько минут и меньше табель не считает опозданием. 0 — с первой минуты."
+msgstr "Прихід пізніше за початок зміни на стільки хвилин і менше табель не вважає запізненням. 0 — з першої хвилини."
+
+#: apps/partners/models.py
+msgid "Официанты по столам"
+msgstr "Офіціанти за столами"
+
+#: apps/partners/models.py
+msgid "В смене графика отмечаются столы или залы официанта. Заказы, вызовы и счета стола приходят официанту на смене, у которого этот стол; стол без такого официанта — всем официантам на смене."
+msgstr "У зміні графіка позначаються столи або зали офіціанта. Замовлення, виклики та рахунки стола надходять офіціанту на зміні, у якого цей стіл; стіл без такого офіціанта — всім офіціантам на зміні."
+
+#: apps/partners/models.py
+msgid "Графики сотрудников"
+msgstr "Графіки працівників"
+
+#: apps/partners/models.py
+msgid "Владелец и менеджер ставят смены в Admin («Персонал» → «График смен»), сотрудник видит свой график в «Рабочем режиме» бота и на рабочем экране и получает напоминание накануне смены."
+msgstr "Власник і менеджер ставлять зміни в Admin («Персонал» → «Графік змін»), працівник бачить свій графік у «Робочому режимі» бота й на робочому екрані та отримує нагадування напередодні зміни."
+
+#: apps/partners/models.py
 msgid "Закрывать стол после полной оплаты"
 msgstr "Закривати стіл після повної оплати"
 
@@ -7640,10 +7948,6 @@ msgstr "Стіл {table}: гості прийшли, візит відкрито
 msgid "Бронь отмечена: «{status}»."
 msgstr "Бронь позначено: «{status}»."
 
-#: apps/tables/apps.py apps/tables/models.py apps/users/constants.py bot/keyboards/staff.py webapp/staff_views.py
-msgid "Столы"
-msgstr "Столи"
-
 #: apps/tables/floor_plan.py
 msgid "Неизвестная форма стола."
 msgstr "Невідома форма столу."
@@ -7771,10 +8075,6 @@ msgstr "Чекаємо"
 #: apps/tables/models.py
 msgid "Длительность, минут"
 msgstr "Тривалість, хвилин"
-
-#: apps/tables/models.py
-msgid "До"
-msgstr "До"
 
 #: apps/tables/models.py webapp/staff_views.py
 msgid "Гостей"
@@ -8016,7 +8316,7 @@ msgstr "Додати на схему"
 msgid "Все столы уже на схеме."
 msgstr "Усі столи вже на схемі."
 
-#: apps/tables/templates/admin/tables/hall/plan.html webapp/staff_views.py
+#: apps/tables/templates/admin/tables/hall/plan.html templates/admin/employees/staffshift/form.html templates/admin/employees/workperiod/form.html webapp/staff_views.py
 msgid "Сохранить"
 msgstr "Зберегти"
 
@@ -8279,10 +8579,6 @@ msgstr "Гості й бонуси"
 #: apps/users/admin_navigation.py
 msgid "Маркетинг"
 msgstr "Маркетинг"
-
-#: apps/users/admin_navigation.py
-msgid "Персонал"
-msgstr "Персонал"
 
 #: apps/users/admin_navigation.py
 msgid "Входы в Admin"
@@ -10188,7 +10484,7 @@ msgstr "Ця дія для замовлення більше недоступн�
 msgid "Карточка обновлена"
 msgstr "Картку оновлено"
 
-#: bot/handlers/staff.py bot/handlers/staff_refunds.py
+#: bot/handlers/staff.py bot/handlers/staff_refunds.py webapp/staff_schedule.py
 msgid "Неизвестное действие."
 msgstr "Невідома дія."
 
@@ -10420,7 +10716,7 @@ msgstr "Спершу додайте позиції."
 msgid "➕ Новая продажа"
 msgstr "➕ Новий продаж"
 
-#: bot/handlers/staff.py bot/handlers/staff_invites.py bot/keyboards/staff.py
+#: bot/handlers/staff.py bot/handlers/staff_invites.py bot/handlers/staff_schedule.py bot/keyboards/staff.py
 msgid "← Рабочий режим"
 msgstr "← Робочий режим"
 
@@ -10776,6 +11072,30 @@ msgstr "Передайте гроші гостю — він отримав по�
 msgid "Возврат оформлен."
 msgstr "Повернення оформлено."
 
+#: bot/handlers/staff_schedule.py
+msgid "<b>🗓 Мой график</b> · {days} дней"
+msgstr "<b>🗓 Мій графік</b> · {days} днів"
+
+#: bot/handlers/staff_schedule.py webapp/staff_views.py
+msgid "Смен пока нет."
+msgstr "Змін поки немає."
+
+#: bot/handlers/staff_schedule.py
+msgid "▶ {row} — сейчас"
+msgstr "▶ {row} — зараз"
+
+#: bot/handlers/staff_schedule.py webapp/staff_views.py
+msgid "⏹ Закончить смену"
+msgstr "⏹ Завершити зміну"
+
+#: bot/handlers/staff_schedule.py webapp/staff_views.py
+msgid "▶️ Начать смену"
+msgstr "▶️ Почати зміну"
+
+#: bot/handlers/staff_schedule.py bot/keyboards/staff.py
+msgid "Обновить"
+msgstr "Оновити"
+
 #: bot/handlers/staff_table_guests.py
 msgid "Оплачено: {amount} грн"
 msgstr "Оплачено: {amount} грн"
@@ -10901,10 +11221,6 @@ msgid "↩️ Возврат"
 msgstr "↩️ Повернення"
 
 #: bot/keyboards/staff.py
-msgid "Обновить"
-msgstr "Оновити"
-
-#: bot/keyboards/staff.py
 msgid "Да, оплаты нет — отменить заказ"
 msgstr "Так, оплати немає — скасувати замовлення"
 
@@ -10943,6 +11259,10 @@ msgstr "← До сповіщень"
 #: bot/keyboards/staff.py webapp/staff_views.py
 msgid "Открытые заказы"
 msgstr "Відкриті замовлення"
+
+#: bot/keyboards/staff.py
+msgid "🗓 Мой график"
+msgstr "🗓 Мій графік"
 
 #: bot/keyboards/staff.py
 msgid "👥 Пригласить сотрудника"
@@ -11231,6 +11551,74 @@ msgstr "Демо-дані (логіни, посилання на столи):"
 #: templates/admin/botera/object_actions.html
 msgid "Что сделать"
 msgstr "Що зробити"
+
+#: templates/admin/employees/staffshift/form.html
+msgid "К графику"
+msgstr "До графіка"
+
+#: templates/admin/employees/staffshift/form.html
+msgid "Удалить смену?"
+msgstr "Видалити зміну?"
+
+#: templates/admin/employees/staffshift/form.html
+msgid "Удалить смену"
+msgstr "Видалити зміну"
+
+#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Прошлая неделя"
+msgstr "Минулий тиждень"
+
+#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Следующая неделя"
+msgstr "Наступний тиждень"
+
+#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Эта неделя"
+msgstr "Цей тиждень"
+
+#: templates/admin/employees/staffshift/week.html
+msgid "Скопировать смены прошлой недели в эту? Смены, которые пересекутся с уже поставленными, будут пропущены."
+msgstr "Скопіювати зміни минулого тижня в цей? Зміни, що перетнуться з уже поставленими, буде пропущено."
+
+#: templates/admin/employees/staffshift/week.html
+msgid "Скопировать прошлую неделю"
+msgstr "Скопіювати минулий тиждень"
+
+#: templates/admin/employees/staffshift/week.html
+msgid "Часов"
+msgstr "Годин"
+
+#: templates/admin/employees/staffshift/week.html templates/admin/employees/workperiod/week.html
+msgid "Сотрудников пока нет — пригласите их в «Персонал» → «Приглашения сотрудников»."
+msgstr "Працівників поки немає — запросіть їх у «Персонал» → «Запрошення працівників»."
+
+#: templates/admin/employees/staffshift/week.html
+msgid "Сотрудник видит свои смены в «Рабочем режиме» бота и на рабочем экране; накануне смены в 18:00 бот ему напоминает."
+msgstr "Працівник бачить свої зміни в «Робочому режимі» бота й на робочому екрані; напередодні зміни о 18:00 бот йому нагадує."
+
+#: templates/admin/employees/workperiod/form.html
+msgid "К табелю"
+msgstr "До табеля"
+
+#: templates/admin/employees/workperiod/form.html
+msgid "История исправлений"
+msgstr "Історія виправлень"
+
+#: templates/admin/employees/workperiod/week.html
+msgid "План, ч"
+msgstr "План, год"
+
+#: templates/admin/employees/workperiod/week.html
+msgid "Факт, ч"
+msgstr "Факт, год"
+
+#: templates/admin/employees/workperiod/week.html
+msgid "план"
+msgstr "план"
+
+#: templates/admin/employees/workperiod/week.html
+msgid "Сотрудник отмечает «Начать смену» и «Закончить смену» в «Рабочем режиме» бота или на рабочем экране. Опоздание — позже начала смены больше чем на {minutes} мин (меняется в «Настройках бота» → «Персонал»). Забытую смену бот напоминает закончить через час после конца по графику, через 4 часа закрывает сам."
+msgstr "Працівник відмічає «Почати зміну» і «Завершити зміну» в «Робочому режимі» бота або на робочому екрані. Запізнення — пізніше за початок зміни більше ніж на {minutes} хв (змінюється в «Налаштуваннях бота» → «Персонал»). Забуту зміну бот нагадує завершити через годину після кінця за графіком, через 4 години закриває сам."
 
 #: templates/admin/enter_link.html
 msgid "Заведение: {venue}"
@@ -11875,6 +12263,14 @@ msgstr "Скасувати замовлення #{id}"
 #: webapp/staff_views.py
 msgid "Продажа"
 msgstr "Продаж"
+
+#: webapp/staff_views.py
+msgid "Мой график"
+msgstr "Мій графік"
+
+#: webapp/staff_views.py
+msgid "сейчас"
+msgstr "зараз"
 
 #: webapp/staff_views.py
 msgid "Код клиента — для бонусов; без кода — анонимная продажа"

@@ -170,3 +170,109 @@ class StaffInvite(PartnerBoundModel):
             role = dict(self._meta.apps.get_model("users", "User").Role.choices)
             return f"{role.get(self.role, self.role)} · {self.get_status_display()}"
         return f"{self.partner} / {self.role} / {self.status}"
+
+
+class StaffShift(PartnerBoundModel):
+    """A planned shift of an employee (PQ-066, step 1): set by the owner or a
+    manager in Admin, seen by the employee in the bot and on the staff
+    screen, reminded of the evening before. Every change —
+    ``apps/employees/schedule.py``."""
+
+    employee = models.ForeignKey(
+        EmployeeProfile, on_delete=models.CASCADE, related_name="shifts",
+        verbose_name=_lazy("Сотрудник"),
+    )
+    starts_at = models.DateTimeField(verbose_name=_lazy("Начало"))
+    ends_at = models.DateTimeField(verbose_name=_lazy("Конец"))
+    note = models.CharField(max_length=120, blank=True, verbose_name=_lazy("Заметка"))
+    reminded_at = models.DateTimeField(null=True, blank=True, editable=False,
+                                       verbose_name=_lazy("Напомнили"))
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", editable=False, verbose_name=_lazy("Кто поставил"),
+    )
+    # PQ-067: the tables and whole halls the waiter serves in this shift, with
+    # the venue setting «Официанты по столам».
+    tables = models.ManyToManyField("tables.Table", blank=True, related_name="+",
+                                    verbose_name=_lazy("Столы"))
+    halls = models.ManyToManyField("tables.Hall", blank=True, related_name="+",
+                                   verbose_name=_lazy("Залы"))
+
+    class Meta:
+        verbose_name = _lazy("смена")
+        verbose_name_plural = _lazy("График смен")
+        ordering = ["starts_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")),
+                                   name="staff_shift_ends_after_start"),
+        ]
+        indexes = [models.Index(fields=["partner", "starts_at"], name="staff_shift_partner_start")]
+
+    def __str__(self) -> str:
+        return venue_label(self, f"{self.employee.user} {self.starts_at:%Y-%m-%d %H:%M}")
+
+
+class WorkPeriod(PartnerBoundModel):
+    """When an employee actually worked (PQ-066, step 2): «Начать смену» and
+    «Закончить смену» in the bot or on the staff screen. Linked to the shift
+    of the schedule it falls in, or «вне графика». A forgotten end is closed
+    by itself at the shift's end (``auto_closed``). Every change —
+    ``apps/employees/timesheet.py``; a manager's correction keeps its
+    ``WorkPeriodEdit``."""
+
+    employee = models.ForeignKey(
+        EmployeeProfile, on_delete=models.CASCADE, related_name="work_periods",
+        verbose_name=_lazy("Сотрудник"),
+    )
+    shift = models.ForeignKey(
+        StaffShift, on_delete=models.SET_NULL, null=True, blank=True, related_name="periods",
+        verbose_name=_lazy("Смена по графику"),
+    )
+    started_at = models.DateTimeField(verbose_name=_lazy("Пришёл"))
+    ended_at = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Ушёл"))
+    auto_closed = models.BooleanField(default=False, verbose_name=_lazy("Закрыто само"))
+    end_reminded_at = models.DateTimeField(null=True, blank=True, editable=False,
+                                           verbose_name=_lazy("Напомнили закончить"))
+
+    class Meta:
+        verbose_name = _lazy("отметка прихода и ухода")
+        verbose_name_plural = _lazy("Табель")
+        ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["employee"], condition=models.Q(ended_at__isnull=True),
+                                    name="work_period_one_open"),
+            models.CheckConstraint(
+                condition=models.Q(ended_at__isnull=True)
+                | models.Q(ended_at__gt=models.F("started_at")),
+                name="work_period_ends_after_start",
+            ),
+        ]
+        indexes = [models.Index(fields=["partner", "started_at"], name="work_period_partner_start")]
+
+    def __str__(self) -> str:
+        return venue_label(self, f"{self.employee.user} {self.started_at:%Y-%m-%d %H:%M}")
+
+
+class WorkPeriodEdit(PartnerBoundModel):
+    """A manager's correction of a work period, with its reason (owner
+    2026-12-11: the history stays)."""
+
+    period = models.ForeignKey(WorkPeriod, on_delete=models.CASCADE, related_name="edits",
+                               verbose_name=_lazy("Отметка"))
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", verbose_name=_lazy("Кто исправил"),
+    )
+    started_before = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Пришёл, было"))
+    ended_before = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Ушёл, было"))
+    started_after = models.DateTimeField(verbose_name=_lazy("Пришёл, стало"))
+    ended_after = models.DateTimeField(verbose_name=_lazy("Ушёл, стало"))
+    reason = models.CharField(max_length=200, verbose_name=_lazy("Причина"))
+
+    class Meta:
+        verbose_name = _lazy("исправление табеля")
+        verbose_name_plural = _lazy("Исправления табеля")
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.reason

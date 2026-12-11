@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% load botera_i18n %}
+{% block content %}
+<div class="px-4" style="max-width: 520px;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div style="color: #c0392b; font-weight: 600; margin-bottom: 12px;">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    {% for field in form %}
+      <div style="margin-bottom: 12px;">
+        <label for="{{ field.id_for_label }}" style="display: block; font-weight: 600; margin-bottom: 4px;">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<div style="color: var(--color-base-500, #888); font-size: 12px; margin-top: 2px;">{{ field.help_text }}</div>{% endif %}
+        {% for error in field.errors %}<div style="color: #c0392b;">{{ error }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+    <div style="display: flex; gap: 12px; align-items: center;">
+      <button type="submit" class="bg-primary-600 text-white px-3 py-2 rounded">{% tr "Сохранить" %}</button>
+      <a href="{{ back_url }}">{% tr "К графику" %}</a>
+    </div>
+  </form>
+  {% if shift %}
+    <form method="post" action="{{ delete_url }}" style="margin-top: 24px;" onsubmit="return confirm('{% tr "Удалить смену?" %}');">
+      {% csrf_token %}
+      <button type="submit" style="color: #c0392b;">{% tr "Удалить смену" %}</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -126,6 +126,7 @@ SETTINGS = {
         "module_floor_plan_enabled": True,
         "module_table_orders_enabled": True,
         "module_reservations_enabled": True,
+        "module_staff_schedule_enabled": True,
         "language_ru": True, "language_en": True,
     },
     # The second point: tables and pickup (paid on the spot), a bar screen.

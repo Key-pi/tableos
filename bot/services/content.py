@@ -95,6 +95,7 @@ class BotContent:
     module_floor_plan_enabled: bool = False
     module_table_orders_enabled: bool = False
     module_reservations_enabled: bool = False
+    module_staff_schedule_enabled: bool = False
     # A remote way the guest can pay for (rehearsal 2026-11-24): with Poster
     # working and only the transfer on, the way has no payment left.
     pickup_payable: bool = True
@@ -163,6 +164,7 @@ class BotContent:
             module_floor_plan_enabled=settings.module_floor_plan_enabled,
             module_table_orders_enabled=settings.module_table_orders_enabled,
             module_reservations_enabled=settings.module_reservations_enabled,
+            module_staff_schedule_enabled=settings.module_staff_schedule_enabled,
             **_payable_ways(settings),
             auto_close_table_session_after_payment=(
                 settings.auto_close_table_session_after_payment
@@ -262,6 +264,9 @@ class BotContent:
 
     def supports_reports(self) -> bool:
         return self.module_reports_enabled
+
+    def supports_staff_schedule(self) -> bool:
+        return self.module_staff_schedule_enabled
 
     def supports_billing(self) -> bool:
         # Staff-side billing/payments capability. Unlike the guest bill request

@@ -569,7 +569,7 @@
 
   function switchTab(name) {
     tab = name;
-    if (name === "report") tabData.report = null;
+    if (name === "report" || name === "schedule") tabData[name] = null;
     // Bills and tables change all the time: asked again on every opening, the
     // last view is shown meanwhile (owner 2026-11-11: it was up to 8 s old).
     var live = name === "bills" || name === "tables";
@@ -593,6 +593,7 @@
     }
     if (data.rights.sale) names.push(["sale", T.sale]);
     if (data.rights.report) names.push(["report", T.report]);
+    if (data.rights.schedule) names.push(["schedule", T.schedule]);
     if (names.length < 2) return null;
     var bar = el("div", { class: "tabs-main", role: "tablist", "data-part": "tabs" });
     names.forEach(function (item) {
@@ -1845,6 +1846,36 @@
     page.appendChild(board);
   }
 
+  // «Мой график» (PQ-066): the employee's shifts of the next two weeks.
+  function renderSchedule(page) {
+    var info = tabData.schedule;
+    if (!info) { page.appendChild(el("div", { class: "center" }, el("div", { class: "spinner" }))); return; }
+    page.appendChild(el("div", { class: "report-head" }, el("h2", { text: T.schedule }),
+      info.status ? el("span", { class: "meta", text: info.status }) : null));
+    // «Начать / Закончить смену» (step 2): the timesheet.
+    page.appendChild(actionsBox([{
+      kind: "primary", label: info.on_shift ? T.clock_out : T.clock_in,
+      onclick: function () {
+        api("clock", { action: info.on_shift ? "out" : "in" }).then(function (result) {
+          if (!result.ok) { toast(result.data.error || T.error); haptic("error"); return; }
+          tabData.schedule = result.data;
+          toast(result.data.message);
+          haptic("success");
+          if (tab === "schedule") render();
+        });
+      }
+    }]));
+    var card = el("article", { class: "order" });
+    if (!info.shifts.length) card.appendChild(el("div", { class: "meta", text: T.no_shifts }));
+    info.shifts.forEach(function (shift) {
+      card.appendChild(el("div", { class: "row" },
+        el("span", null, shift.day, shift.now ? el("span", { class: "meta", text: " · " + T.shift_now }) : null),
+        el("span", null, shift.time, shift.note ? el("span", { class: "meta", text: " · " + shift.note }) : null,
+          shift.tables ? el("span", { class: "meta", text: " · " + shift.tables }) : null)));
+    });
+    page.appendChild(el("div", { class: "board" }, card));
+  }
+
   function callsBoard() {
     if (!data.calls.length) return null;
     var calls = el("div", { class: "board", "data-part": "calls" });
@@ -1905,6 +1936,7 @@
 
     if (tab === "sale") renderSale(page);
     else if (tab === "report") renderReport(page);
+    else if (tab === "schedule") renderSchedule(page);
     else if (tab === "bills") renderBills(page);
     else if (tab === "tables") renderTables(page);
     else if (tab === "table_order") renderSale(page);

@@ -189,6 +189,12 @@ STAFF_TEXTS = {
     "void_bill": N_("Аннулировать"),
     "sale": N_("Продажа"),
     "report": N_("Отчёт дня"),
+    # Shifts of the staff (PQ-066): webapp/staff_schedule.py.
+    "schedule": N_("Мой график"),
+    "no_shifts": N_("Смен пока нет."),
+    "shift_now": N_("сейчас"),
+    "clock_in": N_("▶️ Начать смену"),
+    "clock_out": N_("⏹ Закончить смену"),
     "customer_code": N_("Код клиента"),
     "customer_code_hint": N_("Код клиента — для бонусов; без кода — анонимная продажа"),
     "sale_redeem": N_("Списать бонусы: до {amount} грн"),
@@ -474,6 +480,7 @@ def staff_state_view(request, staff: StaffRequest, body: dict) -> dict:
         "reservations": can_manage_reservations(employee, staff.content),
         "report": can_view_day_report(employee, staff.content),
         "invite": bool(roles_invitable_by(employee.user, staff.partner.id)),
+        "schedule": staff.content.supports_staff_schedule(),
     }
     open_calls = list(_open_calls(staff))
     # Open bill requests of guests, for the red badge of «Счета» (only to

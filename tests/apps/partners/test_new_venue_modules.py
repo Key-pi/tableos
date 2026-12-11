@@ -24,7 +24,7 @@ def new_venue(slug="new-venue"):
 class NewVenueTests(TestCase):
     def test_every_module_is_off(self):
         _, settings = new_venue()
-        self.assertEqual(len(MODULES), 21)
+        self.assertEqual(len(MODULES), 22)
         self.assertEqual([m for m in MODULES if getattr(settings, m)], [])
 
     def test_a_bot_without_a_settings_row_has_them_off_too(self):

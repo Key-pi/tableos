@@ -87,6 +87,8 @@ class StaffNotification(PartnerBoundModel):
         TABLE_VISIT = "table_visit", _lazy("Визит стола")
         # Changes that move money or rights, sent to the owner (AA-035).
         SECURITY = "security", _lazy("Безопасность")
+        # A shift tomorrow (PQ-066, apps/employees/schedule.py).
+        SCHEDULE = "schedule", _lazy("График")
 
     class DeliveryStatus(models.TextChoices):
         PENDING = "pending", _lazy("Ожидает")
