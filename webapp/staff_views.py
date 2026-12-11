@@ -193,6 +193,8 @@ STAFF_TEXTS = {
     "schedule": N_("Мой график"),
     "no_shifts": N_("Смен пока нет."),
     "shift_now": N_("сейчас"),
+    "clock_in": N_("▶️ Начать смену"),
+    "clock_out": N_("⏹ Закончить смену"),
     "customer_code": N_("Код клиента"),
     "customer_code_hint": N_("Код клиента — для бонусов; без кода — анонимная продажа"),
     "sale_redeem": N_("Списать бонусы: до {amount} грн"),

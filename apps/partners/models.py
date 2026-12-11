@@ -683,6 +683,14 @@ class PartnerBotSettings(TimeStampedModel):
     )
     # PQ-066: shifts of the staff (step 1), the timesheet, notifications by
     # the shift and the payroll (next steps).
+    # PQ-066, step 2: «опоздал» in the timesheet, the venue's own minutes.
+    late_after_minutes = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MaxValueValidator(240)],
+        verbose_name=_lazy("Опоздание — позже начала смены больше чем на, минут"),
+        help_text=_lazy("Приход позже начала смены на столько минут и меньше табель не "
+                        "считает опозданием. 0 — с первой минуты."),
+    )
     module_staff_schedule_enabled = models.BooleanField(
         default=False,
         verbose_name=_lazy("Графики сотрудников"),

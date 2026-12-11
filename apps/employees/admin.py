@@ -21,7 +21,7 @@ from apps.employees.invites import (
     revoke_staff_invite,
     roles_invitable_by,
 )
-from apps.employees.models import EmployeeProfile, StaffInvite, StaffShift
+from apps.employees.models import EmployeeProfile, StaffInvite, StaffShift, WorkPeriod
 from apps.employees.schedule import (
     WEEKDAYS,
     ScheduleError,
@@ -33,6 +33,13 @@ from apps.employees.schedule import (
     venue_zone,
     week_grid,
     week_start,
+)
+from apps.employees.timesheet import (
+    TimesheetError,
+    add_period,
+    edit_period,
+    late_after,
+    week_sheet,
 )
 from apps.partners.models import Partner
 from apps.partners.networks import bot_for_partner
@@ -318,11 +325,9 @@ class ShiftForm(forms.Form):
         self.fields["employee"].label_from_instance = employee_name
 
 
-@admin.register(StaffShift)
-class StaffShiftAdmin(ScopedAdminMixin):
-    """«Персонал» → «График смен» (PQ-066, step 1): a week of the venue,
-    employees by days; every change goes through
-    ``apps/employees/schedule.py``."""
+class ScheduleAdminMixin(ScopedAdminMixin):
+    """The pages of «Графики сотрудников» (PQ-066): only with the module; one
+    venue (the platform picks it); a week of the venue."""
 
     admin_section = AdminSection.EMPLOYEES
     MODULE = "module_staff_schedule_enabled"
@@ -372,10 +377,17 @@ class StaffShiftAdmin(ScopedAdminMixin):
         return week_start(chosen)
 
     def _url(self, request, name, venue, *args, **params) -> str:
-        url = reverse(f"admin:employees_staffshift_{name}", args=args)
+        url = reverse(f"admin:employees_{self.model._meta.model_name}_{name}", args=args)
         if self.is_platform_admin(request):
             params["partner"] = venue.id
         return f"{url}?{urlencode(params)}" if params else url
+
+
+@admin.register(StaffShift)
+class StaffShiftAdmin(ScheduleAdminMixin):
+    """«Персонал» → «График смен» (PQ-066, step 1): a week of the venue,
+    employees by days; every change goes through
+    ``apps/employees/schedule.py``."""
 
     def changelist_view(self, request, extra_context=None):
         if not self.has_view_permission(request):
@@ -518,3 +530,184 @@ def _uuid(value) -> bool:
     except ValueError:
         return False
     return True
+
+
+class PeriodForm(forms.Form):
+    """A mark corrected or added by a manager: came, went, why."""
+
+    employee = forms.ModelChoiceField(
+        queryset=EmployeeProfile.objects.none(), label=_lazy("Сотрудник"),
+        widget=UnfoldAdminSelectWidget,
+    )
+    started = forms.DateTimeField(
+        label=_lazy("Пришёл"), input_formats=["%Y-%m-%dT%H:%M"],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+    )
+    ended = forms.DateTimeField(
+        label=_lazy("Ушёл"), input_formats=["%Y-%m-%dT%H:%M"],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+    )
+    reason = forms.CharField(max_length=200, label=_lazy("Причина"))
+
+    def __init__(self, *args, partner_id=None, period=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if period is not None:
+            del self.fields["employee"]
+            return
+        self.fields["employee"].queryset = EmployeeProfile.objects.filter(
+            partner_id=partner_id, is_active=True, user__is_active=True,
+        ).select_related("user")
+        self.fields["employee"].label_from_instance = employee_name
+
+
+@admin.register(WorkPeriod)
+class WorkPeriodAdmin(ScheduleAdminMixin):
+    """«Персонал» → «Табель» (PQ-066, step 2): the schedule and the marks of
+    a week; a manager corrects or adds a mark with a reason, the history
+    stays. Every change goes through ``apps/employees/timesheet.py``."""
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        venue = self._venue(request)
+        week = self._week(request, venue)
+        zone = venue_zone(venue)
+        today = timezone.now().astimezone(zone).date()
+        days = [week + timedelta(days=offset) for offset in range(7)]
+        may_change = self.has_change_permission(request)
+        rows = []
+        for row in week_sheet(venue, week):
+            cells = []
+            for day, cell in zip(days, row.days, strict=True):
+                cells.append({
+                    "planned": [time_label(shift, zone) for shift in cell["shifts"]],
+                    "periods": [self._period_cell(request, venue, period, zone, may_change)
+                                for period in cell["periods"]],
+                    "add": self._url(request, "add", venue, employee=row.employee.pk,
+                                     day=day.isoformat()) if may_change else "",
+                })
+            rows.append({"name": row.name, "cells": cells, "planned": f"{row.planned:g}",
+                         "worked": f"{row.worked:g}"})
+        return TemplateResponse(request, "admin/employees/workperiod/week.html", {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": _("Табель"),
+            "venue": venue,
+            "venues": Partner.objects.order_by("name") if self.is_platform_admin(request) else None,
+            "days": [{"label": f"{_(WEEKDAYS[day.weekday()])} {day:%d.%m}", "today": day == today}
+                     for day in days],
+            "rows": rows,
+            "week_label": f"{days[0]:%d.%m} – {days[-1]:%d.%m.%Y}",
+            "previous_url": self._url(request, "changelist", venue,
+                                      week=(week - timedelta(days=7)).isoformat()),
+            "next_url": self._url(request, "changelist", venue,
+                                  week=(week + timedelta(days=7)).isoformat()),
+            "this_url": self._url(request, "changelist", venue),
+            "late_after": late_after(venue.pk),
+        })
+
+    def _period_cell(self, request, venue, period, zone, may_change) -> dict:
+        marks = []
+        if period.ended_at is None:
+            marks.append(_("на смене"))
+        if period.late:
+            marks.append(_("опоздал на {minutes} мин", minutes=period.late))
+        if period.shift_id is None:
+            marks.append(_("вне графика"))
+        if period.auto_closed:
+            marks.append(_("закрыто само"))
+        if list(period.edits.all()):
+            marks.append(_("исправлено"))
+        end = f"{period.ended_at.astimezone(zone):%H:%M}" if period.ended_at else "…"
+        return {
+            "time": f"{period.started_at.astimezone(zone):%H:%M}–{end}",
+            "marks": ", ".join(marks),
+            "url": self._url(request, "change", venue, period.pk) if may_change else "",
+            "alert": bool(period.late or period.auto_closed or period.shift_id is None),
+        }
+
+    # --- one mark ---
+
+    def _local(self, value, zone):
+        return value.replace(tzinfo=zone) if value is not None else None
+
+    def _period_page(self, request, venue, form, period=None):
+        zone = venue_zone(venue)
+        history = []
+        if period is not None:
+            for edit in period.edits.select_related("actor").order_by("-created_at"):
+                def shown(moment):
+                    return f"{moment.astimezone(zone):%d.%m %H:%M}" if moment else "—"
+                history.append({
+                    "when": f"{edit.created_at.astimezone(zone):%d.%m.%Y %H:%M}",
+                    "who": (edit.actor.get_full_name().strip() or edit.actor.username)
+                    if edit.actor else "—",
+                    "before": f"{shown(edit.started_before)} – {shown(edit.ended_before)}",
+                    "after": f"{shown(edit.started_after)} – {shown(edit.ended_after)}",
+                    "reason": edit.reason,
+                })
+        week = (week_start(period.started_at.astimezone(zone).date()).isoformat() if period
+                else request.GET.get("day") or "")
+        return TemplateResponse(request, "admin/employees/workperiod/form.html", {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": _("Отметка — {name}", name=employee_name(period.employee)) if period
+            else _("Новая отметка"),
+            "form": form,
+            "period": period,
+            "history": history,
+            "back_url": self._url(request, "changelist", venue, week=week),
+        })
+
+    def _save_period(self, request, venue, period=None):
+        zone = venue_zone(venue)
+        initial = {}
+        if period is not None:
+            initial = {"started": period.started_at.astimezone(zone).replace(tzinfo=None),
+                       "ended": period.ended_at.astimezone(zone).replace(tzinfo=None)
+                       if period.ended_at else None}
+        else:
+            day = request.GET.get("day") or ""
+            initial = {"employee": request.GET.get("employee"),
+                       "started": f"{day}T09:00" if day else None,
+                       "ended": f"{day}T18:00" if day else None}
+        form = PeriodForm(request.POST or None, partner_id=venue.id, period=period,
+                          initial=initial)
+        if request.method == "POST" and form.is_valid():
+            data = form.cleaned_data
+            started = self._local(data["started"].replace(tzinfo=None), zone)
+            ended = self._local(data["ended"].replace(tzinfo=None), zone)
+            try:
+                if period is None:
+                    saved = add_period(partner_id=venue.id, user=request.user,
+                                       employee_id=data["employee"].pk, started_at=started,
+                                       ended_at=ended, reason=data["reason"])
+                else:
+                    saved = edit_period(partner_id=venue.id, user=request.user,
+                                        period_id=period.pk, started_at=started,
+                                        ended_at=ended, reason=data["reason"])
+            except TimesheetError as exc:
+                form.add_error(None, str(exc))
+            else:
+                self.message_user(request, _("Табель исправлен."), messages.SUCCESS)
+                week = week_start(saved.started_at.astimezone(zone).date())
+                return redirect(self._url(request, "changelist", venue, week=week.isoformat()))
+        return self._period_page(request, venue, form, period)
+
+    def add_view(self, request, form_url="", extra_context=None):
+        if not self.has_add_permission(request):
+            raise PermissionDenied
+        return self._save_period(request, self._venue(request))
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        venue = self._venue(request)
+        period = WorkPeriod.objects.filter(pk=object_id, partner_id=venue.id).select_related(
+            "employee__user").first() if _uuid(object_id) else None
+        if period is None:
+            raise Http404
+        return self._save_period(request, venue, period)
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # a mark is corrected with a reason, not deleted

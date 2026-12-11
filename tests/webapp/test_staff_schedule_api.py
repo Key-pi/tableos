@@ -29,3 +29,16 @@ class StaffScheduleTests(StaffFixture):
         status, body = self.staff_call("schedule", user_id=WAITER_TG)
         self.assertEqual(status, 200, body)
         self.assertEqual([shift["time"] for shift in body["shifts"]], ["10:00–16:00"])
+
+    def test_in_and_out(self):
+        PartnerBotSettings.objects.filter(partner=self.partner).update(
+            module_staff_schedule_enabled=True)
+        status, body = self.staff_call("clock", {"action": "in"}, user_id=WAITER_TG)
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["on_shift"])
+        self.assertTrue(body["message"])  # in the employee's language
+        status, body = self.staff_call("clock", {"action": "in"}, user_id=WAITER_TG)
+        self.assertEqual(status, 400)
+        status, body = self.staff_call("clock", {"action": "out"}, user_id=WAITER_TG)
+        self.assertEqual((status, body["on_shift"]), (200, False))
+        self.assertEqual(self.staff_call("clock", {"action": "nap"}, user_id=WAITER_TG)[0], 400)

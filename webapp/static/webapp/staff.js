@@ -1850,7 +1850,21 @@
   function renderSchedule(page) {
     var info = tabData.schedule;
     if (!info) { page.appendChild(el("div", { class: "center" }, el("div", { class: "spinner" }))); return; }
-    page.appendChild(el("div", { class: "report-head" }, el("h2", { text: T.schedule })));
+    page.appendChild(el("div", { class: "report-head" }, el("h2", { text: T.schedule }),
+      info.status ? el("span", { class: "meta", text: info.status }) : null));
+    // «Начать / Закончить смену» (step 2): the timesheet.
+    page.appendChild(actionsBox([{
+      kind: "primary", label: info.on_shift ? T.clock_out : T.clock_in,
+      onclick: function () {
+        api("clock", { action: info.on_shift ? "out" : "in" }).then(function (result) {
+          if (!result.ok) { toast(result.data.error || T.error); haptic("error"); return; }
+          tabData.schedule = result.data;
+          toast(result.data.message);
+          haptic("success");
+          if (tab === "schedule") render();
+        });
+      }
+    }]));
     var card = el("article", { class: "order" });
     if (!info.shifts.length) card.appendChild(el("div", { class: "meta", text: T.no_shifts }));
     info.shifts.forEach(function (shift) {

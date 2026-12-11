@@ -121,6 +121,9 @@ paths:
 - Смена сотрудника (PQ-066, `apps/employees/schedule.py:save_shift`):
   `EmployeeProfile` (`no_key`) → его `StaffShift` (тест на PostgreSQL);
   напоминание — захват `reminded_at` условным `UPDATE`, без блокировки.
+  Табель (`apps/employees/timesheet.py`): `EmployeeProfile` (`no_key`) → его
+  `WorkPeriod` (тест на PostgreSQL); автозакрытие и его напоминание —
+  условным `UPDATE` без блокировки.
 - Строку-«родителя», которую блокируют только для очереди (её ключ не
   меняется), блокировать `no_key=True`: `FOR UPDATE` не пускает проверку
   внешних ключей других транзакций при `COMMIT` и даёт deadlock.

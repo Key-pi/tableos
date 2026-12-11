@@ -193,6 +193,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "employees.remind_shifts",
         "schedule": timedelta(minutes=5),
     },
+    # PQ-066, step 2: a forgotten «Закончить смену» — reminded, then closed.
+    "close-forgotten-work-periods": {
+        "task": "employees.close_forgotten_periods",
+        "schedule": timedelta(minutes=5),
+    },
     # PQ-036: unconfirmed transfers past the venue's wait are canceled.
     "cancel-expired-transfer-orders": {
         "task": "billing.cancel_expired_transfer_orders",

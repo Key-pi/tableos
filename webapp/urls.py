@@ -71,6 +71,7 @@ urlpatterns += [
          name="staff_reservations"),
     path("<str:bot_hex>/api/staff/schedule", staff_schedule.schedule_view,
          name="staff_schedule"),
+    path("<str:bot_hex>/api/staff/clock", staff_schedule.clock_view, name="staff_clock"),
     path("<str:bot_hex>/api/staff/reservation_save", staff_reservations.save_view,
          name="staff_reservation_save"),
     path("<str:bot_hex>/api/staff/reservation_action", staff_reservations.action_view,

@@ -6,6 +6,7 @@ from datetime import time, timedelta
 
 from django.utils import timezone
 
+from apps.employees.models import WorkPeriod
 from apps.employees.schedule import save_shift
 from apps.partners.models import PartnerBotSettings
 from apps.users.models import User
@@ -58,3 +59,28 @@ class ScheduleButtonTests(StaffFlowFixture):
         callback = self._press(staff_schedule.schedule_handler, staff_schedule.SCHEDULE_CALLBACK)
         self.assertTrue(callback.answer.call_args.kwargs.get("show_alert"))
         callback.message.edit_text.assert_not_called()
+
+
+class ClockButtonTests(StaffFlowFixture):
+    """«▶️ Начать смену» and «⏹ Закончить смену» on the same screen (step 2)."""
+
+    def setUp(self):
+        super().setUp()
+        PartnerBotSettings.objects.filter(partner=self.partner).update(
+            module_staff_schedule_enabled=True)
+
+    def test_in_and_out(self):
+        _text, markup = self._screen(self._press(staff_schedule.schedule_handler,
+                                                 staff_schedule.SCHEDULE_CALLBACK))
+        self.assertIn(staff_schedule.CLOCK_IN, _data(markup))
+        callback = self._press(staff_schedule.clock_handler, staff_schedule.CLOCK_IN)
+        self.assertIn("Смена начата", callback.answer.call_args.args[0])
+        text, markup = self._screen(callback)
+        self.assertIn("На смене с", text)
+        self.assertIn(staff_schedule.CLOCK_OUT, _data(markup))
+        again = self._press(staff_schedule.clock_handler, staff_schedule.CLOCK_IN)
+        self.assertTrue(again.answer.call_args.kwargs.get("show_alert"))
+        self.assertEqual(WorkPeriod.objects.filter(employee=self.owner).count(), 1)
+        callback = self._press(staff_schedule.clock_handler, staff_schedule.CLOCK_OUT)
+        self.assertIn("Смена закончена", callback.answer.call_args.args[0])
+        self.assertIsNotNone(WorkPeriod.objects.get(employee=self.owner).ended_at)

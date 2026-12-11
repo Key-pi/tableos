@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% load botera_i18n %}
+{% block content %}
+<div class="px-4" style="max-width: 640px;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div style="color: #c0392b; font-weight: 600; margin-bottom: 12px;">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    {% for field in form %}
+      <div style="margin-bottom: 12px;">
+        <label for="{{ field.id_for_label }}" style="display: block; font-weight: 600; margin-bottom: 4px;">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<div style="color: #c0392b;">{{ error }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+    <div style="display: flex; gap: 12px; align-items: center;">
+      <button type="submit" class="bg-primary-600 text-white px-3 py-2 rounded">{% tr "Сохранить" %}</button>
+      <a href="{{ back_url }}">{% tr "К табелю" %}</a>
+    </div>
+  </form>
+  {% if history %}
+    <h3 style="font-weight: 600; margin-top: 24px;">{% tr "История исправлений" %}</h3>
+    <table style="width: 100%; margin-top: 8px; font-size: 13px;">
+      {% for edit in history %}
+        <tr style="border-top: 1px solid rgba(128,128,128,.25); vertical-align: top;">
+          <td style="padding: 4px 8px 4px 0; white-space: nowrap;">{{ edit.when }}<div style="color: var(--color-base-500, #888);">{{ edit.who }}</div></td>
+          <td style="padding: 4px 8px 4px 0;">{{ edit.before }} → {{ edit.after }}</td>
+          <td style="padding: 4px 0;">{{ edit.reason }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+</div>
+{% endblock %}
