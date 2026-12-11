@@ -22,6 +22,7 @@ from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from apps.employees.models import EmployeeProfile
+from apps.employees.timesheet import only_on_shift
 from apps.menu.translations import line_names_in
 from apps.notifications import telegram_transport
 from apps.notifications.models import (
@@ -816,16 +817,19 @@ def request_staff_assistance(
 
     recipient_roles = _guest_call_role_targets(call_target)
     recipients = list(
-        EmployeeProfile.objects.select_related("telegram_account", "user", "partner").filter(
-            partner_id=partner_id,
-            is_active=True,
-            bot_notifications_enabled=True,
-            notify_on_guest_calls=True,
-            telegram_account__isnull=False,
-            user__role__in=recipient_roles,
-            user__is_active=True,
-            user__partner_id=partner_id,
-        )
+        only_on_shift(  # PQ-066, step 3
+            EmployeeProfile.objects.filter(
+                partner_id=partner_id,
+                is_active=True,
+                bot_notifications_enabled=True,
+                notify_on_guest_calls=True,
+                telegram_account__isnull=False,
+                user__role__in=recipient_roles,
+                user__is_active=True,
+                user__partner_id=partner_id,
+            ),
+            partner_id,
+        ).select_related("telegram_account", "user", "partner")
     )
     if not recipients:
         raise GuestCallError(
@@ -996,16 +1000,19 @@ def notify_staff_about_parallel_visit(visit) -> int:
     """
 
     recipients = list(
-        EmployeeProfile.objects.select_related("telegram_account", "user").filter(
-            partner_id=visit.partner_id,
-            is_active=True,
-            bot_notifications_enabled=True,
-            notify_on_billing_requests=True,
-            telegram_account__isnull=False,
-            user__role__in=("waiter", "cashier", "manager", "owner"),
-            user__is_active=True,
-            user__partner_id=visit.partner_id,
-        )
+        only_on_shift(  # PQ-066, step 3
+            EmployeeProfile.objects.filter(
+                partner_id=visit.partner_id,
+                is_active=True,
+                bot_notifications_enabled=True,
+                notify_on_billing_requests=True,
+                telegram_account__isnull=False,
+                user__role__in=("waiter", "cashier", "manager", "owner"),
+                user__is_active=True,
+                user__partner_id=visit.partner_id,
+            ),
+            visit.partner_id,
+        ).select_related("telegram_account", "user")
     )
     table_number = visit.table.number
     queued_count = 0
@@ -1121,16 +1128,19 @@ def notify_owners_about_transfer_details_change(*, settings, actor) -> int:
 
 def notify_staff_about_billing_request(billing_request) -> int:
     recipients = list(
-        EmployeeProfile.objects.select_related("telegram_account", "user").filter(
-            partner_id=billing_request.partner_id,
-            is_active=True,
-            bot_notifications_enabled=True,
-            notify_on_billing_requests=True,
-            telegram_account__isnull=False,
-            user__role__in=("waiter", "cashier", "manager", "owner"),
-            user__is_active=True,
-            user__partner_id=billing_request.partner_id,
-        )
+        only_on_shift(  # PQ-066, step 3
+            EmployeeProfile.objects.filter(
+                partner_id=billing_request.partner_id,
+                is_active=True,
+                bot_notifications_enabled=True,
+                notify_on_billing_requests=True,
+                telegram_account__isnull=False,
+                user__role__in=("waiter", "cashier", "manager", "owner"),
+                user__is_active=True,
+                user__partner_id=billing_request.partner_id,
+            ),
+            billing_request.partner_id,
+        ).select_related("telegram_account", "user")
     )
     if not recipients:
         return 0

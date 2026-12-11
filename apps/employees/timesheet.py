@@ -20,6 +20,11 @@ Locks: the employee's ``EmployeeProfile`` (``no_key``) → their ``WorkPeriod``
 rows — two presses or a press and a correction do not cross. The
 automatic close and its reminder claim the row with a conditional
 ``UPDATE``.
+
+Notifications by the shift (step 3, ``only_on_shift``): orders, statuses,
+guest calls, bill requests and a new visit go to those on shift; the owner
+and managers get them always; when none of the others is on shift —
+everyone, as before.
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.employees.schedule import (
@@ -158,10 +163,50 @@ def clock_message(period, *, started: bool) -> str:
             text += " " + _("Опоздание — {minutes} мин.", minutes=late)
         if period.shift_id is None:
             text += " " + _("Смены в графике сейчас нет — отмечено «вне графика».")
+        if schedule_on(period.partner_id) and not _always_notified(period.employee):
+            text += " " + _("Пока вы на смене, вам приходят заказы и вызовы гостей.")
         return text
     return _("Смена закончена в {time}: {hours} ч.",
              time=f"{period.ended_at.astimezone(zone):%H:%M}",
              hours=f"{hours_of(period):.1f}".rstrip("0").rstrip("."))
+
+
+# --- notifications by the shift (step 3) ----------------------------------------------
+
+# Get orders and calls on shift or not (owner 2026-12-11).
+ALWAYS_NOTIFIED_ROLES = ("owner", "manager")
+
+
+def _always_notified_q() -> Q:
+    return (Q(user__role__in=ALWAYS_NOTIFIED_ROLES)
+            | Q(user__admin_access_profile__is_partner_owner=True))
+
+
+def _always_notified(employee) -> bool:
+    profile = getattr(employee.user, "admin_access_profile", None)
+    return (employee.user.role in ALWAYS_NOTIFIED_ROLES
+            or bool(profile and profile.is_partner_owner))
+
+
+def only_on_shift(recipients, partner_id):
+    """Of these staff (a queryset of ``EmployeeProfile``) — the owner,
+    managers and those on shift (an open ``WorkPeriod``). When none of the
+    others among them is on shift — all of them, as before: an order is never
+    left without anyone. Without the module — all of them.
+
+    Narrow ``recipients`` to who would get it (role, switches, way of
+    ordering) first: «on shift» is counted among them."""
+
+    if not schedule_on(partner_id):
+        return recipients
+    from apps.employees.models import WorkPeriod
+
+    on_shift = Q(Exists(WorkPeriod.objects.filter(
+        employee=OuterRef("pk"), partner_id=partner_id, ended_at__isnull=True,
+    )))
+    if not recipients.filter(on_shift).exclude(_always_notified_q()).exists():
+        return recipients
+    return recipients.filter(on_shift | _always_notified_q())
 
 
 # --- forgotten «Закончить» ------------------------------------------------------------

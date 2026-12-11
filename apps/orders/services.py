@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from apps.billing.models import BillItem
 from apps.employees.models import EmployeeProfile
+from apps.employees.timesheet import only_on_shift
 from apps.integrations.poster.selectors import register_holds, table_register_accept
 from apps.menu.catalog import first_not_on_sale, not_sold_in
 from apps.menu.models import MenuItem, MenuItemVariant
@@ -1372,9 +1373,11 @@ def _create_staff_notifications_for_order_created(
     order: Order, *, note: Callable[[], str] | None = None
 ) -> None:
     notifications = []
-    for employee in _staff_notification_recipients(order).filter(
-        notify_on_order_created=True,
-    ).select_related("user", "telegram_account"):
+    recipients = only_on_shift(  # PQ-066, step 3
+        _staff_notification_recipients(order).filter(notify_on_order_created=True),
+        order.partner_id,
+    )
+    for employee in recipients.select_related("user", "telegram_account"):
         # Each employee reads the notification in their own language (PQ-040).
         with speaking_to_employee(employee):
             extra = note() if note is not None else ""
@@ -1408,6 +1411,8 @@ def _create_staff_notifications_for_status_change(
     actor_user=None,
 ) -> None:
     recipients = _staff_notification_recipients(order).filter(notify_on_order_status_changed=True)
+    # Who is on shift is counted with the employee who pressed (PQ-066).
+    recipients = only_on_shift(recipients, order.partner_id)
     if actor_user is not None:
         # The employee who pressed the button already sees the new status.
         recipients = recipients.exclude(user_id=actor_user.pk)

@@ -2989,6 +2989,10 @@ msgid "Смены в графике сейчас нет — отмечено «�
 msgstr "No shift in the schedule now — marked “off the schedule”."
 
 #: apps/employees/timesheet.py
+msgid "Пока вы на смене, вам приходят заказы и вызовы гостей."
+msgstr "While you are on shift, you get orders and guest calls."
+
+#: apps/employees/timesheet.py
 msgid "Смена закончена в {time}: {hours} ч."
 msgstr "Shift ended at {time}: {hours} h."
 
