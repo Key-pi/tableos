@@ -31,6 +31,14 @@ class EmployeeProfileAdminForm(forms.ModelForm):
         widget=UnfoldAdminTextInputWidget,
         help_text=_lazy("Опционально: username сотрудника без @."),
     )
+    # PQ-066: a new rate applies from this date (``apps/employees/rates.py``).
+    rates_from = forms.DateField(
+        required=False,
+        label=_lazy("Новая ставка действует с"),
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text=_lazy("Поменяли ставку или процент — с какой даты. Зарплата за дни до неё "
+                        "считается по прежней ставке. Пусто — с сегодня."),
+    )
 
     class Meta:
         model = EmployeeProfile
@@ -59,6 +67,15 @@ class EmployeeProfileAdminForm(forms.ModelForm):
         self.actor_user = actor_user
         super().__init__(*args, **kwargs)
         account = self.instance.telegram_account if self.instance.pk else None
+        if not self.instance._state.adding:  # the id is a UUID given in advance
+            from apps.employees.rates import rate_on, today_of
+
+            today = today_of(self.instance.partner)
+            hourly, percent = rate_on(self.instance, today)
+            self.initial["hourly_rate"], self.initial["commission_rate"] = hourly, percent
+            self.fields["rates_from"].initial = today
+        else:
+            self.fields.pop("rates_from")
         if account is not None:
             self.fields["telegram_id"].initial = account.telegram_id
             self.fields["telegram_username"].initial = account.username

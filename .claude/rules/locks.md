@@ -123,7 +123,8 @@ paths:
   напоминание — захват `reminded_at` условным `UPDATE`, без блокировки.
   Табель (`apps/employees/timesheet.py`): `EmployeeProfile` (`no_key`) → его
   `WorkPeriod` (тест на PostgreSQL); автозакрытие и его напоминание —
-  условным `UPDATE` без блокировки.
+  условным `UPDATE` без блокировки. Ставки (`apps/employees/rates.py`):
+  `EmployeeProfile` (`no_key`) → его `EmployeeRate` (тест на PostgreSQL).
 - Строку-«родителя», которую блокируют только для очереди (её ключ не
   меняется), блокировать `no_key=True`: `FOR UPDATE` не пускает проверку
   внешних ключей других транзакций при `COMMIT` и даёт deadlock.

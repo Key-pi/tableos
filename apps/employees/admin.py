@@ -10,6 +10,7 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
+from unfold.admin import TabularInline
 from unfold.widgets import UnfoldAdminSelectWidget
 
 from apps.employees.forms import EmployeeProfileAdminForm
@@ -21,8 +22,16 @@ from apps.employees.invites import (
     revoke_staff_invite,
     roles_invitable_by,
 )
-from apps.employees.models import EmployeeProfile, Payroll, StaffInvite, StaffShift, WorkPeriod
+from apps.employees.models import (
+    EmployeeProfile,
+    EmployeeRate,
+    Payroll,
+    StaffInvite,
+    StaffShift,
+    WorkPeriod,
+)
 from apps.employees.payroll import cells, columns, payroll, payroll_file, presets, totals
+from apps.employees.rates import BEGINNING, RatesError, change_rates, rate_on, today_of
 from apps.employees.schedule import (
     WEEKDAYS,
     ScheduleError,
@@ -49,22 +58,40 @@ from apps.partners.networks import bot_for_partner
 from apps.users.admin import is_owner_user
 from apps.users.constants import AdminSection
 from apps.users.models import User
-from core.admin_mixins import ScopedAdminMixin, is_partner_owner_or_superuser
+from core.admin_mixins import RecordsInlineMixin, ScopedAdminMixin, is_partner_owner_or_superuser
 from core.i18n import _
 from core.i18n import gettext_lazy as _lazy
+
+
+class EmployeeRateInline(RecordsInlineMixin, TabularInline):
+    """«История ставок» (PQ-066): read only; a new rate comes from the card's
+    rate fields with «Новая ставка действует с»."""
+
+    admin_section = AdminSection.EMPLOYEES
+    model = EmployeeRate
+    extra = 0
+    can_delete = False
+    fields = ("since", "hourly_rate", "commission_rate", "created_by", "created_at")
+    readonly_fields = fields
+    verbose_name_plural = _lazy("История ставок")
+
+    @admin.display(description=_lazy("С даты"))
+    def since(self, obj) -> str:
+        return _("с начала") if obj.valid_from <= BEGINNING else f"{obj.valid_from:%d.%m.%Y}"
 
 
 @admin.register(EmployeeProfile)
 class EmployeeProfileAdmin(ScopedAdminMixin):
     admin_section = AdminSection.EMPLOYEES
     form = EmployeeProfileAdminForm
+    inlines = (EmployeeRateInline,)
     list_display = (
         "user",
         "partner",
         "telegram_binding",
         "title",
-        "hourly_rate",
-        "commission_rate",
+        "rate_now",
+        "percent_now",
         "bot_notifications_enabled",
         "notify_on_order_created",
         "notify_on_order_status_changed",
@@ -112,6 +139,7 @@ class EmployeeProfileAdmin(ScopedAdminMixin):
                 "fields": (
                     "hourly_rate",
                     "commission_rate",
+                    "rates_from",
                 )
             },
         ),
@@ -169,6 +197,41 @@ class EmployeeProfileAdmin(ScopedAdminMixin):
                 super().__init__(*args, **form_kwargs)
 
         return RequestBoundEmployeeProfileAdminForm
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is None:  # a new employee: the card's rate, no date yet
+            return [(name, {**options, "fields": tuple(
+                field for field in options["fields"] if field != "rates_from")})
+                for name, options in fieldsets]
+        return fieldsets
+
+    def save_model(self, request, obj, form, change):
+        """A changed rate goes through ``apps/employees/rates.py`` with its
+        date; the card itself keeps the rate in force today."""
+
+        changed = change and {"hourly_rate", "commission_rate"} & set(form.changed_data)
+        if changed:
+            new = (obj.hourly_rate, obj.commission_rate)
+            obj.hourly_rate = form.initial["hourly_rate"]
+            obj.commission_rate = form.initial["commission_rate"]
+        super().save_model(request, obj, form, change)
+        if changed:
+            try:
+                change_rates(partner_id=obj.partner_id, employee_id=obj.pk,
+                             hourly_rate=new[0], commission_rate=new[1],
+                             valid_from=form.cleaned_data.get("rates_from")
+                             or today_of(obj.partner), actor=request.user)
+            except RatesError as exc:
+                self.message_user(request, str(exc), messages.ERROR)
+
+    @admin.display(description=_lazy("Ставка в час"))
+    def rate_now(self, obj: EmployeeProfile):
+        return rate_on(obj, today_of(obj.partner))[0]
+
+    @admin.display(description=_lazy("Процент с продаж"))
+    def percent_now(self, obj: EmployeeProfile):
+        return rate_on(obj, today_of(obj.partner))[1]
 
     @admin.display(description="Telegram")
     def telegram_binding(self, obj: EmployeeProfile) -> str:

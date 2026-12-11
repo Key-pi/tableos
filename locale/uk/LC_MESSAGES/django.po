@@ -2520,6 +2520,18 @@ msgstr "Рахунок не з цього закладу."
 msgid "Сумма покупки"
 msgstr "Сума покупки"
 
+#: apps/employees/admin.py apps/employees/models.py
+msgid "История ставок"
+msgstr "Історія ставок"
+
+#: apps/employees/admin.py apps/employees/models.py
+msgid "С даты"
+msgstr "З дати"
+
+#: apps/employees/admin.py
+msgid "с начала"
+msgstr "з початку"
+
 #: apps/employees/admin.py
 msgid "Права в счетах"
 msgstr "Права в рахунках"
@@ -2539,6 +2551,14 @@ msgstr "Сповіщення в боті"
 #: apps/employees/admin.py
 msgid "Какие рабочие уведомления сотрудник получает в Telegram-боте."
 msgstr "Які робочі сповіщення працівник отримує в Telegram-боті."
+
+#: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py
+msgid "Ставка в час"
+msgstr "Ставка за годину"
+
+#: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py
+msgid "Процент с продаж"
+msgstr "Відсоток із продажів"
 
 #: apps/employees/admin.py
 msgid "Не привязан"
@@ -2697,6 +2717,14 @@ msgid "Опционально: username сотрудника без @."
 msgstr "Необов'язково: username працівника без @."
 
 #: apps/employees/forms.py
+msgid "Новая ставка действует с"
+msgstr "Нова ставка діє з"
+
+#: apps/employees/forms.py
+msgid "Поменяли ставку или процент — с какой даты. Зарплата за дни до неё считается по прежней ставке. Пусто — с сегодня."
+msgstr "Змінили ставку або відсоток — з якої дати. Зарплата за дні до неї рахується за попередньою ставкою. Порожньо — з сьогодні."
+
+#: apps/employees/forms.py
 msgid "Право выдаёт только владелец заведения."
 msgstr "Право надає лише власник закладу."
 
@@ -2760,14 +2788,6 @@ msgstr "Користувач"
 msgid "Должность"
 msgstr "Посада"
 
-#: apps/employees/models.py apps/employees/payroll.py
-msgid "Ставка в час"
-msgstr "Ставка за годину"
-
-#: apps/employees/models.py apps/employees/payroll.py
-msgid "Процент с продаж"
-msgstr "Відсоток із продажів"
-
 #: apps/employees/models.py
 msgid "О новых заказах"
 msgstr "Про нові замовлення"
@@ -2815,6 +2835,14 @@ msgstr "Копія працівника з точки"
 #: apps/employees/models.py
 msgid "сотрудник"
 msgstr "працівник"
+
+#: apps/employees/models.py
+msgid "Кто задал"
+msgstr "Хто задав"
+
+#: apps/employees/models.py
+msgid "ставка"
+msgstr "ставка"
 
 #: apps/employees/models.py
 msgid "Ждёт нажатия ссылки"
@@ -2968,6 +2996,22 @@ msgstr "Усього"
 msgid "Зарплата {first} – {last}"
 msgstr "Зарплата {first} – {last}"
 
+#: apps/employees/rates.py
+msgid "Ставка — не меньше нуля, процент — от 0 до 100."
+msgstr "Ставка — не менше нуля, відсоток — від 0 до 100."
+
+#: apps/employees/rates.py
+msgid "Ставки меняют владелец и менеджер (право «Персонал»)."
+msgstr "Ставки змінюють власник і менеджер (право «Персонал»)."
+
+#: apps/employees/rates.py apps/employees/schedule.py apps/employees/timesheet.py
+msgid "Это сотрудник другого заведения."
+msgstr "Це працівник іншого закладу."
+
+#: apps/employees/rates.py
+msgid "Ставку владельца меняет только владелец."
+msgstr "Ставку власника змінює лише власник."
+
 #: apps/employees/schedule.py apps/menu/catalog.py
 msgid "пн"
 msgstr "пн"
@@ -3003,10 +3047,6 @@ msgstr "Зміни ставлять власник і менеджер (прав
 #: apps/employees/schedule.py apps/employees/timesheet.py bot/handlers/staff_schedule.py webapp/staff_schedule.py
 msgid "Модуль «Графики сотрудников» выключен."
 msgstr "Модуль «Графіки працівників» вимкнено."
-
-#: apps/employees/schedule.py apps/employees/timesheet.py
-msgid "Это сотрудник другого заведения."
-msgstr "Це працівник іншого закладу."
 
 #: apps/employees/schedule.py
 msgid "Сотрудник не активен — смену ему не поставить."
