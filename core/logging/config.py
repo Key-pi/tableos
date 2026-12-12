@@ -10,10 +10,15 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "standard",
-        }
+        },
+        # PQ-039: errors to the platform owner in Telegram (core/logging/error_reports.py).
+        "telegram_errors": {
+            "class": "core.logging.error_reports.TelegramErrorHandler",
+            "level": "ERROR",
+        },
     },
     "root": {
-        "handlers": ["console"],
+        "handlers": ["console", "telegram_errors"],
         "level": "INFO",
     },
     "loggers": {

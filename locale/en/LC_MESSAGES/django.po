@@ -11684,6 +11684,46 @@ msgstr "Created"
 msgid "Изменено"
 msgstr "Updated"
 
+#: core/logging/error_reports.py
+msgid "Страница: {method} {path}"
+msgstr "Page: {method} {path}"
+
+#: core/logging/error_reports.py
+msgid "Фоновая задача: {name}"
+msgstr "Background task: {name}"
+
+#: core/logging/error_reports.py
+msgid "Бот @{bot}"
+msgstr "Bot @{bot}"
+
+#: core/logging/error_reports.py
+msgid "Бот (Telegram ID бота {bot})"
+msgstr "Bot (bot Telegram ID {bot})"
+
+#: core/logging/error_reports.py
+msgid "Модуль: {name}"
+msgstr "Module: {name}"
+
+#: core/logging/error_reports.py
+msgid "Ошибка в Botera Shop"
+msgstr "Error in Botera Shop"
+
+#: core/logging/error_reports.py
+msgid "Что: {what}"
+msgstr "What: {what}"
+
+#: core/logging/error_reports.py
+msgid "Код: {place}:{line}, {function}"
+msgstr "Code: {place}:{line}, {function}"
+
+#: core/logging/error_reports.py
+msgid "Когда: {moment}"
+msgstr "When: {moment}"
+
+#: core/logging/error_reports.py
+msgid "Это не впервые: ещё {count} раз(а) с прошлого сообщения об этой ошибке."
+msgstr "Not the first time: {count} more since the last message about this error."
+
 #: core/security/login_throttle.py
 msgid "Слишком много неудачных попыток входа. Попробуйте через 15 минут или попросите администратора проверить учётную запись."
 msgstr "Too many failed login attempts. Try again in 15 minutes or ask an administrator to check the account."

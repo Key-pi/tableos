@@ -300,7 +300,7 @@ class BotSupervisor:
                 self.states[instance_id] = self._running_state(instance_id)
                 await self._record()
             for update in updates:
-                task = asyncio.create_task(self._handle(running.bot, update))
+                task = asyncio.create_task(self._handle(running.bot, update, config.username))
                 running.updates.add(task)
                 task.add_done_callback(running.updates.discard)
                 get_updates.offset = update.update_id + 1
@@ -308,13 +308,15 @@ class BotSupervisor:
     def _running_state(self, instance_id: str) -> str:
         return self._scan_states.get(instance_id, State.RUNNING)
 
-    async def _handle(self, bot: Bot, update) -> None:
+    async def _handle(self, bot: Bot, update, username: str = "") -> None:
         try:
             response = await self.dispatcher.feed_update(bot, update)
             if isinstance(response, TelegramMethod):
                 await self.dispatcher.silent_call_request(bot=bot, result=response)
         except Exception:  # noqa: BLE001 - one bad update must not stop the bot
-            logger.exception("Update %s of bot id=%s failed", update.update_id, bot.id)
+            # The bot's name tells the platform owner which venue (PQ-039).
+            logger.exception("Update %s of bot id=%s failed", update.update_id, bot.id,
+                             extra={"bot_username": username})
 
     # --- the service -----------------------------------------------------------
 

@@ -11684,6 +11684,46 @@ msgstr "Створено"
 msgid "Изменено"
 msgstr "Змінено"
 
+#: core/logging/error_reports.py
+msgid "Страница: {method} {path}"
+msgstr "Сторінка: {method} {path}"
+
+#: core/logging/error_reports.py
+msgid "Фоновая задача: {name}"
+msgstr "Фонове завдання: {name}"
+
+#: core/logging/error_reports.py
+msgid "Бот @{bot}"
+msgstr "Бот @{bot}"
+
+#: core/logging/error_reports.py
+msgid "Бот (Telegram ID бота {bot})"
+msgstr "Бот (Telegram ID бота {bot})"
+
+#: core/logging/error_reports.py
+msgid "Модуль: {name}"
+msgstr "Модуль: {name}"
+
+#: core/logging/error_reports.py
+msgid "Ошибка в Botera Shop"
+msgstr "Помилка в Botera Shop"
+
+#: core/logging/error_reports.py
+msgid "Что: {what}"
+msgstr "Що: {what}"
+
+#: core/logging/error_reports.py
+msgid "Код: {place}:{line}, {function}"
+msgstr "Код: {place}:{line}, {function}"
+
+#: core/logging/error_reports.py
+msgid "Когда: {moment}"
+msgstr "Коли: {moment}"
+
+#: core/logging/error_reports.py
+msgid "Это не впервые: ещё {count} раз(а) с прошлого сообщения об этой ошибке."
+msgstr "Це не вперше: ще {count} раз(и) з попереднього повідомлення про цю помилку."
+
 #: core/security/login_throttle.py
 msgid "Слишком много неудачных попыток входа. Попробуйте через 15 минут или попросите администратора проверить учётную запись."
 msgstr "Забагато невдалих спроб входу. Спробуйте за 15 хвилин або попросіть адміністратора перевірити обліковий запис."

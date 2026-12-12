@@ -152,6 +152,11 @@ BOT_TOKEN_ENCRYPTION_KEY = app_settings.bot_token_encryption_key
 LOAD_COUNTER_ENABLED = "test" not in sys.argv
 PLATFORM_CAPACITY_PARTNERS = 35
 REDIS_URL = app_settings.redis_url
+# PQ-039: the same error reaches the platform owner at most once in this many
+# seconds; the next message says how many times it repeated
+# (core/logging/error_reports.py).
+ERROR_REPORT_WINDOW = 30 * 60
+ERROR_REPORTS_ENABLED = "test" not in sys.argv  # tests switch it on themselves
 
 CELERY_BROKER_URL = app_settings.celery_broker_url or app_settings.redis_url
 CELERY_RESULT_BACKEND = app_settings.celery_result_backend or app_settings.redis_url
@@ -162,6 +167,8 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = TIME_ZONE
+# A worker keeps the root logger of LOGGING: errors reach the platform owner (PQ-039).
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_TASK_DEFAULT_QUEUE = "default"
 CELERY_TASK_QUEUES = (
     Queue("default"),
