@@ -5,6 +5,8 @@ everything on, Night Owl · Оболонь in its network, Riverstone Cafe and t
 plant shop «Зелена полиця»."""
 
 import re
+import shutil
+import tempfile
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from io import StringIO
@@ -69,6 +71,14 @@ def _settings(slug) -> PartnerBotSettings:
 # The seed hashes a password for every demo user; a fast hasher keeps this quick.
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class SeedBaselineDemoTests(TestCase):
+    def setUp(self):
+        # The shop's logo is a file: kept out of the project's media.
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=media)
+        override.enable()
+        self.addCleanup(override.disable)
+
     def test_demo_menu_is_ukrainian_and_old_names_are_renamed_in_place(self):
         _seed()
         cafe = Partner.objects.get(slug=CAFE)
@@ -288,6 +298,130 @@ class SeedBaselineDemoTests(TestCase):
         self.assertEqual(StaffShift.objects.count(), 1)
         self.assertFalse(WorkPeriod.objects.exists())
         self.assertFalse(_settings(PODIL).module_staff_schedule_enabled)
+
+    def test_the_warehouse_and_tech_cards_once(self):
+        # PQ-064: Поділ has ingredients, tech cards of the coffee, the syrups
+        # and the hookahs, a posted receipt and a write-off — so the
+        # warehouse, the cost of a portion and the reports show at once.
+        from apps.menu.models import StockDocument, StockItem, TechCard
+        from apps.menu.tech_cards import card_for, costing
+
+        output = _seed()
+        podil = Partner.objects.get(slug=PODIL)
+        settings = _settings(PODIL)
+        self.assertTrue(settings.module_stock_enabled and settings.module_tech_cards_enabled)
+        left = dict(StockItem.objects.filter(partner=podil, menu_named=False)
+                    .values_list("name", "quantity"))
+        self.assertEqual((left["Кава в зернах"], left["Молоко"], left["Вугілля кокосове"]),
+                         (Decimal(1000), Decimal(4500), Decimal(72)))
+        latte = MenuItem.objects.get(partner=podil, name="Лате")
+        big = latte.variants.get(name="400 мл")
+        # One portion of 300 ml: 18 g × 0.90 + 200 ml × 0.05.
+        self.assertEqual(costing(latte, stock_on=True).cost, Decimal("26.20"))
+        self.assertEqual(sorted(card_for(latte, big).lines.values_list("amount", flat=True)),
+                         [Decimal(18), Decimal(300)])
+        caramel = Modifier.objects.get(partner=podil, group__name="Сироп", name="Карамель")
+        self.assertTrue(TechCard.objects.filter(modifier=caramel).exists())
+        hookah = MenuItem.objects.get(partner=podil, public_id="SMKHK001")
+        self.assertEqual(set(card_for(hookah).lines.values_list("stock_item__name", flat=True)),
+                         {"Табак", "Вугілля кокосове"})
+        documents = StockDocument.objects.filter(partner=podil)
+        self.assertEqual(sorted(documents.values_list("kind", "status")),
+                         [("receipt", "posted"), ("write_off", "posted")])
+        self.assertEqual(documents.get(kind="write_off").reason, "spoiled")
+        self.assertIn("склад и техкарты", output)
+        self.assertFalse(TechCard.objects.exclude(partner=podil).exists())
+
+        counts = (TechCard.objects.count(), documents.count(), StockItem.objects.count())
+        _seed(keep_existing=True)
+        _seed()
+        self.assertEqual((TechCard.objects.count(), documents.count(), StockItem.objects.count()),
+                         counts)  # once
+
+    def test_the_warehouse_comes_to_a_kept_venue(self):
+        # A database seeded before the warehouse: Docker's start adds it once,
+        # unless the tester already keeps their own documents.
+        from apps.menu.models import StockDocument, TechCard
+
+        _seed()
+        TechCard.objects.all().delete()
+        StockDocument.objects.all().delete()
+        PartnerBotSettings.objects.filter(partner__slug=PODIL).update(
+            module_tech_cards_enabled=False)
+
+        _seed(keep_existing=True)
+
+        self.assertTrue(_settings(PODIL).module_tech_cards_enabled)
+        self.assertTrue(TechCard.objects.exists())
+        self.assertEqual(StockDocument.objects.count(), 2)
+
+        TechCard.objects.all().delete()
+        StockDocument.objects.exclude(kind="receipt").delete()
+        _seed(keep_existing=True)
+        self.assertFalse(TechCard.objects.exists())  # the tester's receipt: theirs
+
+        StockDocument.objects.all().delete()
+        own = TechCard.objects.create(partner=Partner.objects.get(slug=PODIL),
+                                      item=MenuItem.objects.get(public_id="SMKDR002",
+                                                                partner__slug=PODIL))
+        _seed(keep_existing=True)
+        self.assertEqual(list(TechCard.objects.all()), [own])  # their own card, no documents
+        self.assertFalse(StockDocument.objects.exists())
+
+    def test_delivery_zones_once(self):
+        # PQ-063: Riverstone delivers by zones around its point; the others
+        # keep one price for the whole city.
+        _seed()
+        cafe = _settings(CAFE)
+        self.assertTrue(cafe.delivery_zones_enabled)
+        self.assertIsNotNone(cafe.delivery_origin_latitude)
+        self.assertEqual(list(cafe.delivery_zones.values_list("radius_km", "fee", "min_order")),
+                         [(Decimal(2), Decimal(40), Decimal(0)),
+                          (Decimal(5), Decimal(90), Decimal(300)),
+                          (Decimal(8), Decimal(140), Decimal(500))])
+        self.assertFalse(_settings(PODIL).delivery_zones_enabled)
+        _seed(keep_existing=True)
+        _seed()
+        self.assertEqual(cafe.delivery_zones.count(), 3)
+
+        # The tester switched zones off and removed them: a restart keeps it so.
+        cafe.delivery_zones.all().delete()
+        PartnerBotSettings.objects.filter(pk=cafe.pk).update(delivery_zones_enabled=False)
+        _seed(keep_existing=True)
+        self.assertFalse(_settings(CAFE).delivery_zones_enabled)
+        self.assertFalse(cafe.delivery_zones.exists())
+
+        # A database seeded before the zones: no point, no zones — they come.
+        PartnerBotSettings.objects.filter(pk=cafe.pk).update(
+            delivery_origin_latitude=None, delivery_origin_longitude=None)
+        _seed(keep_existing=True)
+        self.assertTrue(_settings(CAFE).delivery_zones_enabled)
+        self.assertEqual(cafe.delivery_zones.count(), 3)
+
+    def test_the_shop_brand_once(self):
+        # PQ-068: the shop shows its colour and logo; the others — Telegram's.
+        _seed()
+        shop = _settings(SHOP)
+        self.assertEqual(shop.brand_color, "#2E7D32")
+        self.assertTrue(shop.brand_logo.name.endswith(".webp"))
+        self.assertFalse(PartnerBotSettings.objects.exclude(pk=shop.pk)
+                         .exclude(brand_color="").exists())
+
+        # The tester cleared the colour: the logo stays, so it is not painted again.
+        PartnerBotSettings.objects.filter(pk=shop.pk).update(brand_color="")
+        _seed(keep_existing=True)
+        self.assertEqual(_settings(SHOP).brand_color, "")
+
+        PartnerBotSettings.objects.filter(pk=shop.pk).update(brand_color="#123456",
+                                                             brand_logo="")
+        _seed(keep_existing=True)
+        self.assertEqual(_settings(SHOP).brand_color, "#123456")  # their own colour
+
+        PartnerBotSettings.objects.filter(pk=shop.pk).update(brand_color="")
+        _seed(keep_existing=True)
+        shop = _settings(SHOP)
+        self.assertEqual(shop.brand_color, "#2E7D32")
+        self.assertTrue(shop.brand_logo)
 
     def test_translations_for_the_guest_languages_on(self):
         _seed()

@@ -319,6 +319,57 @@ OFF_SCHEDULE = {PODIL: [("smoke_waiter_2", 0, time(17), time(20))]}
 # (username, minutes) — late to the first shift of last week.
 LATE = {PODIL: [("smoke_waiter_1", 20)]}
 
+# Warehouse and tech cards (PQ-064), once — while the venue has neither a tech
+# card nor a stock document: ingredients (name, unit, received, price of one,
+# «Осталось мало» at), what a portion takes, one receipt and one write-off,
+# posted through the warehouse service. The coal is under its level — it
+# shows in «Что закупить».
+INGREDIENTS = {
+    PODIL: [
+        ("Кава в зернах", "g", D(1000), D("0.90"), D(200)),
+        ("Молоко", "ml", D(5000), D("0.05"), D(1000)),
+        ("Сироп карамельний", "ml", D(1000), D("0.30"), D(200)),
+        ("Сироп ванільний", "ml", D(1000), D("0.30"), D(200)),
+        ("Табак", "g", D(1000), D("2.40"), D(200)),
+        ("Вугілля кокосове", "pcs", D(72), D(4), D(100)),
+    ],
+}
+COFFEE, MILK = ("Кава в зернах", "Молоко")
+# (menu item's public id, its variant, or ("Група", "Добавка") of an add-on;
+# ingredients of one portion).
+TECH_CARDS = {
+    PODIL: [
+        ("SMKDR002", "", ((COFFEE, D(18)),)),
+        ("SMKDR004", "", ((COFFEE, D(18)), (MILK, D(150)))),
+        ("SMKDR004", "350 мл", ((COFFEE, D(18)), (MILK, D(250)))),
+        ("SMKDR005", "", ((COFFEE, D(18)), (MILK, D(200)))),
+        ("SMKDR005", "400 мл", ((COFFEE, D(18)), (MILK, D(300)))),
+        (("Сироп", "Карамель"), "", (("Сироп карамельний", D(20)),)),
+        (("Сироп", "Солона карамель"), "", (("Сироп карамельний", D(20)),)),
+        (("Сироп", "Ваніль"), "", (("Сироп ванільний", D(20)),)),
+        ("SMKHK001", "", (("Табак", D(20)), ("Вугілля кокосове", D(3)))),
+        ("SMKHK002", "", (("Табак", D(25)), ("Вугілля кокосове", D(3)))),
+        ("SMKHK003", "", (("Табак", D(30)), ("Вугілля кокосове", D(4)))),
+    ],
+}
+SUPPLIER = "Кавовий двір"
+WRITE_OFFS = {PODIL: [(MILK, D(500))]}  # spoiled: shows in «Потери»
+
+# Delivery zones (PQ-063), once — while the venue has neither its point on the
+# map nor zones: the point and rings (up to km, fee, free from, minimum order,
+# minutes). Night Owl and the shop keep one price for the whole city.
+DELIVERY_ZONES = {
+    CAFE: ((D("50.463700"), D("30.521200")), [
+        (D(2), D(40), D(500), D(0), 40),
+        (D(5), D(90), None, D(300), 75),
+        (D(8), D(140), None, D(500), 100),
+    ]),
+}
+
+# The brand in the Mini App (PQ-068), once — while the venue has neither a
+# colour nor a logo; the logo is drawn by the seed.
+BRAND_COLORS = {SHOP: "#2E7D32"}
+
 # Bookings (PQ-052, step 3), made when the venue is seeded: (table, in how many
 # minutes, or ``(days ahead, "HH:MM")``, guests, name, phone, comment).
 RESERVATIONS = {
