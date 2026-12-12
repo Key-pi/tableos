@@ -2304,7 +2304,7 @@ msgstr "The register's bill is not fully paid — decide manually."
 msgid "По заказу есть оплата не кассы — решите вручную."
 msgstr "The order has a payment not made at the register — decide manually."
 
-#: apps/billing/templates/admin/billing/adjustment_reason.html bot/handlers/remote_checkout.py bot/keyboards/billing.py bot/keyboards/guest_call.py bot/keyboards/staff.py
+#: apps/billing/templates/admin/billing/adjustment_reason.html bot/handlers/platform_signup.py bot/handlers/remote_checkout.py bot/keyboards/billing.py bot/keyboards/guest_call.py bot/keyboards/staff.py
 msgid "Отмена"
 msgstr "Cancel"
 
@@ -2520,6 +2520,18 @@ msgstr "The bill is not from this venue."
 msgid "Сумма покупки"
 msgstr "Purchase total"
 
+#: apps/employees/admin.py apps/employees/models.py
+msgid "История ставок"
+msgstr "Rate history"
+
+#: apps/employees/admin.py apps/employees/models.py
+msgid "С даты"
+msgstr "From"
+
+#: apps/employees/admin.py
+msgid "с начала"
+msgstr "from the start"
+
 #: apps/employees/admin.py
 msgid "Права в счетах"
 msgstr "Bill rights"
@@ -2539,6 +2551,18 @@ msgstr "Bot notifications"
 #: apps/employees/admin.py
 msgid "Какие рабочие уведомления сотрудник получает в Telegram-боте."
 msgstr "Which work notifications the staff member gets in the Telegram bot."
+
+#: apps/employees/admin.py apps/employees/rates.py
+msgid "Ставка сотрудника сети — одна: её меняют на его основной точке."
+msgstr "A network employee has one rate: it is changed at their main location."
+
+#: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py
+msgid "Ставка в час"
+msgstr "Hourly rate"
+
+#: apps/employees/admin.py apps/employees/models.py apps/employees/payroll.py
+msgid "Процент с продаж"
+msgstr "Sales commission"
 
 #: apps/employees/admin.py
 msgid "Не привязан"
@@ -2632,6 +2656,10 @@ msgstr "Came"
 msgid "Ушёл"
 msgstr "Left"
 
+#: apps/employees/admin.py
+msgid "Пусто — сотрудник ещё на смене."
+msgstr "Empty — the employee is still on shift."
+
 #: apps/employees/admin.py apps/employees/models.py
 msgid "Табель"
 msgstr "Timesheet"
@@ -2697,6 +2725,14 @@ msgid "Опционально: username сотрудника без @."
 msgstr "Optional: the staff member's username without @."
 
 #: apps/employees/forms.py
+msgid "Новая ставка действует с"
+msgstr "The new rate applies from"
+
+#: apps/employees/forms.py
+msgid "Поменяли ставку или процент — с какой даты. Зарплата за дни до неё считается по прежней ставке. Пусто — с сегодня."
+msgstr "Changed the rate or the percent — from which date. Pay for the days before it is counted at the previous rate. Empty — from today."
+
+#: apps/employees/forms.py
 msgid "Право выдаёт только владелец заведения."
 msgstr "Only the venue owner grants this right."
 
@@ -2760,14 +2796,6 @@ msgstr "User"
 msgid "Должность"
 msgstr "Position"
 
-#: apps/employees/models.py apps/employees/payroll.py
-msgid "Ставка в час"
-msgstr "Hourly rate"
-
-#: apps/employees/models.py apps/employees/payroll.py
-msgid "Процент с продаж"
-msgstr "Sales commission"
-
 #: apps/employees/models.py
 msgid "О новых заказах"
 msgstr "New orders"
@@ -2788,7 +2816,7 @@ msgstr "Bill requests"
 msgid "Заказы за столом"
 msgstr "Table orders"
 
-#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
+#: apps/employees/models.py apps/menu/menu_import.py apps/menu/models.py apps/orders/models.py apps/partners/admin.py apps/partners/bot_texts.py apps/partners/forms.py apps/partners/models.py bot/handlers/staff.py webapp/kitchen_views.py webapp/staff_views.py
 msgid "Самовывоз"
 msgstr "Pickup"
 
@@ -2815,6 +2843,14 @@ msgstr "Copy of the staff member from venue"
 #: apps/employees/models.py
 msgid "сотрудник"
 msgstr "staff member"
+
+#: apps/employees/models.py
+msgid "Кто задал"
+msgstr "Set by"
+
+#: apps/employees/models.py
+msgid "ставка"
+msgstr "rate"
 
 #: apps/employees/models.py
 msgid "Ждёт нажатия ссылки"
@@ -2856,7 +2892,7 @@ msgstr "Pressed at"
 msgid "Решил"
 msgstr "Decided by"
 
-#: apps/employees/models.py
+#: apps/employees/models.py apps/partners/models.py
 msgid "Решено"
 msgstr "Decided at"
 
@@ -2968,6 +3004,22 @@ msgstr "Total"
 msgid "Зарплата {first} – {last}"
 msgstr "Payroll {first} – {last}"
 
+#: apps/employees/rates.py
+msgid "Ставка — не меньше нуля, процент — от 0 до 100."
+msgstr "The rate is at least zero, the percent from 0 to 100."
+
+#: apps/employees/rates.py
+msgid "Ставки меняют владелец и менеджер (право «Персонал»)."
+msgstr "Rates are changed by the owner and managers (the “Staff” right)."
+
+#: apps/employees/rates.py
+msgid "Ставку владельца меняет только владелец."
+msgstr "Only the owner changes the owner's rate."
+
+#: apps/employees/rates.py apps/employees/schedule.py apps/employees/timesheet.py
+msgid "Это сотрудник другого заведения."
+msgstr "This employee is of another venue."
+
 #: apps/employees/schedule.py apps/menu/catalog.py
 msgid "пн"
 msgstr "Mon"
@@ -3004,10 +3056,6 @@ msgstr "Shifts are set by the owner and managers (the “Staff” right)."
 msgid "Модуль «Графики сотрудников» выключен."
 msgstr "The “Staff schedules” module is off."
 
-#: apps/employees/schedule.py apps/employees/timesheet.py
-msgid "Это сотрудник другого заведения."
-msgstr "This employee is of another venue."
-
 #: apps/employees/schedule.py
 msgid "Сотрудник не активен — смену ему не поставить."
 msgstr "The employee is inactive — no shift can be set."
@@ -3021,8 +3069,16 @@ msgid "Смена не найдена."
 msgstr "The shift is not found."
 
 #: apps/employees/schedule.py
+msgid "Смену только что изменили — откройте её заново."
+msgstr "The shift was just changed — open it again."
+
+#: apps/employees/schedule.py
 msgid "Пересекается со сменой {day} {time}."
 msgstr "Overlaps the shift {day} {time}."
+
+#: apps/employees/schedule.py
+msgid "По этой смене уже есть отметки в табеле — её нельзя удалить. Поправьте время смены или отметки в «Табеле»."
+msgstr "This shift already has timesheet marks — it cannot be deleted. Correct the shift time or the marks in “Timesheet”."
 
 #: apps/employees/schedule.py
 msgid "Столы: {places}"
@@ -3085,6 +3141,10 @@ msgid "Напишите причину исправления."
 msgstr "Write the reason for the correction."
 
 #: apps/employees/timesheet.py
+msgid "Приход не может быть в будущем."
+msgstr "Arrival cannot be in the future."
+
+#: apps/employees/timesheet.py
 msgid "Уход должен быть позже прихода."
 msgstr "Leaving must be after coming."
 
@@ -3101,8 +3161,16 @@ msgid "Отметка не найдена."
 msgstr "The mark is not found."
 
 #: apps/employees/timesheet.py
+msgid "Сотрудник уже ушёл — укажите, когда."
+msgstr "The employee has already left — enter when."
+
+#: apps/employees/timesheet.py
 msgid "Пересекается с другой отметкой этого сотрудника."
 msgstr "Overlaps another mark of this employee."
+
+#: apps/employees/timesheet.py
+msgid "Укажите, когда сотрудник ушёл."
+msgstr "Enter when the employee left."
 
 #: apps/employees/timesheet.py
 msgid "На смене с {time}"
@@ -3504,7 +3572,7 @@ msgstr "Installed in Poster by (employee ID)"
 msgid "Установил в Poster"
 msgstr "Installed in Poster by"
 
-#: apps/integrations/poster/models.py apps/tables/models.py apps/users/models.py webapp/staff_views.py
+#: apps/integrations/poster/models.py apps/partners/models.py apps/tables/models.py apps/users/models.py webapp/staff_views.py
 msgid "Имя"
 msgstr "First name"
 
@@ -4304,7 +4372,7 @@ msgstr "Offer with"
 msgid "Категория — для всех её позиций и подкатегорий; позиции — по одной."
 msgstr "A category covers all its items and subcategories; items are picked one by one."
 
-#: apps/menu/apps.py apps/menu/menu_files.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
+#: apps/menu/apps.py apps/menu/menu_files.py apps/partners/forms.py apps/partners/models.py apps/users/admin_navigation.py apps/users/constants.py
 msgid "Меню"
 msgstr "Menu"
 
@@ -5080,6 +5148,10 @@ msgstr "document line"
 msgid "Строки"
 msgstr "Lines"
 
+#: apps/menu/models.py apps/menu/warehouse.py
+msgid "Товар склада другого заведения."
+msgstr "A stock item of another venue."
+
 #: apps/menu/models.py
 msgid "Своя техкарта варианта; без неё вариант готовят по техкарте позиции."
 msgstr "The variant's own tech card; without it the variant follows the item's card."
@@ -5115,6 +5187,14 @@ msgstr "tech card"
 #: apps/menu/models.py apps/partners/models.py
 msgid "Техкарты"
 msgstr "Tech cards"
+
+#: apps/menu/models.py
+msgid "Позиция другого заведения."
+msgstr "An item of another venue."
+
+#: apps/menu/models.py
+msgid "Добавка другого заведения."
+msgstr "An add-on of another venue."
 
 #: apps/menu/models.py
 msgid "Техкарта"
@@ -5255,10 +5335,6 @@ msgstr "The translation is longer than {limit} characters."
 #: apps/menu/warehouse.py
 msgid "Добавьте в документ хотя бы одну строку."
 msgstr "Add at least one line to the document."
-
-#: apps/menu/warehouse.py
-msgid "Товар склада другого заведения."
-msgstr "A stock item of another venue."
 
 #: apps/menu/warehouse.py
 msgid "«{name}»: количество должно быть больше нуля."
@@ -6740,6 +6816,22 @@ msgstr "Markup: only Telegram tags (<b>, <i>, <u>, <s>, <a>, <code>, <pre>), eac
 msgid "Подпись кнопки — одна строка до 64 знаков."
 msgstr "A button label is one line of up to 64 characters."
 
+#: apps/partners/branding.py
+msgid "Цвет — в виде #RRGGBB, например #E30613."
+msgstr "A colour as #RRGGBB, for example #E30613."
+
+#: apps/partners/branding.py
+msgid "Картинка слишком большая — уменьшите её, хотя бы до {side} × {side} пикселей."
+msgstr "The image is too large — reduce it to at least {side} × {side} pixels."
+
+#: apps/partners/branding.py
+msgid "Логотип больше 2 МБ — уменьшите его."
+msgstr "The logo is over 2 MB — make it smaller."
+
+#: apps/partners/branding.py
+msgid "Это не картинка: JPG, PNG или WebP."
+msgstr "This is not a picture: JPG, PNG or WebP."
+
 #: apps/partners/forms.py
 msgid "Имя бота (без @)"
 msgstr "Bot username (without @)"
@@ -6783,6 +6875,30 @@ msgstr "Placeholders: "
 #: apps/partners/forms.py
 msgid "Для этого текста и языка уже есть свой вариант — измените его."
 msgstr "This text and language already have an own version, edit it instead."
+
+#: apps/partners/forms.py
+msgid "Цвета Telegram"
+msgstr "Telegram colours"
+
+#: apps/partners/forms.py
+msgid "Светлая тема"
+msgstr "Light theme"
+
+#: apps/partners/forms.py
+msgid "Тёмная тема"
+msgstr "Dark theme"
+
+#: apps/partners/forms.py
+msgid "В корзину"
+msgstr "Add to cart"
+
+#: apps/partners/forms.py
+msgid "Корзина · 2 · 180 грн"
+msgstr "Cart · 2 · 180 UAH"
+
+#: apps/partners/forms.py
+msgid "Лате"
+msgstr "Latte"
 
 #: apps/partners/forms.py
 msgid "Точка заведения"
@@ -7289,6 +7405,22 @@ msgid "Кнопка «📱 Меню и заказ» в боте открывае
 msgstr "The «📱 Menu & order» button in the bot opens the menu with photos, the cart and checkout inside Telegram. The bot works as before; the guest chooses what is handier. Needs the site address (WEBAPP_BASE_URL) and the cart module."
 
 #: apps/partners/models.py
+msgid "Цвет бренда"
+msgstr "Brand colour"
+
+#: apps/partners/models.py
+msgid "Кнопки, выбранные вкладки и шапка Mini App и рабочего экрана. Фон и текст остаются светлыми или тёмными, как в Telegram гостя. Пусто — цвета Telegram."
+msgstr "Buttons, chosen tabs and the header of the Mini App and the staff screen. The background and text stay light or dark, as in the guest's Telegram. Empty — Telegram's colours."
+
+#: apps/partners/models.py
+msgid "Логотип"
+msgstr "Logo"
+
+#: apps/partners/models.py
+msgid "В шапке Mini App. JPG, PNG или WebP до 2 МБ; хранится уменьшенным (до 256 px)."
+msgstr "In the Mini App header. JPG, PNG or WebP up to 2 MB; kept small (up to 256 px)."
+
+#: apps/partners/models.py
 msgid "Рабочий экран персонала (Mini App)"
 msgstr "Staff screen (Mini App)"
 
@@ -7660,6 +7792,34 @@ msgstr "guest's shared balance in a network"
 msgid "Общие балансы гостей в сетях"
 msgstr "Guests' shared balances in networks"
 
+#: apps/partners/models.py
+msgid "Ждёт решения"
+msgstr "Awaiting decision"
+
+#: apps/partners/models.py
+msgid "Разрешена"
+msgstr "Approved"
+
+#: apps/partners/models.py
+msgid "Отклонена"
+msgstr "Rejected"
+
+#: apps/partners/models.py apps/users/models.py
+msgid "Фамилия"
+msgstr "Last name"
+
+#: apps/partners/models.py
+msgid "Название бизнеса"
+msgstr "Business name"
+
+#: apps/partners/models.py
+msgid "заявка на бизнес"
+msgstr "business request"
+
+#: apps/partners/models.py
+msgid "Заявки на бизнес"
+msgstr "Business requests"
+
 #: apps/partners/onboarding.py
 msgid "Telegram не принял токен бота (HTTP {code}): проверьте его в @BotFather."
 msgstr "Telegram rejected the bot token (HTTP {code}): check it in @BotFather."
@@ -7672,7 +7832,7 @@ msgstr "Could not reach Telegram to check the bot token. Please try again."
 msgid "Telegram не принял токен бота: проверьте его в @BotFather."
 msgstr "Telegram rejected the bot token: check it in @BotFather."
 
-#: apps/partners/onboarding.py
+#: apps/partners/onboarding.py bot/handlers/platform_signup.py
 msgid "Укажите название бизнеса (до 255 знаков)."
 msgstr "Enter the business name (up to 255 characters)."
 
@@ -7695,6 +7855,26 @@ msgstr "Bot @{bot} is already connected to “{venue}”."
 #: apps/partners/onboarding.py
 msgid "Бот @{bot} уже подключён."
 msgstr "Bot @{bot} is already connected."
+
+#: apps/partners/onboarding.py
+msgid "Заявка на бота @{bot} уже ждёт решения."
+msgstr "A request for the bot @{bot} is already awaiting a decision."
+
+#: apps/partners/onboarding.py
+msgid "Заявки решает только владелец платформы."
+msgstr "Only the platform owner decides on requests."
+
+#: apps/partners/onboarding.py bot/handlers/platform_signup.py
+msgid "Заявка не найдена."
+msgstr "Request not found."
+
+#: apps/partners/onboarding.py
+msgid "Токен заявки теперь от другого бота (@{bot}) — попросите прислать заявку заново."
+msgstr "The request's token now belongs to another bot (@{bot}) — ask for a new request."
+
+#: apps/partners/onboarding.py
+msgid "Эта заявка уже решена: {status}."
+msgstr "This request has already been decided: {status}."
 
 #: apps/partners/opening_hours.py
 msgid "ежедневно {hours}"
@@ -8737,10 +8917,6 @@ msgid "Язык бота персонала и Admin для этого поль�
 msgstr "Staff bot and Admin language for this user. Empty means the default."
 
 #: apps/users/models.py
-msgid "Фамилия"
-msgstr "Last name"
-
-#: apps/users/models.py
 msgid "Заблокировал бота"
 msgstr "Blocked the bot"
 
@@ -9103,6 +9279,166 @@ msgstr "Cart updated."
 #: bot/handlers/order.py
 msgid "Позиция удалена."
 msgstr "Item removed."
+
+#: bot/handlers/platform_signup.py
+msgid "<b>Botera Shop</b> — свой Telegram-бот для вашего бизнеса: меню, заказы, доставка, бонусы гостей и работа персонала."
+msgstr "<b>Botera Shop</b> — your own Telegram bot for your business: menu, orders, delivery, guest bonuses and staff work."
+
+#: bot/handlers/platform_signup.py
+msgid "Подключение — пара минут: название бизнеса и бот, которого вы создадите в @BotFather."
+msgstr "Connecting takes a couple of minutes: your business name and a bot you create in @BotFather."
+
+#: bot/handlers/platform_signup.py
+msgid "🚀 Подключить бизнес"
+msgstr "🚀 Connect a business"
+
+#: bot/handlers/platform_signup.py
+msgid "Ваши бизнесы:"
+msgstr "Your businesses:"
+
+#: bot/handlers/platform_signup.py
+msgid "🔐 Admin — {name}"
+msgstr "🔐 Admin — {name}"
+
+#: bot/handlers/platform_signup.py
+msgid "Как называется ваш бизнес? Напишите одним сообщением — так его увидят гости."
+msgstr "What is your business called? Send it in one message — guests will see this name."
+
+#: bot/handlers/platform_signup.py
+msgid "Хорошо, отменили. /start — начать заново."
+msgstr "OK, cancelled. /start — start again."
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"Теперь бот для ваших гостей. Его создаёт сам Telegram, в @BotFather:\n"
+"1. Откройте @BotFather и отправьте /newbot.\n"
+"2. Напишите имя бота — его увидят гости (например, «{name}»).\n"
+"3. Придумайте адрес латиницей, в конце — bot (например, my_cafe_bot).\n"
+"4. BotFather пришлёт токен — строку вида 123456789:AA… Скопируйте её и отправьте сюда.\n"
+"\n"
+"Токен — ключ от бота: не показывайте его никому, кроме нас. Сообщение с токеном мы сразу удалим из чата."
+msgstr ""
+"Now a bot for your guests. Telegram itself creates it, in @BotFather:\n"
+"1. Open @BotFather and send /newbot.\n"
+"2. Enter the bot's name — guests will see it (e.g. “{name}”).\n"
+"3. Pick an address in Latin letters ending in bot (e.g. my_cafe_bot).\n"
+"4. BotFather will send a token — a line like 123456789:AA… Copy it and send it here.\n"
+"\n"
+"The token is the key to your bot: show it to no one but us. We delete the message with the token from the chat at once."
+
+#: bot/handlers/platform_signup.py
+msgid "Открыть @BotFather"
+msgstr "Open @BotFather"
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"{error}\n"
+"\n"
+"Проверьте токен и отправьте его ещё раз или нажмите «Отмена»."
+msgstr ""
+"{error}\n"
+"\n"
+"Check the token and send it again, or press “Cancel”."
+
+#: bot/handlers/platform_signup.py
+msgid "Заявка отправлена. У вас уже есть бизнес, поэтому следующий подключает владелец Botera — мы напишем сюда, как только он решит."
+msgstr "Request sent. You already have a business, so the next one is connected by the Botera owner — we will write here as soon as they decide."
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"✅ Готово! «{name}» подключён, бот @{bot} уже работает.\n"
+"\n"
+"Что дальше:\n"
+"1. Откройте Admin — включите нужные модули и добавьте меню; на стартовой странице есть список «что ещё настроить».\n"
+"2. Откройте своего бота @{bot} и нажмите «Start» — так его увидят гости; рабочий режим — команда /staff.\n"
+"\n"
+"Войти в Admin можно и потом — здесь, через /start."
+msgstr ""
+"✅ Done! “{name}” is connected, the bot @{bot} already works.\n"
+"\n"
+"Next:\n"
+"1. Open Admin — switch on the modules you need and add your menu; the start page has a “what else to set up” list.\n"
+"2. Open your bot @{bot} and press “Start” — this is how guests see it; work mode — the /staff command.\n"
+"\n"
+"You can enter Admin later too — here, via /start."
+
+#: bot/handlers/platform_signup.py bot/keyboards/staff.py
+msgid "🔐 Войти в Admin"
+msgstr "🔐 Sign in to Admin"
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"<b>Заявка на бизнес</b>\n"
+"{name}\n"
+"Бот: @{bot}\n"
+"От: {person}, Telegram ID {telegram_id}\n"
+"Уже владеет: {owned}"
+msgstr ""
+"<b>Business request</b>\n"
+"{name}\n"
+"Bot: @{bot}\n"
+"From: {person}, Telegram ID {telegram_id}\n"
+"Already owns: {owned}"
+
+#: bot/handlers/platform_signup.py
+msgid "✅ Разрешить"
+msgstr "✅ Approve"
+
+#: bot/handlers/platform_signup.py
+msgid "✖️ Отклонить"
+msgstr "✖️ Reject"
+
+#: bot/handlers/platform_signup.py
+msgid "Это не ваш бизнес."
+msgstr "This is not your business."
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py templates/admin/enter_link.html
+msgid "Ссылка одноразовая и действует 15 минут. Не пересылайте её: кто откроет — войдёт под вашим именем."
+msgstr "The link works once, for 15 minutes. Do not forward it: whoever opens it signs in as you."
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py
+msgid ""
+"<b>Вход в Admin</b>\n"
+"{note}"
+msgstr ""
+"<b>Sign in to Admin</b>\n"
+"{note}"
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py
+msgid "🔐 Открыть Admin"
+msgstr "🔐 Open Admin"
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py
+msgid ""
+"<b>Вход в Admin</b>\n"
+"{link}\n"
+"\n"
+"{note}"
+msgstr ""
+"<b>Sign in to Admin</b>\n"
+"{link}\n"
+"\n"
+"{note}"
+
+#: bot/handlers/platform_signup.py
+msgid "✅ Разрешено"
+msgstr "✅ Approved"
+
+#: bot/handlers/platform_signup.py
+msgid "✖️ Отклонено"
+msgstr "✖️ Rejected"
+
+#: bot/handlers/platform_signup.py
+msgid "Владелец Botera разрешил новый бизнес."
+msgstr "The Botera owner approved your new business."
+
+#: bot/handlers/platform_signup.py
+msgid "Заявку на «{name}» владелец Botera отклонил."
+msgstr "The Botera owner rejected the request for “{name}”."
+
+#: bot/handlers/platform_signup.py
+msgid "Отправьте текстом, пожалуйста, или нажмите «Отмена»."
+msgstr "Please send it as text, or press “Cancel”."
 
 #: bot/handlers/points.py
 msgid "📍 {partner_name}"
@@ -10886,34 +11222,6 @@ msgstr "Write a comment on the bill change in one message."
 msgid "Комментарий сохранён в истории счёта."
 msgstr "Comment saved in the bill history."
 
-#: bot/handlers/staff_admin_login.py templates/admin/enter_link.html
-msgid "Ссылка одноразовая и действует 15 минут. Не пересылайте её: кто откроет — войдёт под вашим именем."
-msgstr "The link works once, for 15 minutes. Do not forward it: whoever opens it signs in as you."
-
-#: bot/handlers/staff_admin_login.py
-msgid ""
-"<b>Вход в Admin</b>\n"
-"{note}"
-msgstr ""
-"<b>Sign in to Admin</b>\n"
-"{note}"
-
-#: bot/handlers/staff_admin_login.py
-msgid "🔐 Открыть Admin"
-msgstr "🔐 Open Admin"
-
-#: bot/handlers/staff_admin_login.py
-msgid ""
-"<b>Вход в Admin</b>\n"
-"{link}\n"
-"\n"
-"{note}"
-msgstr ""
-"<b>Sign in to Admin</b>\n"
-"{link}\n"
-"\n"
-"{note}"
-
 #: bot/handlers/staff_bill_split.py
 msgid ""
 "<b>Счёт #{public_id}</b>\n"
@@ -11313,10 +11621,6 @@ msgid "👥 Пригласить сотрудника"
 msgstr "👥 Invite an employee"
 
 #: bot/keyboards/staff.py
-msgid "🔐 Войти в Admin"
-msgstr "🔐 Sign in to Admin"
-
-#: bot/keyboards/staff.py
 msgid "Обновить сводку"
 msgstr "Refresh summary"
 
@@ -11551,6 +11855,46 @@ msgstr "Created"
 #: core/database/models.py
 msgid "Изменено"
 msgstr "Updated"
+
+#: core/logging/error_reports.py
+msgid "Страница: {method} {path}"
+msgstr "Page: {method} {path}"
+
+#: core/logging/error_reports.py
+msgid "Фоновая задача: {name}"
+msgstr "Background task: {name}"
+
+#: core/logging/error_reports.py
+msgid "Бот @{bot}"
+msgstr "Bot @{bot}"
+
+#: core/logging/error_reports.py
+msgid "Бот (Telegram ID бота {bot})"
+msgstr "Bot (bot Telegram ID {bot})"
+
+#: core/logging/error_reports.py
+msgid "Модуль: {name}"
+msgstr "Module: {name}"
+
+#: core/logging/error_reports.py
+msgid "Ошибка в Botera Shop"
+msgstr "Error in Botera Shop"
+
+#: core/logging/error_reports.py
+msgid "Что: {what}"
+msgstr "What: {what}"
+
+#: core/logging/error_reports.py
+msgid "Код: {place}:{line}, {function}"
+msgstr "Code: {place}:{line}, {function}"
+
+#: core/logging/error_reports.py
+msgid "Когда: {moment}"
+msgstr "When: {moment}"
+
+#: core/logging/error_reports.py
+msgid "Это не впервые: ещё {count} раз(а) с прошлого сообщения об этой ошибке."
+msgstr "Not the first time: {count} more since the last message about this error."
 
 #: core/security/login_throttle.py
 msgid "Слишком много неудачных попыток входа. Попробуйте через 15 минут или попросите администратора проверить учётную запись."

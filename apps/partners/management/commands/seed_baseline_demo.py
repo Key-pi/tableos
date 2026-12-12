@@ -35,6 +35,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.analytics.models import TrafficSource
 from apps.bonuses.models import BonusProgram, BonusTransaction
@@ -288,6 +289,9 @@ class Command(BaseCommand):
             if fresh[venue.slug]:
                 self._seed_staff_points(partners, venue.slug)
                 self._seed_traffic_sources(partners[venue.slug])
+
+        for entry in report["venues"]:
+            entry["schedule"] = self._seed_schedule(entry["partner"], options["staff_password"])
 
         if tester is not None:
             for entry in report["venues"]:
@@ -563,6 +567,8 @@ class Command(BaseCommand):
         webapp_base = (django_settings.WEBAPP_BASE_URL or "").rstrip("/")
         for entry in report["venues"]:
             self._print_venue(entry, url=url, webapp_base=webapp_base, network_bot=network_bot)
+            if entry.get("schedule"):
+                out(f"  {entry['schedule']}")
         if network is not None:
             out("")
             out(self.style.MIGRATE_HEADING(f"Сеть «{network.name}»"))
@@ -761,6 +767,79 @@ class Command(BaseCommand):
                     "is_active": True,
                 },
             )
+
+    def _seed_schedule(self, partner: Partner, staff_password: str) -> str:
+        """Staff schedules (PQ-066/067), once: only when the venue has no
+        shifts at all, so a tester's own shifts and switches are kept. Turns
+        the module on, adds staff the plan needs, puts the shifts of last,
+        this and next week through the service and marks the ones already
+        over in the timesheet."""
+
+        from datetime import datetime, timedelta
+
+        from apps.employees.models import StaffShift
+        from apps.employees.schedule import save_shift, venue_zone, week_start
+        from apps.employees.timesheet import clock_in, clock_out
+        from apps.tables.models import Hall
+
+        plan = demo.SHIFTS.get(partner.slug)
+        if not plan or StaffShift.objects.filter(partner=partner).exists():
+            return ""
+        PartnerBotSettings.objects.filter(partner=partner).update(
+            module_staff_schedule_enabled=True)
+        seeds = {staff.username: staff for staff in demo.STAFF[partner.slug]}
+        missing = [seeds[username] for username in dict.fromkeys(row[0] for row in plan)
+                   if not EmployeeProfile.objects.filter(partner=partner,
+                                                         user__username=username).exists()]
+        if missing:
+            self._seed_staff(partner, missing, staff_password)
+        planner = get_user_model().objects.filter(partner=partner, role="owner",
+                                                  is_active=True).order_by("username").first()
+        if planner is None:
+            return ""
+        employees = {employee.user.username: employee for employee in EmployeeProfile.objects
+                     .filter(partner=partner, is_active=True).select_related("user")}
+        tables = {table.number: table.pk for table in Table.objects.filter(partner=partner)}
+        halls = {hall.name: hall.pk for hall in Hall.objects.filter(partner=partner)}
+        zone = venue_zone(partner)
+        now = timezone.now()
+        this_week = week_start(now.astimezone(zone).date())
+        shifts = []
+        for week in (this_week - timedelta(days=7), this_week, this_week + timedelta(days=7)):
+            for username, weekdays, start, end, table_numbers, hall_names in plan:
+                for weekday in weekdays:
+                    shifts.append(save_shift(
+                        partner_id=partner.id, user=planner, employee_id=employees[username].pk,
+                        day=week + timedelta(days=weekday), start=start, end=end,
+                        tables=[tables[number] for number in table_numbers if number in tables],
+                        halls=[halls[name] for name in hall_names if name in halls],
+                    ))
+
+        def mark(username, started, ended):
+            employee_id = employees[username].pk
+            clock_in(partner_id=partner.id, employee_id=employee_id, now=started)
+            clock_out(partner_id=partner.id, employee_id=employee_id, now=ended)
+
+        late = dict(demo.LATE.get(partner.slug, ()))
+        leaves_after = timedelta(minutes=4)  # «Закончить» a few minutes after the end
+        marks = []
+        for shift in sorted(shifts, key=lambda item: item.starts_at):
+            if shift.ends_at + leaves_after > now:
+                continue  # not over yet, or its «Закончить» would be in the future
+            username = shift.employee.user.username
+            minutes = late.pop(username, None)
+            started = shift.starts_at + (timedelta(minutes=minutes) if minutes
+                                         else timedelta(minutes=-5))
+            marks.append((username, started, shift.ends_at + leaves_after))
+        last_week = this_week - timedelta(days=7)
+        for username, weekday, start, end in demo.OFF_SCHEDULE.get(partner.slug, ()):
+            day = last_week + timedelta(days=weekday)
+            marks.append((username, datetime.combine(day, start, tzinfo=zone),
+                          datetime.combine(day, end, tzinfo=zone)))
+        for username, started, ended in sorted(marks, key=lambda row: row[1]):
+            mark(username, started, ended)
+        return (f"графики сотрудников: {len(shifts)} смен (прошлая, эта и следующая неделя), "
+                f"{len(marks)} отметок табеля; «Официанты по столам» — выключено")
 
     @staticmethod
     def _retire_staff(partner: Partner) -> None:

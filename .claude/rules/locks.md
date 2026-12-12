@@ -37,6 +37,11 @@ paths:
 - Приглашение сотрудника: `StaffInvite → EmployeeProfile`.
 - Вход в Admin по одноразовой ссылке (PQ-045): только `AdminLoginLink`
   (`apps/users/admin_login.py:redeem_admin_login_link`).
+- Регистрация в боте платформы (PQ-045, `apps/partners/onboarding.py`):
+  `getMe` — до транзакции; `TelegramAccount` человека (`no_key`) → новые
+  строки бизнеса или `BusinessRequest` (`sign_up_business`, тест на
+  PostgreSQL); решение — `BusinessRequest` → новые строки бизнеса
+  (`decide_business_request`).
 - Экран кухни и бара «Готово»: только `Order` (до чтения `OrderStationReady`).
 - Бонусы при общем балансе сети: `GuestProfile` (точки) → `NetworkWallet`.
 - Схема зала: `Hall` (`no_key=True`) → `Table` (`floor_plan.save_hall_layout`).
@@ -120,10 +125,13 @@ paths:
   изменившиеся поля значениями из файла; статус загрузки — под блокировкой.
 - Смена сотрудника (PQ-066, `apps/employees/schedule.py:save_shift`):
   `EmployeeProfile` (`no_key`) → его `StaffShift` (тест на PostgreSQL);
+  смена другому сотруднику — оба `EmployeeProfile` одним запросом по id
+  (тест на PostgreSQL); удаление — `StaffShift`, под ней проверка отметок;
   напоминание — захват `reminded_at` условным `UPDATE`, без блокировки.
   Табель (`apps/employees/timesheet.py`): `EmployeeProfile` (`no_key`) → его
   `WorkPeriod` (тест на PostgreSQL); автозакрытие и его напоминание —
-  условным `UPDATE` без блокировки.
+  условным `UPDATE` без блокировки. Ставки (`apps/employees/rates.py`):
+  `EmployeeProfile` (`no_key`) → его `EmployeeRate` (тест на PostgreSQL).
 - Строку-«родителя», которую блокируют только для очереди (её ключ не
   меняется), блокировать `no_key=True`: `FOR UPDATE` не пускает проверку
   внешних ключей других транзакций при `COMMIT` и даёт deadlock.

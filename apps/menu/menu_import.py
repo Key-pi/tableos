@@ -266,13 +266,15 @@ class Plan:
 def _price(text: str) -> Decimal | None:
     cleaned = text.replace(" ", "").replace(" ", "").replace(",", ".")
     cleaned = re.sub(r"(грн|uah|₴)$", "", cleaned.lower())
+    # Kopiyky are two digits: «1,200» is a thousand written with a comma,
+    # not 1.20 (review 2026-12-11) — refused, the row says why.
+    if not re.fullmatch(r"\d+(\.\d{1,2})?", cleaned):
+        return None
     try:
         value = Decimal(cleaned)
     except InvalidOperation:
         return None
     if not value.is_finite() or value <= 0 or value > MAX_PRICE:
-        return None
-    if value != value.quantize(CENT):
         return None
     return value.quantize(CENT)
 

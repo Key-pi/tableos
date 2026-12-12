@@ -149,6 +149,8 @@ BOT_SETTINGS_GROUPS = (
         "«Экраны кухни и бара».",
     ), (
         "module_webapp_enabled",
+        "brand_color",
+        "brand_logo",
         "module_staff_screen_enabled",
         "module_kitchen_screen_enabled",
     )),
@@ -210,14 +212,21 @@ BOT_SETTINGS_HIDDEN_WHEN = dict.fromkeys(
     ("delivery_fee", "delivery_free_from", "delivery_min_order", "delivery_lead_minutes"),
     ("delivery_zones_enabled",),
 )
+# Shown while any of these is on: the brand (PQ-068) colours the guests'
+# Mini App and the staff screen alike.
+BOT_SETTINGS_SHOWN_WHEN_ANY = dict.fromkeys(
+    ("brand_color", "brand_logo"), ("module_webapp_enabled", "module_staff_screen_enabled"),
+)
 # Fields of the settings form that are not the model's own.
 BOT_SETTINGS_FORM_FIELDS = ("delivery_origin",)
 
 
 def _shown_when(field: str) -> str:
+    any_of = BOT_SETTINGS_SHOWN_WHEN_ANY.get(field, ())
     return " && ".join(
         [f"{switch} == true" for switch in BOT_SETTINGS_SHOWN_WHEN.get(field, ())]
         + [f"{switch} == false" for switch in BOT_SETTINGS_HIDDEN_WHEN.get(field, ())]
+        + ([f"({' || '.join(f'{switch} == true' for switch in any_of)})"] if any_of else [])
     )
 
 
@@ -417,7 +426,8 @@ class PartnerBotSettingsAdmin(ScopedAdminMixin):
     inlines = [DeliveryZoneInline]
     conditional_fields = {
         field: _shown_when(field)
-        for field in (*BOT_SETTINGS_SHOWN_WHEN, *BOT_SETTINGS_HIDDEN_WHEN)
+        for field in (*BOT_SETTINGS_SHOWN_WHEN, *BOT_SETTINGS_HIDDEN_WHEN,
+                      *BOT_SETTINGS_SHOWN_WHEN_ANY)
     }
 
     def get_search_fields(self, request):

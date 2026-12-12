@@ -21,6 +21,7 @@
     }, true);
   </script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  {% if brand.color %}<style>:root { --brand: {{ brand.color }}; --brand-text: {{ brand.text }}; }</style>{% endif %}
   <link rel="stylesheet" href="{% asset 'webapp/guest.css' %}">
   <link rel="stylesheet" href="{% asset 'webapp/staff.css' %}">
 </head>
@@ -29,6 +30,7 @@
     <div class="center"><div class="spinner" role="status"></div></div>
   </main>
   <div id="toast" class="toast" role="alert" hidden></div>
+  <script src="{% asset 'webapp/brand.js' %}"></script>
   <script src="{% asset 'webapp/staff.js' %}"></script>
 </body>
 </html>

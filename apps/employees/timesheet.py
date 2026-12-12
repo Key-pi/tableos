@@ -328,10 +328,18 @@ def _check_corrector(user, partner_id) -> None:
         raise TimesheetError(_("Модуль «Графики сотрудников» выключен."))
 
 
-def _check_times(started_at: datetime, ended_at: datetime, reason: str, now: datetime) -> str:
+def _check_times(started_at: datetime, ended_at: datetime | None, reason: str,
+                 now: datetime) -> str:
+    """``ended_at`` None — a mark still open keeps going (only its start is
+    put right, review 2026-12-11)."""
+
     reason = (reason or "").strip()
     if not reason:
         raise TimesheetError(_("Напишите причину исправления."))
+    if ended_at is None:
+        if started_at > now + timedelta(minutes=1):
+            raise TimesheetError(_("Приход не может быть в будущем."))
+        return reason[:200]
     if ended_at <= started_at:
         raise TimesheetError(_("Уход должен быть позже прихода."))
     if ended_at > now + timedelta(minutes=1):
@@ -342,11 +350,16 @@ def _check_times(started_at: datetime, ended_at: datetime, reason: str, now: dat
 
 
 def _crossing(employee, started_at, ended_at, *, exclude=None):
+    """Another mark of the employee in the time; ``ended_at`` None — up to now
+    and on."""
+
     from apps.employees.models import WorkPeriod
 
-    others = WorkPeriod.objects.filter(employee=employee, started_at__lt=ended_at).filter(
+    others = WorkPeriod.objects.filter(employee=employee).filter(
         Q(ended_at__gt=started_at) | Q(ended_at__isnull=True),
     )
+    if ended_at is not None:
+        others = others.filter(started_at__lt=ended_at)
     if exclude is not None:
         others = others.exclude(pk=exclude)
     return others.first()
@@ -369,6 +382,8 @@ def edit_period(*, partner_id, user, period_id, started_at, ended_at, reason, no
     with transaction.atomic():
         employee = _locked_employee(partner_id, found)
         period = WorkPeriod.objects.select_for_update().get(pk=period_id)
+        if ended_at is None and period.ended_at is not None:
+            raise TimesheetError(_("Сотрудник уже ушёл — укажите, когда."))
         if _crossing(employee, started_at, ended_at, exclude=period.pk) is not None:
             raise TimesheetError(_("Пересекается с другой отметкой этого сотрудника."))
         WorkPeriodEdit.objects.create(
@@ -390,6 +405,8 @@ def add_period(*, partner_id, user, employee_id, started_at, ended_at, reason, n
 
     now = now or timezone.now()
     _check_corrector(user, partner_id)
+    if ended_at is None:
+        raise TimesheetError(_("Укажите, когда сотрудник ушёл."))
     reason = _check_times(started_at, ended_at, reason, now)
     with transaction.atomic():
         employee = _locked_employee(partner_id, employee_id)

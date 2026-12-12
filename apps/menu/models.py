@@ -838,6 +838,11 @@ class StockDocumentLine(PartnerBoundModel):
     def __str__(self) -> str:
         return f"{self.stock_item.name}: {self.quantity}"
 
+    def clean(self):
+        super().clean()
+        if _of_another_venue(self, "document"):
+            raise ValidationError({"stock_item": _("Товар склада другого заведения.")})
+
     def save(self, *args, **kwargs):
         if self.document_id and not self.partner_id:
             self.partner_id = self.document.partner_id
@@ -929,6 +934,38 @@ class TechCard(PartnerBoundModel):
             return venue_label(self, str(self.variant))
         return venue_label(self, self.item.name if self.item_id else "—")
 
+    def clean(self):
+        """What the card is for — of its venue (review 2026-12-11: the
+        platform admin sees every venue's menu and goods)."""
+
+        super().clean()
+        if not self.partner_id:
+            return
+        messages = {
+            "item": _("Позиция другого заведения."),
+            "variant": _("Позиция другого заведения."),
+            "modifier": _("Добавка другого заведения."),
+            "product": _("Товар склада другого заведения."),
+        }
+        errors = {
+            name: message for name, message in messages.items()
+            if getattr(self, f"{name}_id") and getattr(self, name).partner_id != self.partner_id
+        }
+        if errors:
+            raise ValidationError(errors)
+
+
+def _of_another_venue(line, parent_name: str) -> bool:
+    """A line's stock item is not of the venue of its card or document (both
+    may be still unsaved in an Admin form)."""
+
+    parent = line._state.fields_cache.get(parent_name)
+    if parent is None and getattr(line, f"{parent_name}_id", None):
+        parent = getattr(line, parent_name)
+    partner_id = getattr(parent, "partner_id", None) or line.partner_id
+    return bool(partner_id and line.stock_item_id
+                and line.stock_item.partner_id != partner_id)
+
 
 class TechCardLine(PartnerBoundModel):
     """One ingredient of a tech card: how much of a stock item one portion —
@@ -960,6 +997,11 @@ class TechCardLine(PartnerBoundModel):
 
     def __str__(self) -> str:
         return f"{self.stock_item.name}: {self.amount}"
+
+    def clean(self):
+        super().clean()
+        if _of_another_venue(self, "card"):
+            raise ValidationError({"stock_item": _("Товар склада другого заведения.")})
 
     def save(self, *args, **kwargs):
         if self.card_id and not self.partner_id:

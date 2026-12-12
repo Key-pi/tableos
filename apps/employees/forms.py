@@ -31,6 +31,14 @@ class EmployeeProfileAdminForm(forms.ModelForm):
         widget=UnfoldAdminTextInputWidget,
         help_text=_lazy("Опционально: username сотрудника без @."),
     )
+    # PQ-066: a new rate applies from this date (``apps/employees/rates.py``).
+    rates_from = forms.DateField(
+        required=False,
+        label=_lazy("Новая ставка действует с"),
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text=_lazy("Поменяли ставку или процент — с какой даты. Зарплата за дни до неё "
+                        "считается по прежней ставке. Пусто — с сегодня."),
+    )
 
     class Meta:
         model = EmployeeProfile
@@ -59,6 +67,15 @@ class EmployeeProfileAdminForm(forms.ModelForm):
         self.actor_user = actor_user
         super().__init__(*args, **kwargs)
         account = self.instance.telegram_account if self.instance.pk else None
+        if not self.instance._state.adding:  # the id is a UUID given in advance
+            from apps.employees.rates import rate_on, today_of
+
+            today = today_of(self.instance.partner)
+            hourly, percent = rate_on(self.instance, today)
+            self.initial["hourly_rate"], self.initial["commission_rate"] = hourly, percent
+            self.fields["rates_from"].initial = today
+        else:
+            self.fields.pop("rates_from")
         if account is not None:
             self.fields["telegram_id"].initial = account.telegram_id
             self.fields["telegram_username"].initial = account.username
@@ -95,7 +112,35 @@ class EmployeeProfileAdminForm(forms.ModelForm):
                 "telegram_id",
                 _("Для уведомлений в боте нужен Telegram ID."),
             )
+        self._check_rates(cleaned_data)
         return cleaned_data
+
+    def _check_rates(self, cleaned_data) -> None:
+        """A rate that ``rates.change_rates`` would refuse stays on the card
+        with its reason, nothing saved (review 2026-12-11)."""
+
+        from apps.employees.rates import RatesError, check_change, check_numbers
+
+        changed = {"hourly_rate", "commission_rate"} & set(self.changed_data)
+        if not changed:
+            return
+        hourly = cleaned_data.get("hourly_rate")
+        percent = cleaned_data.get("commission_rate")
+        if hourly is None or percent is None:
+            return
+        try:
+            check_numbers(hourly, percent)
+        except RatesError as exc:
+            for name in sorted(changed):
+                self.add_error(name, str(exc))
+            return
+        if self.instance._state.adding or self.actor_user is None:
+            return
+        try:
+            check_change(partner_id=self.instance.partner_id, employee=self.instance,
+                         hourly_rate=hourly, commission_rate=percent, actor=self.actor_user)
+        except RatesError as exc:
+            self.add_error(None, str(exc))
 
     def save(self, commit: bool = True) -> EmployeeProfile:
         instance = super().save(commit=False)

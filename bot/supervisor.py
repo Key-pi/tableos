@@ -12,6 +12,11 @@ Owner's decisions 2026-11-04:
 aiogram's ``start_polling`` cannot do this: one failing ``getMe`` stops all
 bots and a refused token is retried forever. Each bot gets its own loop of
 ``getUpdates`` here, updates go to one shared dispatcher (``feed_update``).
+
+The platform bot (``PLATFORM_BOT_TOKEN``, PQ-045 sign-up) is polled by the
+first process only, with its own dispatcher (``bot/platform_bot.py``); it is
+not a venue's bot and has no state in Admin — a refused token or a second
+poller is an error in the log (and so a message to the platform owner).
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from aiogram.methods import GetChatMenuButton, GetUpdates, SetChatMenuButton, Te
 from aiogram.types import MenuButtonDefault, MenuButtonWebApp, WebAppInfo
 from aiogram.utils.backoff import Backoff, BackoffConfig
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.db import close_old_connections
 
 from apps.partners.mini_app import menu_buttons
@@ -41,6 +47,7 @@ from apps.partners.models import BotInstance
 from apps.partners.services import record_bot_runtime_states
 from bot.main import create_dispatcher
 from bot.middlewares.message_points import MessagePointMiddleware
+from bot.platform_bot import make_platform_bot, platform_dispatcher
 from bot.services.runtime import (
     BotRuntimeConfig,
     BotScan,
@@ -87,6 +94,7 @@ class BotSupervisor:
         polling_timeout: int = 30,
         scan: Callable[[], BotScan] = scan_bot_configs,
         bot_factory: Callable[[str], Bot] = make_bot,
+        platform_bot_factory: Callable[[str], Bot] = make_platform_bot,
     ) -> None:
         self.shard_index = shard_index
         self.shard_count = shard_count
@@ -111,6 +119,10 @@ class BotSupervisor:
         self._scan_states: dict[str, str] = {}
         self._told_idle = False
         self._stop = asyncio.Event()
+        self.platform_bot_factory = platform_bot_factory
+        self.platform_bot: Bot | None = None
+        self._platform_task: asyncio.Task | None = None
+        self._platform_updates: set[asyncio.Task] = set()
 
     # --- the check every minute ---------------------------------------------
 
@@ -300,7 +312,7 @@ class BotSupervisor:
                 self.states[instance_id] = self._running_state(instance_id)
                 await self._record()
             for update in updates:
-                task = asyncio.create_task(self._handle(running.bot, update))
+                task = asyncio.create_task(self._handle(running.bot, update, config.username))
                 running.updates.add(task)
                 task.add_done_callback(running.updates.discard)
                 get_updates.offset = update.update_id + 1
@@ -308,13 +320,85 @@ class BotSupervisor:
     def _running_state(self, instance_id: str) -> str:
         return self._scan_states.get(instance_id, State.RUNNING)
 
-    async def _handle(self, bot: Bot, update) -> None:
+    async def _handle(self, bot: Bot, update, username: str = "") -> None:
         try:
             response = await self.dispatcher.feed_update(bot, update)
             if isinstance(response, TelegramMethod):
                 await self.dispatcher.silent_call_request(bot=bot, result=response)
         except Exception:  # noqa: BLE001 - one bad update must not stop the bot
-            logger.exception("Update %s of bot id=%s failed", update.update_id, bot.id)
+            # The bot's name tells the platform owner which venue (PQ-039).
+            logger.exception("Update %s of bot id=%s failed", update.update_id, bot.id,
+                             extra={"bot_username": username})
+
+    # --- the platform bot (PQ-045 sign-up) ------------------------------------
+
+    def start_platform_bot(self) -> bool:
+        """Poll the platform bot here if it is set and this is the first
+        process. Returns whether it started."""
+
+        token = getattr(settings, "PLATFORM_BOT_TOKEN", "")
+        if not token or self.shard_index != 0 or self._platform_task is not None:
+            return False
+        self.platform_bot = self.platform_bot_factory(token)
+        self._platform_task = asyncio.create_task(self._poll_platform(self.platform_bot),
+                                                  name="poll the platform bot")
+        logger.info("Polling the platform bot")
+        return True
+
+    async def stop_platform_bot(self) -> None:
+        task, self._platform_task = self._platform_task, None
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        if self._platform_updates:
+            await asyncio.wait(self._platform_updates, timeout=10)
+        if self.platform_bot is not None:
+            await self.platform_bot.session.close()
+            self.platform_bot = None
+
+    async def _poll_platform(self, bot: Bot) -> None:
+        dispatcher = platform_dispatcher()
+        get_updates = GetUpdates(timeout=0, allowed_updates=dispatcher.resolve_used_update_types())
+        backoff = Backoff(config=BACKOFF)
+        told_conflict = False
+        while True:
+            try:
+                updates = await bot(get_updates, request_timeout=self.polling_timeout + 30)
+            except asyncio.CancelledError:
+                raise
+            except TelegramUnauthorizedError:
+                logger.error("Telegram refused PLATFORM_BOT_TOKEN: business sign-up is off "
+                             "until the token is fixed and the bots restarted.")
+                return
+            except TelegramConflictError:
+                if not told_conflict:
+                    logger.error("Another program polls the platform bot (PLATFORM_BOT_TOKEN): "
+                                 "business sign-up waits.")
+                    told_conflict = True
+                await backoff.asleep()
+                continue
+            except Exception as exc:  # noqa: BLE001 - network or Telegram outage: keep trying
+                logger.warning("Polling the platform bot failed: %s: %s", type(exc).__name__, exc)
+                await backoff.asleep()
+                continue
+            backoff.reset()
+            told_conflict = False
+            get_updates.timeout = self.polling_timeout
+            for update in updates:
+                task = asyncio.create_task(self._handle_platform(bot, update))
+                self._platform_updates.add(task)
+                task.add_done_callback(self._platform_updates.discard)
+                get_updates.offset = update.update_id + 1
+
+    async def _handle_platform(self, bot: Bot, update) -> None:
+        dispatcher = platform_dispatcher()
+        try:
+            response = await dispatcher.feed_update(bot, update)
+            if isinstance(response, TelegramMethod):
+                await dispatcher.silent_call_request(bot=bot, result=response)
+        except Exception:  # noqa: BLE001 - one bad update must not stop the bot
+            logger.exception("Update %s of the platform bot failed", update.update_id)
 
     # --- the service -----------------------------------------------------------
 
@@ -324,6 +408,7 @@ class BotSupervisor:
             for sig in (signal.SIGTERM, signal.SIGINT):
                 with suppress(NotImplementedError):
                     loop.add_signal_handler(sig, self._stop.set)
+        self.start_platform_bot()
         try:
             while not self._stop.is_set():
                 try:
@@ -337,6 +422,7 @@ class BotSupervisor:
         finally:
             for instance_id in list(self.running):
                 await self._stop_bot(instance_id)
+            await self.stop_platform_bot()
 
     def stop(self) -> None:
         self._stop.set()

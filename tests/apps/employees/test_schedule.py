@@ -16,7 +16,7 @@ from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
 from apps.employees import schedule
-from apps.employees.models import EmployeeProfile, StaffShift
+from apps.employees.models import EmployeeProfile, StaffShift, WorkPeriod
 from apps.employees.schedule import (
     ScheduleError,
     copy_week,
@@ -130,6 +130,41 @@ class ShiftTests(ScheduleFixture):
         delete_shift(partner_id=self.partner.id, user=self.manager, shift_id=shift.pk)
         self.assertFalse(StaffShift.objects.exists())
 
+    def test_a_shift_with_marks_is_not_deleted(self):
+        # Owner 2026-12-11 (review): deleting it turned its marks «вне графика»
+        # and the lateness was gone from the timesheet.
+        shift = self.put(self.anna, MONDAY, time(9), time(15))
+        mark = WorkPeriod.objects.create(partner=self.partner, employee=self.anna, shift=shift,
+                                         started_at=at(MONDAY, 9, 10),
+                                         ended_at=at(MONDAY, 15))
+        with self.assertRaises(ScheduleError) as caught:
+            delete_shift(partner_id=self.partner.id, user=self.owner, shift_id=shift.pk)
+        self.assertIn("отметки", str(caught.exception))
+        mark.refresh_from_db()
+        self.assertEqual(mark.shift, shift)
+        # Another shift of the day without marks goes as before.
+        free = self.put(self.anna, MONDAY, time(16), time(20))
+        delete_shift(partner_id=self.partner.id, user=self.owner, shift_id=free.pk)
+        self.assertEqual(list(StaffShift.objects.all()), [shift])
+
+    def test_a_shift_moved_meanwhile_to_a_third_one(self):
+        # Review 2026-12-11: the two employees of a move are locked by id;
+        # a shift given to someone else in between is not taken from them.
+        shift = self.put(self.anna, MONDAY, time(9), time(15))
+        third = worker(self.partner, "third")
+        real = schedule._locked_employee
+
+        def meanwhile(*args, **kwargs):
+            StaffShift.objects.filter(pk=shift.pk).update(employee=third)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(schedule, "_locked_employee", side_effect=meanwhile), \
+                self.assertRaises(ScheduleError) as caught:
+            self.put(self.bohdan, MONDAY, time(9), time(15), shift_id=shift.pk)
+        self.assertIn("только что изменили", str(caught.exception))
+        shift.refresh_from_db()
+        self.assertNotEqual(shift.employee, self.bohdan)  # the save is refused whole
+
     def test_copy_of_last_week(self):
         before = MONDAY - timedelta(days=7)
         self.put(self.anna, before, time(9), time(18))
@@ -183,6 +218,20 @@ class ReminderTests(ScheduleFixture):
         self.put(self.bohdan, MONDAY, time(12), time(18))
         self.assertEqual(remind_due_shifts(now=at(MONDAY, 8, 0)), 2)
 
+    def test_today_or_tomorrow_by_the_reminders_time(self):
+        # Review 2026-12-11: the day was told by the clock of the server, not
+        # by the time the reminder is for.
+        self.put(self.anna, MONDAY, time(12), time(18))
+        self.put(self.bohdan, MONDAY + timedelta(days=1), time(9), time(18))
+        with self.captureOnCommitCallbacks(execute=True):
+            remind_due_shifts(now=at(MONDAY, 8))
+        self.assertTrue(StaffNotification.objects.get(employee=self.anna).message
+                        .startswith("Сегодня"))
+        with self.captureOnCommitCallbacks(execute=True):
+            remind_due_shifts(now=at(MONDAY, 18))
+        self.assertTrue(StaffNotification.objects.get(employee=self.bohdan).message
+                        .startswith("Завтра"))
+
     def test_not_without_the_module_nor_the_bot(self):
         self.put(self.anna, MONDAY, time(9), time(18))
         self.put(self.bohdan, MONDAY, time(9), time(18))
@@ -231,6 +280,15 @@ class ScheduleAdminTests(ScheduleFixture):
         self.assertEqual(StaffShift.objects.count(), 2)
         self.client.post(reverse("admin:employees_staffshift_delete", args=[shift.pk]))
         self.assertEqual(StaffShift.objects.count(), 1)
+
+    def test_a_shift_with_marks_stays_in_admin(self):
+        shift = self.put(self.anna, MONDAY, time(9), time(18))
+        WorkPeriod.objects.create(partner=self.partner, employee=self.anna, shift=shift,
+                                  started_at=at(MONDAY, 9), ended_at=at(MONDAY, 18))
+        response = self.client.post(reverse("admin:employees_staffshift_delete",
+                                            args=[shift.pk]), follow=True)
+        self.assertContains(response, "уже есть отметки")
+        self.assertTrue(StaffShift.objects.filter(pk=shift.pk).exists())
 
     def test_who_sees_the_page(self):
         cashier = admin_user(self.partner, "shift_cashier4", AdminAccessPreset.CASHIER)
@@ -291,6 +349,57 @@ class ShiftLockTests(TransactionTestCase):
 
 
 @skipUnless(connection.vendor == "postgresql", "нужны построчные блокировки")
+class ShiftMoveLockTests(TransactionTestCase):
+    """A shift moved to another employee locks both employees by id (review
+    2026-12-11): the new one first and the old one after could deadlock with
+    a move the other way at the same time."""
+
+    def setUp(self):
+        self.partner = make_venue("Shift move locks")
+        schedule_module(self.partner)
+        self.owner = admin_user(self.partner, "move_owner", AdminAccessPreset.OWNER, owner=True)
+        first, second = worker(self.partner, "move_a"), worker(self.partner, "move_b")
+        self.low, self.high = sorted((first, second), key=lambda employee: employee.pk)
+
+    def test_both_by_id(self):
+        shift = save_shift(partner_id=self.partner.id, user=self.owner,
+                           employee_id=self.low.pk, day=MONDAY, start=time(9), end=time(15))
+        result = {}
+        started = threading.Event()
+
+        def move():
+            close_old_connections()
+            started.set()
+            try:
+                save_shift(partner_id=self.partner.id, user=self.owner,
+                           employee_id=self.high.pk, day=MONDAY, start=time(9), end=time(15),
+                           shift_id=shift.pk)
+                result["moved"] = True
+            except Exception as exc:  # noqa: BLE001 — a deadlock is what is checked
+                result["error"] = repr(exc)
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            # Someone else holds the lower one and then wants the higher one,
+            # as a move the other way does.
+            with transaction.atomic():
+                EmployeeProfile.objects.select_for_update(no_key=True).get(pk=self.low.pk)
+                future = executor.submit(move)
+                started.wait(5)
+                clock.sleep(0.5)
+                try:
+                    EmployeeProfile.objects.select_for_update(no_key=True).get(pk=self.high.pk)
+                    result["other"] = True
+                except Exception as exc:  # noqa: BLE001
+                    result["other_error"] = repr(exc)
+            future.result(timeout=20)
+        self.assertEqual(result, {"moved": True, "other": True})
+        shift.refresh_from_db()
+        self.assertEqual(shift.employee_id, self.high.pk)
+
+
+@skipUnless(connection.vendor == "postgresql", "нужны построчные блокировки")
 class ReminderRaceTests(TransactionTestCase):
     """Two runs of the reminder at once see the same shift: only one sends
     (the shift is claimed by ``reminded_at`` with a conditional UPDATE)."""
@@ -307,7 +416,7 @@ class ReminderRaceTests(TransactionTestCase):
         sent = []
         inside = threading.Event()
 
-        def slow(shift_id):
+        def slow(shift_id, *_now):
             sent.append(shift_id)
             if len(sent) == 1:
                 inside.set()

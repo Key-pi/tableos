@@ -105,6 +105,37 @@ class EmployeeProfile(PartnerBoundModel):
         return venue_label(self, f"{self.user}")
 
 
+class EmployeeRate(PartnerBoundModel):
+    """The hourly rate and the percent of an employee from a date (PQ-066,
+    owner 2026-12-11): a change applies from its date, earlier payroll
+    periods keep the old rate. Written only by ``apps/employees/rates.py``;
+    before the first change the employee's card holds the rate."""
+
+    employee = models.ForeignKey(EmployeeProfile, on_delete=models.CASCADE, related_name="rates",
+                                 verbose_name=_lazy("Сотрудник"))
+    valid_from = models.DateField(verbose_name=_lazy("С даты"))
+    hourly_rate = models.DecimalField(max_digits=10, decimal_places=2,
+                                      verbose_name=_lazy("Ставка в час"))
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2,
+                                          verbose_name=_lazy("Процент с продаж"))
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", editable=False, verbose_name=_lazy("Кто задал"),
+    )
+
+    class Meta:
+        verbose_name = _lazy("ставка")
+        verbose_name_plural = _lazy("История ставок")
+        ordering = ["employee", "valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["employee", "valid_from"],
+                                    name="employee_rate_one_per_day"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.employee} {self.valid_from:%Y-%m-%d}"
+
+
 class StaffInvite(PartnerBoundModel):
     """A one-time link that adds a staff member (PQ-046): the owner or a
     manager issues it for a role, the person presses Start, the issuer
@@ -276,7 +307,8 @@ class WorkPeriodEdit(PartnerBoundModel):
     started_before = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Пришёл, было"))
     ended_before = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Ушёл, было"))
     started_after = models.DateTimeField(verbose_name=_lazy("Пришёл, стало"))
-    ended_after = models.DateTimeField(verbose_name=_lazy("Ушёл, стало"))
+    # None — the mark stays open: only its start was put right (review 2026-12-11).
+    ended_after = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Ушёл, стало"))
     reason = models.CharField(max_length=200, verbose_name=_lazy("Причина"))
 
     class Meta:

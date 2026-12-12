@@ -230,7 +230,7 @@ body.covered { overflow: hidden; }
 .item-tile .name { font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; padding-right: 18px; }
 .item-tile .meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .item-tile .qty { position: absolute; top: -7px; right: -7px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 13px; display: grid; place-items: center; }
-.item-tile .minus { position: absolute; bottom: 8px; right: 8px; width: 32px; height: 32px; border-radius: 9px; border: 0; background: var(--bg2); color: var(--accent); font-size: 18px; padding: 0; }
+.item-tile .minus { position: absolute; bottom: 8px; right: 8px; width: 32px; height: 32px; border-radius: 9px; border: 0; background: var(--bg2); color: var(--accent-ink); font-size: 18px; padding: 0; }
 .cart { background: var(--section); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .cart h3 { margin: 0; font-size: 17px; }
 .cart .chips { display: flex; flex-wrap: wrap; gap: 6px; }

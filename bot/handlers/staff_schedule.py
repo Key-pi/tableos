@@ -11,6 +11,8 @@ Callbacks: ``staffsched``, ``staffclock:in``, ``staffclock:out``.
 
 from __future__ import annotations
 
+import re
+
 from aiogram import Bot, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from asgiref.sync import sync_to_async
@@ -33,6 +35,24 @@ router = Router(name="staff_schedule")
 
 SCHEDULE_CALLBACK = "staffsched"
 CLOCK_IN, CLOCK_OUT = "staffclock:in", "staffclock:out"
+# Telegram takes up to 200 characters in the answer to a button; longer is
+# refused (review 2026-12-11). The whole note is on the screen.
+ANSWER_LIMIT = 200
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def fit_answer(text: str, limit: int = ANSWER_LIMIT) -> str:
+    """The first whole sentences that fit; one sentence too long is cut."""
+
+    if len(text) <= limit:
+        return text
+    kept = ""
+    for sentence in _SENTENCE_END.split(text):
+        longer = f"{kept} {sentence}" if kept else sentence
+        if len(longer) > limit:
+            break
+        kept = longer
+    return kept or text[:limit - 1] + "…"
 
 
 def render_schedule(lines: list[dict], status: str = "", note: str = "") -> str:
@@ -112,4 +132,4 @@ async def clock_handler(callback: CallbackQuery, bot: Bot) -> None:
     note = await sync_to_async(clock_message)(period, started=started)
     text, markup = await sync_to_async(_screen)(employee, note)
     await _safe_edit_message_text(callback.message, text, reply_markup=markup)
-    await callback.answer(note)
+    await callback.answer(fit_answer(note))

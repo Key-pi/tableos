@@ -73,6 +73,7 @@ from apps.orders.services import (
     requested_time_label,
     switch_cart_channel_for_telegram_user,
 )
+from apps.partners.branding import brand_of
 from apps.partners.models import PartnerBotSettings
 from apps.tables.services import get_active_table_session
 from apps.users.models import GuestProfile
@@ -174,10 +175,13 @@ def guest_api(method: str, *, picks_point: bool = False):
 @xframe_options_exempt  # Telegram Web shows Mini Apps in a frame
 def guest_page(request, bot_hex: str) -> HttpResponse:
     try:
-        find_bot(bot_hex)
+        bot = find_bot(bot_hex)
     except WebAppDenied as exc:
         raise Http404 from exc
-    response = render(request, "webapp/guest.html", {"bot_hex": bot_hex})
+    # The bot's venue colours the page at once (PQ-068); a network's chosen
+    # point applies its own from the state.
+    response = render(request, "webapp/guest.html",
+                      {"bot_hex": bot_hex, "brand": brand_of(bot.partner)})
     response["Content-Security-Policy"] = (
         "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
     )
@@ -265,6 +269,7 @@ def state_view(request, guest: GuestRequest, body: dict) -> dict:
         "texts": ui_texts(),
         "points": [_point_json(point) for point in points] if len(points) > 1 else [],
         "needs_point": guest.partner is None,
+        "brand": None,
     }
     if guest.partner is None:
         return data
@@ -273,6 +278,7 @@ def state_view(request, guest: GuestRequest, body: dict) -> dict:
     profile = _profile(guest)
     data.update(
         venue={"name": partner.name, "address": partner.address},
+        brand=brand_of(partner),
         ways=_ways(guest, content),
         cart=_cart_json(guest),
         bonus_balance=(

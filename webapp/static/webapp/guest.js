@@ -205,6 +205,7 @@
       if (!result.ok) { fatal(result); return false; }
       state = result.data;
       T = state.texts || T;
+      if (window.BoteraBrand) window.BoteraBrand.apply(state.brand);
       return true;
     });
   }
@@ -580,11 +581,15 @@
   function renderMenu() {
     setBack(null);
     var page = el("div", { class: "page" });
+    var logo = state.brand && state.brand.logo;
     var header = el("div", { class: "venue" },
       el("div", { class: "row" },
-        el("div", null,
-          el("h1", { text: state.venue.name }),
-          state.venue.address ? el("div", { class: "address", text: state.venue.address }) : null),
+        el("div", { class: "name" },
+          logo ? el("img", { class: "logo", src: logo, alt: "",
+                             onerror: function (event) { event.target.remove(); } }) : null,
+          el("div", null,
+            el("h1", { text: state.venue.name }),
+            state.venue.address ? el("div", { class: "address", text: state.venue.address }) : null)),
         state.points.length ? el("button", { type: "button", class: "link-button", text: T.change_point,
                                              onclick: renderPoints }) : null),
       state.bonus_balance !== null && Number(state.bonus_balance) > 0

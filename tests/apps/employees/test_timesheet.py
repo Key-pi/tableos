@@ -14,6 +14,7 @@ from unittest import mock, skipUnless
 from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.employees import timesheet
 from apps.employees.models import WorkPeriod, WorkPeriodEdit
@@ -33,6 +34,7 @@ from apps.notifications.models import StaffNotification
 from apps.partners.models import PartnerBotSettings
 from apps.users.constants import AdminAccessPreset
 from tests.apps.employees.test_schedule import (
+    KYIV,
     MONDAY,
     ScheduleFixture,
     at,
@@ -218,6 +220,51 @@ class CorrectionTests(TimesheetFixture):
         open_one.refresh_from_db()
         self.assertEqual(open_one.ended_at, at(TUESDAY, 11))
 
+    def test_an_open_mark_corrected_stays_open(self):
+        # Review 2026-12-11: the start of a mark still open could not be put
+        # right without closing it.
+        period = self.come(self.anna, at(MONDAY, 9, 40))
+        edit_period(partner_id=self.partner.id, user=self.manager, period_id=period.pk,
+                    started_at=at(MONDAY, 9), ended_at=None, reason="пришла вовремя",
+                    now=at(MONDAY, 12))
+        period.refresh_from_db()
+        self.assertEqual((period.started_at, period.ended_at), (at(MONDAY, 9), None))
+        self.assertEqual(period.shift, self.shift)
+        edit = WorkPeriodEdit.objects.get()
+        self.assertEqual((edit.ended_before, edit.ended_after), (None, None))
+        with self.assertRaises(TimesheetError):  # a start in the future
+            edit_period(partner_id=self.partner.id, user=self.manager, period_id=period.pk,
+                        started_at=at(MONDAY, 13), ended_at=None, reason="так",
+                        now=at(MONDAY, 12))
+        # The employee left meanwhile: a closed mark is not opened again.
+        self.leave(self.anna, at(MONDAY, 12, 5))
+        with self.assertRaises(TimesheetError) as caught:
+            edit_period(partner_id=self.partner.id, user=self.manager, period_id=period.pk,
+                        started_at=at(MONDAY, 9), ended_at=None, reason="так",
+                        now=at(MONDAY, 12, 10))
+        self.assertIn("ушёл", str(caught.exception))
+        period.refresh_from_db()
+        self.assertEqual(period.ended_at, at(MONDAY, 12, 5))
+        # A new mark always has its end.
+        with self.assertRaises(TimesheetError):
+            add_period(partner_id=self.partner.id, user=self.owner, employee_id=self.bohdan.pk,
+                       started_at=at(MONDAY, 9), ended_at=None, reason="так",
+                       now=at(MONDAY, 12))
+
+    def test_an_open_mark_does_not_cross_another(self):
+        # An open mark runs from its start on: a mark after the new start —
+        # even one that began later than it — is crossed.
+        earlier = self.come(self.anna, at(MONDAY, 8))
+        self.leave(self.anna, at(MONDAY, 8, 30))
+        period = self.come(self.anna, at(MONDAY, 9))
+        with self.assertRaises(TimesheetError):
+            edit_period(partner_id=self.partner.id, user=self.manager, period_id=period.pk,
+                        started_at=at(MONDAY, 7, 30), ended_at=None, reason="так",
+                        now=at(MONDAY, 12))
+        period.refresh_from_db()
+        self.assertEqual(period.started_at, at(MONDAY, 9))
+        self.assertIsNotNone(earlier.pk)
+
     def test_a_new_start_finds_its_shift(self):
         period = self.come(self.anna, at(MONDAY, 7))  # off the schedule
         self.leave(self.anna, at(MONDAY, 8))
@@ -275,6 +322,23 @@ class TimesheetAdminTests(TimesheetFixture):
         self.client.post(add, {"employee": self.anna.pk, "started": f"{next_day}T09:00",
                                "ended": f"{next_day}T12:00", "reason": "без телефона"})
         self.assertEqual(WorkPeriod.objects.filter(employee=self.anna).count(), 2)
+
+    def test_an_open_mark_in_admin(self):
+        period = self.come(self.anna, timezone.now() - timedelta(hours=2))
+        change = reverse("admin:employees_workperiod_change", args=[period.pk])
+        started = (timezone.now() - timedelta(hours=3)).astimezone(KYIV)
+        response = self.client.post(change, {"started": f"{started:%Y-%m-%dT%H:%M}",
+                                              "ended": "", "reason": "раньше пришла"})
+        self.assertEqual(response.status_code, 302)
+        period.refresh_from_db()
+        self.assertIsNone(period.ended_at)
+        self.assertEqual(period.started_at.astimezone(KYIV).replace(second=0, microsecond=0),
+                         started.replace(second=0, microsecond=0))
+        add = reverse("admin:employees_workperiod_add")
+        refused = self.client.post(add, {"employee": self.bohdan.pk,
+                                         "started": f"{started:%Y-%m-%dT%H:%M}", "ended": "",
+                                         "reason": "так"})
+        self.assertContains(refused, "Укажите, когда сотрудник ушёл")
 
     def test_who_sees_it(self):
         cashier = admin_user(self.partner, "ts_cashier2", AdminAccessPreset.CASHIER)
