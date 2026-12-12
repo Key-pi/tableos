@@ -2304,7 +2304,7 @@ msgstr "The register's bill is not fully paid — decide manually."
 msgid "По заказу есть оплата не кассы — решите вручную."
 msgstr "The order has a payment not made at the register — decide manually."
 
-#: apps/billing/templates/admin/billing/adjustment_reason.html bot/handlers/remote_checkout.py bot/keyboards/billing.py bot/keyboards/guest_call.py bot/keyboards/staff.py
+#: apps/billing/templates/admin/billing/adjustment_reason.html bot/handlers/platform_signup.py bot/handlers/remote_checkout.py bot/keyboards/billing.py bot/keyboards/guest_call.py bot/keyboards/staff.py
 msgid "Отмена"
 msgstr "Cancel"
 
@@ -2892,7 +2892,7 @@ msgstr "Pressed at"
 msgid "Решил"
 msgstr "Decided by"
 
-#: apps/employees/models.py
+#: apps/employees/models.py apps/partners/models.py
 msgid "Решено"
 msgstr "Decided at"
 
@@ -3572,7 +3572,7 @@ msgstr "Installed in Poster by (employee ID)"
 msgid "Установил в Poster"
 msgstr "Installed in Poster by"
 
-#: apps/integrations/poster/models.py apps/tables/models.py apps/users/models.py webapp/staff_views.py
+#: apps/integrations/poster/models.py apps/partners/models.py apps/tables/models.py apps/users/models.py webapp/staff_views.py
 msgid "Имя"
 msgstr "First name"
 
@@ -7792,6 +7792,34 @@ msgstr "guest's shared balance in a network"
 msgid "Общие балансы гостей в сетях"
 msgstr "Guests' shared balances in networks"
 
+#: apps/partners/models.py
+msgid "Ждёт решения"
+msgstr "Awaiting decision"
+
+#: apps/partners/models.py
+msgid "Разрешена"
+msgstr "Approved"
+
+#: apps/partners/models.py
+msgid "Отклонена"
+msgstr "Rejected"
+
+#: apps/partners/models.py apps/users/models.py
+msgid "Фамилия"
+msgstr "Last name"
+
+#: apps/partners/models.py
+msgid "Название бизнеса"
+msgstr "Business name"
+
+#: apps/partners/models.py
+msgid "заявка на бизнес"
+msgstr "business request"
+
+#: apps/partners/models.py
+msgid "Заявки на бизнес"
+msgstr "Business requests"
+
 #: apps/partners/onboarding.py
 msgid "Telegram не принял токен бота (HTTP {code}): проверьте его в @BotFather."
 msgstr "Telegram rejected the bot token (HTTP {code}): check it in @BotFather."
@@ -7804,7 +7832,7 @@ msgstr "Could not reach Telegram to check the bot token. Please try again."
 msgid "Telegram не принял токен бота: проверьте его в @BotFather."
 msgstr "Telegram rejected the bot token: check it in @BotFather."
 
-#: apps/partners/onboarding.py
+#: apps/partners/onboarding.py bot/handlers/platform_signup.py
 msgid "Укажите название бизнеса (до 255 знаков)."
 msgstr "Enter the business name (up to 255 characters)."
 
@@ -7827,6 +7855,26 @@ msgstr "Bot @{bot} is already connected to “{venue}”."
 #: apps/partners/onboarding.py
 msgid "Бот @{bot} уже подключён."
 msgstr "Bot @{bot} is already connected."
+
+#: apps/partners/onboarding.py
+msgid "Заявка на бота @{bot} уже ждёт решения."
+msgstr "A request for the bot @{bot} is already awaiting a decision."
+
+#: apps/partners/onboarding.py
+msgid "Заявки решает только владелец платформы."
+msgstr "Only the platform owner decides on requests."
+
+#: apps/partners/onboarding.py bot/handlers/platform_signup.py
+msgid "Заявка не найдена."
+msgstr "Request not found."
+
+#: apps/partners/onboarding.py
+msgid "Токен заявки теперь от другого бота (@{bot}) — попросите прислать заявку заново."
+msgstr "The request's token now belongs to another bot (@{bot}) — ask for a new request."
+
+#: apps/partners/onboarding.py
+msgid "Эта заявка уже решена: {status}."
+msgstr "This request has already been decided: {status}."
 
 #: apps/partners/opening_hours.py
 msgid "ежедневно {hours}"
@@ -8869,10 +8917,6 @@ msgid "Язык бота персонала и Admin для этого поль�
 msgstr "Staff bot and Admin language for this user. Empty means the default."
 
 #: apps/users/models.py
-msgid "Фамилия"
-msgstr "Last name"
-
-#: apps/users/models.py
 msgid "Заблокировал бота"
 msgstr "Blocked the bot"
 
@@ -9235,6 +9279,166 @@ msgstr "Cart updated."
 #: bot/handlers/order.py
 msgid "Позиция удалена."
 msgstr "Item removed."
+
+#: bot/handlers/platform_signup.py
+msgid "<b>Botera Shop</b> — свой Telegram-бот для вашего бизнеса: меню, заказы, доставка, бонусы гостей и работа персонала."
+msgstr "<b>Botera Shop</b> — your own Telegram bot for your business: menu, orders, delivery, guest bonuses and staff work."
+
+#: bot/handlers/platform_signup.py
+msgid "Подключение — пара минут: название бизнеса и бот, которого вы создадите в @BotFather."
+msgstr "Connecting takes a couple of minutes: your business name and a bot you create in @BotFather."
+
+#: bot/handlers/platform_signup.py
+msgid "🚀 Подключить бизнес"
+msgstr "🚀 Connect a business"
+
+#: bot/handlers/platform_signup.py
+msgid "Ваши бизнесы:"
+msgstr "Your businesses:"
+
+#: bot/handlers/platform_signup.py
+msgid "🔐 Admin — {name}"
+msgstr "🔐 Admin — {name}"
+
+#: bot/handlers/platform_signup.py
+msgid "Как называется ваш бизнес? Напишите одним сообщением — так его увидят гости."
+msgstr "What is your business called? Send it in one message — guests will see this name."
+
+#: bot/handlers/platform_signup.py
+msgid "Хорошо, отменили. /start — начать заново."
+msgstr "OK, cancelled. /start — start again."
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"Теперь бот для ваших гостей. Его создаёт сам Telegram, в @BotFather:\n"
+"1. Откройте @BotFather и отправьте /newbot.\n"
+"2. Напишите имя бота — его увидят гости (например, «{name}»).\n"
+"3. Придумайте адрес латиницей, в конце — bot (например, my_cafe_bot).\n"
+"4. BotFather пришлёт токен — строку вида 123456789:AA… Скопируйте её и отправьте сюда.\n"
+"\n"
+"Токен — ключ от бота: не показывайте его никому, кроме нас. Сообщение с токеном мы сразу удалим из чата."
+msgstr ""
+"Now a bot for your guests. Telegram itself creates it, in @BotFather:\n"
+"1. Open @BotFather and send /newbot.\n"
+"2. Enter the bot's name — guests will see it (e.g. “{name}”).\n"
+"3. Pick an address in Latin letters ending in bot (e.g. my_cafe_bot).\n"
+"4. BotFather will send a token — a line like 123456789:AA… Copy it and send it here.\n"
+"\n"
+"The token is the key to your bot: show it to no one but us. We delete the message with the token from the chat at once."
+
+#: bot/handlers/platform_signup.py
+msgid "Открыть @BotFather"
+msgstr "Open @BotFather"
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"{error}\n"
+"\n"
+"Проверьте токен и отправьте его ещё раз или нажмите «Отмена»."
+msgstr ""
+"{error}\n"
+"\n"
+"Check the token and send it again, or press “Cancel”."
+
+#: bot/handlers/platform_signup.py
+msgid "Заявка отправлена. У вас уже есть бизнес, поэтому следующий подключает владелец Botera — мы напишем сюда, как только он решит."
+msgstr "Request sent. You already have a business, so the next one is connected by the Botera owner — we will write here as soon as they decide."
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"✅ Готово! «{name}» подключён, бот @{bot} уже работает.\n"
+"\n"
+"Что дальше:\n"
+"1. Откройте Admin — включите нужные модули и добавьте меню; на стартовой странице есть список «что ещё настроить».\n"
+"2. Откройте своего бота @{bot} и нажмите «Start» — так его увидят гости; рабочий режим — команда /staff.\n"
+"\n"
+"Войти в Admin можно и потом — здесь, через /start."
+msgstr ""
+"✅ Done! “{name}” is connected, the bot @{bot} already works.\n"
+"\n"
+"Next:\n"
+"1. Open Admin — switch on the modules you need and add your menu; the start page has a “what else to set up” list.\n"
+"2. Open your bot @{bot} and press “Start” — this is how guests see it; work mode — the /staff command.\n"
+"\n"
+"You can enter Admin later too — here, via /start."
+
+#: bot/handlers/platform_signup.py bot/keyboards/staff.py
+msgid "🔐 Войти в Admin"
+msgstr "🔐 Sign in to Admin"
+
+#: bot/handlers/platform_signup.py
+msgid ""
+"<b>Заявка на бизнес</b>\n"
+"{name}\n"
+"Бот: @{bot}\n"
+"От: {person}, Telegram ID {telegram_id}\n"
+"Уже владеет: {owned}"
+msgstr ""
+"<b>Business request</b>\n"
+"{name}\n"
+"Bot: @{bot}\n"
+"From: {person}, Telegram ID {telegram_id}\n"
+"Already owns: {owned}"
+
+#: bot/handlers/platform_signup.py
+msgid "✅ Разрешить"
+msgstr "✅ Approve"
+
+#: bot/handlers/platform_signup.py
+msgid "✖️ Отклонить"
+msgstr "✖️ Reject"
+
+#: bot/handlers/platform_signup.py
+msgid "Это не ваш бизнес."
+msgstr "This is not your business."
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py templates/admin/enter_link.html
+msgid "Ссылка одноразовая и действует 15 минут. Не пересылайте её: кто откроет — войдёт под вашим именем."
+msgstr "The link works once, for 15 minutes. Do not forward it: whoever opens it signs in as you."
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py
+msgid ""
+"<b>Вход в Admin</b>\n"
+"{note}"
+msgstr ""
+"<b>Sign in to Admin</b>\n"
+"{note}"
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py
+msgid "🔐 Открыть Admin"
+msgstr "🔐 Open Admin"
+
+#: bot/handlers/platform_signup.py bot/handlers/staff_admin_login.py
+msgid ""
+"<b>Вход в Admin</b>\n"
+"{link}\n"
+"\n"
+"{note}"
+msgstr ""
+"<b>Sign in to Admin</b>\n"
+"{link}\n"
+"\n"
+"{note}"
+
+#: bot/handlers/platform_signup.py
+msgid "✅ Разрешено"
+msgstr "✅ Approved"
+
+#: bot/handlers/platform_signup.py
+msgid "✖️ Отклонено"
+msgstr "✖️ Rejected"
+
+#: bot/handlers/platform_signup.py
+msgid "Владелец Botera разрешил новый бизнес."
+msgstr "The Botera owner approved your new business."
+
+#: bot/handlers/platform_signup.py
+msgid "Заявку на «{name}» владелец Botera отклонил."
+msgstr "The Botera owner rejected the request for “{name}”."
+
+#: bot/handlers/platform_signup.py
+msgid "Отправьте текстом, пожалуйста, или нажмите «Отмена»."
+msgstr "Please send it as text, or press “Cancel”."
 
 #: bot/handlers/points.py
 msgid "📍 {partner_name}"
@@ -11018,34 +11222,6 @@ msgstr "Write a comment on the bill change in one message."
 msgid "Комментарий сохранён в истории счёта."
 msgstr "Comment saved in the bill history."
 
-#: bot/handlers/staff_admin_login.py templates/admin/enter_link.html
-msgid "Ссылка одноразовая и действует 15 минут. Не пересылайте её: кто откроет — войдёт под вашим именем."
-msgstr "The link works once, for 15 minutes. Do not forward it: whoever opens it signs in as you."
-
-#: bot/handlers/staff_admin_login.py
-msgid ""
-"<b>Вход в Admin</b>\n"
-"{note}"
-msgstr ""
-"<b>Sign in to Admin</b>\n"
-"{note}"
-
-#: bot/handlers/staff_admin_login.py
-msgid "🔐 Открыть Admin"
-msgstr "🔐 Open Admin"
-
-#: bot/handlers/staff_admin_login.py
-msgid ""
-"<b>Вход в Admin</b>\n"
-"{link}\n"
-"\n"
-"{note}"
-msgstr ""
-"<b>Sign in to Admin</b>\n"
-"{link}\n"
-"\n"
-"{note}"
-
 #: bot/handlers/staff_bill_split.py
 msgid ""
 "<b>Счёт #{public_id}</b>\n"
@@ -11443,10 +11619,6 @@ msgstr "🗓 My schedule"
 #: bot/keyboards/staff.py
 msgid "👥 Пригласить сотрудника"
 msgstr "👥 Invite an employee"
-
-#: bot/keyboards/staff.py
-msgid "🔐 Войти в Admin"
-msgstr "🔐 Sign in to Admin"
 
 #: bot/keyboards/staff.py
 msgid "Обновить сводку"

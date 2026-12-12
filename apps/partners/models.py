@@ -1213,3 +1213,57 @@ class NetworkWallet(TimeStampedModel):
                 fields=["network", "telegram_account"], name="unique_network_wallet"
             )
         ]
+
+
+class BusinessRequest(TimeStampedModel):
+    """A business over the person's own limit, waiting for the platform owner
+    (PQ-045, self sign-up in the platform bot; owner 2026-12-12).
+
+    The bot's token is kept encrypted only until the decision; then it moves
+    to the new ``BotInstance`` or is dropped."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _lazy("Ждёт решения")
+        APPROVED = "approved", _lazy("Разрешена")
+        REJECTED = "rejected", _lazy("Отклонена")
+
+    telegram_account = models.ForeignKey(
+        "users.TelegramAccount", on_delete=models.CASCADE, related_name="business_requests",
+        verbose_name="Telegram",
+    )
+    first_name = models.CharField(max_length=255, blank=True, verbose_name=_lazy("Имя"))
+    last_name = models.CharField(max_length=255, blank=True, verbose_name=_lazy("Фамилия"))
+    # The person's language in Telegram: the decision is told in it.
+    language = models.CharField(max_length=8, blank=True, verbose_name=_lazy("Язык"))
+    name = models.CharField(max_length=255, verbose_name=_lazy("Название бизнеса"))
+    bot_username = models.CharField(max_length=255, verbose_name=_lazy("Бот"))
+    token_encrypted = models.TextField(blank=True, verbose_name=_lazy("Токен (зашифрован)"))
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING,
+                              verbose_name=_lazy("Статус"))
+    partner = models.ForeignKey(
+        Partner, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name=_lazy("Заведение"),
+    )
+    decided_at = models.DateTimeField(null=True, blank=True, verbose_name=_lazy("Решено"))
+
+    class Meta:
+        verbose_name = _lazy("заявка на бизнес")
+        verbose_name_plural = _lazy("Заявки на бизнес")
+        ordering = ("-created_at",)
+        constraints = [
+            # One pending request per bot: a second press does not ask twice.
+            models.UniqueConstraint(
+                fields=["bot_username"], condition=models.Q(status="pending"),
+                name="business_request_one_pending_per_bot",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} (@{self.bot_username})"
+
+    @property
+    def token(self) -> str:
+        return decrypt_text(self.token_encrypted) if self.token_encrypted else ""
+
+    def set_token(self, raw_token: str) -> None:
+        self.token_encrypted = encrypt_text(raw_token) if raw_token else ""

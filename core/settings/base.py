@@ -157,6 +157,9 @@ REDIS_URL = app_settings.redis_url
 # (core/logging/error_reports.py).
 ERROR_REPORT_WINDOW = 30 * 60
 ERROR_REPORTS_ENABLED = "test" not in sys.argv  # tests switch it on themselves
+# PQ-045, sign-up in the platform bot (owner 2026-12-12): how many businesses a
+# person creates alone; the next ones wait for the platform owner's «Разрешить».
+SELF_SIGNUP_BUSINESSES = 1
 
 CELERY_BROKER_URL = app_settings.celery_broker_url or app_settings.redis_url
 CELERY_RESULT_BACKEND = app_settings.celery_result_backend or app_settings.redis_url

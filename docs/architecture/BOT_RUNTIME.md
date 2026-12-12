@@ -191,6 +191,15 @@ staff_refunds → staff_invites → staff_admin_login → staff_schedule → sta
   шаг 2 — «▶️ Начать смену» / «⏹ Закончить смену» (`staffclock:in` /
   `staffclock:out`, `apps/employees/timesheet.py:clock_in`, `clock_out`) и
   строка «На смене с …».
+- Бот платформы (PQ-045, шаг 3, `bot/platform_bot.py`,
+  `bot/handlers/platform_signup.py`): не бот заведения — свой диспетчер без
+  middleware партнёра, тексты на языке Telegram человека, шаги регистрации —
+  в памяти (`MemoryStorage`). Опрашивает его только первый процесс ботов
+  (`bot/supervisor.py:start_platform_bot`), пока задан `PLATFORM_BOT_TOKEN`;
+  отказ Telegram в токене или второй опрашивающий — ошибка в журнале (и
+  сообщение владельцу платформы), состояния в Admin у него нет. Callback-и
+  `plat:new`, `plat:cancel`, `plat:admin:<заведение hex>`,
+  `plat:ok:<заявка hex>`, `plat:no:<заявка hex>`.
 - Вход в Admin по ссылке (PQ-045, шаг 2, `bot/handlers/staff_admin_login.py`):
   в «Рабочем режиме» кнопка «🔐 Войти в Admin» (callback `staffadmin`) видна,
   если `apps/users/admin_login.py:admin_login_user` нашёл вход с доступом к

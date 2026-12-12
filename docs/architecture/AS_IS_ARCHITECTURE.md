@@ -115,7 +115,7 @@ PQ-058). В `core` — общие базовые классы,
 
 | Область | Хранимые понятия | Где реальная оркестрация | Примечания |
 |---|---|---|---|
-| Партнёры | `Partner`, `Network`, `BotInstance`, `PartnerBotSettings`, `OpeningHours`, `BotText`, `NetworkGuestChoice`, `BotMessagePoint`, `NetworkWallet` | `clean()` моделей (`Partner.clean` отклоняет неизвестные часовые пояса), `BotInstance.set_token`, `partners/opening_hours.py`, `partners/networks.py` (точки сети, точка обновления, бот точки), `partners/languages.py` и `bot_texts.py` (языки, свои тексты), `partners/mini_app.py`, `partners/services.py:record_bot_runtime_states` | `PartnerBotSettings` хранит флаги модулей, их настройки и реквизиты для перевода; подписи кнопок и сообщения — каталог текстов и `BotText` (PQ-040). Часовой пояс по умолчанию `Europe/Kyiv`. Часы работы — интервалы через полночь, свои у самовывоза и доставки (PQ-038). |
+| Партнёры | `Partner`, `Network`, `BotInstance`, `PartnerBotSettings`, `OpeningHours`, `BotText`, `NetworkGuestChoice`, `BotMessagePoint`, `NetworkWallet`, `BusinessRequest` | `clean()` моделей (`Partner.clean` отклоняет неизвестные часовые пояса), `BotInstance.set_token`, `partners/opening_hours.py`, `partners/networks.py` (точки сети, точка обновления, бот точки), `partners/languages.py` и `bot_texts.py` (языки, свои тексты), `partners/mini_app.py`, `partners/services.py:record_bot_runtime_states` | `PartnerBotSettings` хранит флаги модулей, их настройки и реквизиты для перевода; подписи кнопок и сообщения — каталог текстов и `BotText` (PQ-040). Часовой пояс по умолчанию `Europe/Kyiv`. Часы работы — интервалы через полночь, свои у самовывоза и доставки (PQ-038). |
 | Пользователи и личность | `User`, глобальный `TelegramAccount`, партнёрский `GuestProfile`, `AdminAccessProfile`, `AdminSectionPermission`, `AdminLoginLink` (одноразовая ссылка входа в Admin из бота, PQ-045) | `users/services.py:get_or_create_guest_profile`, `find_guest_by_customer_code`, `create_anonymous_guest` | Одна Telegram-личность → один профиль гостя на партнёра; у анонимного гостя визита Telegram нет (PQ-052). Телефон, адрес и получатель гостя хранятся в профиле. Меню и стартовая страница Admin — `users/admin_navigation.py`, `admin_dashboard.py`. |
 | Столы | `Hall`, `Table`, `TableVisit`, `TableSession`, `Reservation` | `tables/services.py` (активация, визиты, стол с планшета), `tables/floor_plan.py` (схема и статусы), `tables/reservations.py` (бронь) | Активация по QR, визиты стола, закрытие только после расчёта. `timed_out` выставляет beat `tables.expire_idle_table_sessions` (PQ-008); `expires_at` есть, но ничто его не выставляет. Бронь с гостем по коду, сообщения гостю и напоминание (PQ-056). |
 | Меню | `MenuCategory`, `MenuBadge`, `MenuItem`, `MenuItemPhoto`, `MenuItemAttribute`, `MenuItemVariant`, `ModifierGroup`, `Modifier`, `StockItem`, `StockMovement`, `StockDocument` (прокси `StockReceipt`, `StockWriteOff`, `StockInventory`, `StockProduction`), `StockDocumentLine`, `TechCard`, `TechCardLine`, `MenuImport` | чтение — `menu/repositories.py`, `menu/catalog.py` (дерево, расписание); выбор и цена — `menu/options.py:resolve_choice`; остатки — `menu/stock.py`; документы склада — `menu/warehouse.py`; себестоимость по техкартам — `menu/tech_cards.py`; переводы — `menu/translations.py`; фото — `menu/photos.py`; меню из файла и выгрузка — `menu/menu_import.py`, `menu/menu_files.py` (PQ-065); остальное — Admin | Цена должна быть положительной (`menu_item_price_positive`). Отметки каналов: `available_at_table`, `available_for_pickup`, `available_for_delivery`, `available_for_shipping`; `MenuItem.is_sold_in(channel)`. Подробно — [CATALOG.md](CATALOG.md). |
@@ -698,6 +698,28 @@ apps.notifications.tasks` — цикл, разорванный только им
 Hub — вместе с Hub (владелец, 2026-11-19); он вызовет тот же
 `create_business`.
 
+**Регистрация в боте платформы (шаг 3, владелец 2026-12-12: «Бот платформы
+в Shop, потом переедет в Hub», «Создаёт в @BotFather и присылает токен, мы
+ведём по шагам»).** Бот платформы (`PLATFORM_BOT_TOKEN`) опрашивает первый
+процесс ботов (`bot/supervisor.py:start_platform_bot`) своим диспетчером
+(`bot/platform_bot.py`, тексты — на языке Telegram человека, шаги — в
+памяти процесса). Диалог (`bot/handlers/platform_signup.py`): /start —
+что это, «🚀 Подключить бизнес» и «🔐 Admin — <название>» по каждому своему
+бизнесу (одноразовая ссылка, как в «Рабочем режиме», только своему
+бизнесу — `onboarding.py:owner_profile`); название; шаги в @BotFather;
+токен — сообщение с ним сразу удаляется из чата, `getMe` — через
+`asyncio.to_thread`. Правила — `apps/partners/onboarding.py:sign_up_business`:
+первый бизнес человека (`SELF_SIGNUP_BUSINESSES`, по умолчанию 1; копии
+владельца сети не считаются) создаётся сразу тем же `_create`, что и у
+команды; следующий — `BusinessRequest` (токен зашифрован, одна ждущая
+заявка на бота — частичный уникальный индекс), владельцу платформы — сообщение
+с «✅ Разрешить» / «✖️ Отклонить»; решает только `PLATFORM_OWNER_TELEGRAM_ID`
+(`decide_business_request`): разрешение заново спрашивает `getMe` (токен
+мог смениться) и создаёт бизнес, решение — один раз, токен заявки
+стирается; человеку — сообщение на его языке. Блокировка: `TelegramAccount`
+человека (`no_key`), пока считаются его бизнесы — две регистрации разом не
+пройдут лимит обе (тест на PostgreSQL); решение — `BusinessRequest`.
+
 **Вход в Admin по одноразовой ссылке (шаг 2, решено 2026-11-19).** В
 «Рабочем режиме» бота кнопка «🔐 Войти в Admin»
 (`bot/handlers/staff_admin_login.py`) — владельцу и сотрудникам, которым
@@ -1124,7 +1146,7 @@ Admin показывает поля жизненного цикла, произ�
 
 ## Тесты и проверки
 
-- 2309 тестов после отчётов об ошибках в Telegram (PQ-039, ветка `error-reports`), зелёные на SQLite и на PostgreSQL 16.
+- 2335 тестов после регистрации бизнеса в боте платформы (PQ-045, шаг 3, ветка `self-signup`), зелёные на SQLite и на PostgreSQL 16.
   Тесты блокировок выполняются только на PostgreSQL и на SQLite
   пропускаются, среди них: параллельные воркеры рассылки
   (`tests/apps/notifications/test_delivery.py`); параллельная смена статуса заказа

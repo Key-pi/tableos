@@ -37,6 +37,11 @@ paths:
 - Приглашение сотрудника: `StaffInvite → EmployeeProfile`.
 - Вход в Admin по одноразовой ссылке (PQ-045): только `AdminLoginLink`
   (`apps/users/admin_login.py:redeem_admin_login_link`).
+- Регистрация в боте платформы (PQ-045, `apps/partners/onboarding.py`):
+  `getMe` — до транзакции; `TelegramAccount` человека (`no_key`) → новые
+  строки бизнеса или `BusinessRequest` (`sign_up_business`, тест на
+  PostgreSQL); решение — `BusinessRequest` → новые строки бизнеса
+  (`decide_business_request`).
 - Экран кухни и бара «Готово»: только `Order` (до чтения `OrderStationReady`).
 - Бонусы при общем балансе сети: `GuestProfile` (точки) → `NetworkWallet`.
 - Схема зала: `Hall` (`no_key=True`) → `Table` (`floor_plan.save_hall_layout`).

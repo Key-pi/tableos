@@ -7,8 +7,16 @@ platform owner gets a message through the platform bot after the commit.
 The token is checked with Telegram (``getMe``) before anything is written:
 no network inside the transaction.
 
-Adapters: ``create_business`` management command now; the Botera Hub API
-later (owner 2026-11-19: "потом с хабом сделаем") calls the same function.
+Adapters: ``create_business`` management command; the platform bot's
+sign-up (``sign_up_business``, PQ-045 step 3, owner 2026-12-12: «Бот
+платформы в Shop, потом переедет в Hub») — the same creation; the Botera Hub
+API later (owner 2026-11-19: "потом с хабом сделаем") calls the same.
+
+Sign-up: a person creates ``SELF_SIGNUP_BUSINESSES`` businesses alone (one by
+default); the next one is a ``BusinessRequest`` the platform owner allows or
+refuses (``decide_business_request``) — its token kept encrypted only until
+then. The person's ``TelegramAccount`` is locked (``no_key``) while their
+businesses are counted: two sign-ups at once do not both pass the limit.
 """
 
 from __future__ import annotations
@@ -19,12 +27,14 @@ import urllib.request
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.employees.models import EmployeeProfile
-from apps.partners.models import BotInstance, Partner, PartnerBotSettings
+from apps.partners.models import BotInstance, BusinessRequest, Partner, PartnerBotSettings
 from apps.users.constants import AdminAccessPreset
 from apps.users.models import AdminAccessProfile, TelegramAccount, User
 from core.i18n import gettext as _
@@ -40,6 +50,21 @@ class NewBusiness:
     partner: Partner
     bot: BotInstance
     owner: User
+
+
+@dataclass(frozen=True)
+class SignUp:
+    """A sign-up: the business made, or the request waiting for the
+    platform owner."""
+
+    business: NewBusiness | None = None
+    request: BusinessRequest | None = None
+
+
+@dataclass(frozen=True)
+class Decision:
+    request: BusinessRequest
+    business: NewBusiness | None = None
 
 
 def fetch_bot_username(token: str) -> str:
@@ -112,10 +137,24 @@ def create_business(
     name, bot_token = _checked(name=name, bot_token=bot_token,
                                owner_telegram_id=owner_telegram_id, timezone_name=timezone_name)
     username = BotInstance.normalize_username(fetch_bot_username(bot_token))
+    _refuse_taken(username)
+    return _create(name=name, username=username, bot_token=bot_token,
+                   owner_telegram_id=owner_telegram_id, owner_name=owner_name, phone=phone,
+                   timezone_name=timezone_name)
+
+
+def _refuse_taken(username: str) -> None:
     taken = _connected_bot(username)
     if taken is not None:
         raise BusinessError(_("Бот @{bot} уже подключён к «{venue}».",
                               bot=taken.username, venue=taken.partner.name))
+
+
+def _create(*, name, username, bot_token, owner_telegram_id, owner_name="", phone="",
+            timezone_name="Europe/Kyiv") -> NewBusiness:
+    """The writing part of ``create_business``: checked values, the bot's
+    name already known from Telegram."""
+
     owner_name = (owner_name or "").strip()
     try:
         with transaction.atomic():
@@ -153,3 +192,134 @@ def create_business(
         raise BusinessError(_("Бот @{bot} уже подключён.", bot=username)) from exc
     owner.refresh_from_db()
     return NewBusiness(partner=partner, bot=bot, owner=owner)
+
+
+# --- sign-up in the platform bot (PQ-045, owner 2026-12-12) -------------------
+
+
+def signup_limit() -> int:
+    return getattr(settings, "SELF_SIGNUP_BUSINESSES", 1)
+
+
+def _owner_profiles():
+    # A network's owner works at its other points as a copy: not a business of theirs.
+    return EmployeeProfile.objects.filter(user__role=User.Role.OWNER, mirrored_from__isnull=True)
+
+
+def _count_owned(account: TelegramAccount) -> int:
+    return _owner_profiles().filter(telegram_account=account).values("partner").distinct().count()
+
+
+def owned_businesses(telegram_id: int) -> list[Partner]:
+    """The businesses this person owns, oldest first."""
+
+    ids = _owner_profiles().filter(telegram_account__telegram_id=telegram_id).values("partner")
+    return list(Partner.objects.filter(id__in=ids).order_by("created_at"))
+
+
+def owner_profile(telegram_id: int, partner_id) -> EmployeeProfile | None:
+    """The owner's staff profile of this business, if it is theirs."""
+
+    return _owner_profiles().select_related("user", "partner").filter(
+        telegram_account__telegram_id=telegram_id, partner_id=partner_id,
+    ).first()
+
+
+def check_sign_up(*, name: str, bot_token: str, telegram_id: int) -> tuple[str, str]:
+    """The name and the token as written, before Telegram is asked."""
+
+    return _checked(name=name, bot_token=bot_token, owner_telegram_id=telegram_id,
+                    timezone_name="Europe/Kyiv")
+
+
+def sign_up_business(*, name: str, bot_token: str, telegram_id: int, first_name: str = "",
+                     last_name: str = "", language: str = "",
+                     bot_username: str | None = None) -> SignUp:
+    """A business the person signs up in the platform bot: made at once
+    within ``signup_limit``, else a request for the platform owner.
+
+    ``bot_username`` — what Telegram already said of the token
+    (``fetch_bot_username``, asked by the bot off the database thread);
+    without it Telegram is asked here, before anything is written."""
+
+    name, bot_token = check_sign_up(name=name, bot_token=bot_token, telegram_id=telegram_id)
+    username = BotInstance.normalize_username(bot_username or fetch_bot_username(bot_token))
+    _refuse_taken(username)
+    with transaction.atomic():
+        account, _created = TelegramAccount.objects.get_or_create(
+            telegram_id=telegram_id,
+            defaults={"first_name": (first_name or "")[:255], "last_name": (last_name or "")[:255]},
+        )
+        account = TelegramAccount.objects.select_for_update(no_key=True).get(pk=account.pk)
+        if _count_owned(account) < signup_limit():
+            return SignUp(business=_create(name=name, username=username, bot_token=bot_token,
+                                           owner_telegram_id=telegram_id))
+        request = BusinessRequest(telegram_account=account, name=name, bot_username=username,
+                                  first_name=(first_name or "")[:255],
+                                  last_name=(last_name or "")[:255], language=language or "")
+        request.set_token(bot_token)
+        try:
+            with transaction.atomic():
+                request.save()
+        except IntegrityError as exc:  # one request per bot waits (a partial unique index)
+            raise BusinessError(_("Заявка на бота @{bot} уже ждёт решения.",
+                                  bot=username)) from exc
+    return SignUp(request=request)
+
+
+def _check_decider(decided_by: int) -> None:
+    platform_owner = str(getattr(settings, "PLATFORM_OWNER_TELEGRAM_ID", "") or "")
+    if not platform_owner or str(decided_by) != platform_owner:
+        raise BusinessError(_("Заявки решает только владелец платформы."))
+
+
+def pending_request_token(*, request_id, decided_by: int) -> str:
+    """The token of a request still waiting — for the bot to ask Telegram
+    before ``decide_business_request``; "" when it is decided already."""
+
+    _check_decider(decided_by)
+    found = BusinessRequest.objects.filter(pk=request_id).first()
+    if found is None:
+        raise BusinessError(_("Заявка не найдена."))
+    return found.token if found.status == BusinessRequest.Status.PENDING else ""
+
+
+def decide_business_request(*, request_id, approve: bool, decided_by: int,
+                            bot_username: str | None = None) -> Decision:
+    """The platform owner allows (the business is made) or refuses a
+    request; the token is dropped either way. Only once.
+
+    Allowing asks Telegram again before writing (the token may have been
+    changed in @BotFather); ``bot_username`` — its answer, asked by the bot
+    off the database thread."""
+
+    _check_decider(decided_by)
+    found = BusinessRequest.objects.filter(pk=request_id).first()
+    if found is None:
+        raise BusinessError(_("Заявка не найдена."))
+    if approve and found.status == BusinessRequest.Status.PENDING:
+        username = BotInstance.normalize_username(
+            bot_username or fetch_bot_username(found.token))
+        if username.lower() != found.bot_username.lower():
+            raise BusinessError(_(
+                "Токен заявки теперь от другого бота (@{bot}) — попросите прислать заявку заново.",
+                bot=username))
+    with transaction.atomic():
+        request = BusinessRequest.objects.select_for_update().select_related(
+            "telegram_account").get(pk=request_id)
+        if request.status != BusinessRequest.Status.PENDING:
+            raise BusinessError(_("Эта заявка уже решена: {status}.",
+                                  status=request.get_status_display()))
+        business = None
+        if approve:
+            business = _create(name=request.name, username=request.bot_username,
+                               bot_token=request.token,
+                               owner_telegram_id=request.telegram_account.telegram_id)
+            request.partner = business.partner
+        request.status = (BusinessRequest.Status.APPROVED if approve
+                          else BusinessRequest.Status.REJECTED)
+        request.token_encrypted = ""
+        request.decided_at = timezone.now()
+        request.save(update_fields=["status", "token_encrypted", "partner", "decided_at",
+                                    "updated_at"])
+    return Decision(request=request, business=business)
