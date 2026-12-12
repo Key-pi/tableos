@@ -76,6 +76,29 @@ CAFE_SLUG = demo.CAFE
 START_BONUS_KEY = "demo-seed:start-bonus"
 
 
+def _leaf_logo(color: str) -> bytes:
+    """A round logo with a white leaf, PNG — the demo shop's own picture."""
+
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    side = 512
+    image = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((0, 0, side - 1, side - 1), fill=color)
+    leaf = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    leaf_draw = ImageDraw.Draw(leaf)
+    leaf_draw.ellipse((side * 0.34, side * 0.16, side * 0.66, side * 0.80), fill="white")
+    leaf_draw.line((side * 0.5, side * 0.30, side * 0.5, side * 0.86), fill=color,
+                   width=side // 40)
+    image.alpha_composite(leaf.rotate(-35, resample=Image.Resampling.BICUBIC,
+                                      center=(side / 2, side / 2)))
+    out = BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue()
+
+
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
@@ -291,7 +314,12 @@ class Command(BaseCommand):
                 self._seed_traffic_sources(partners[venue.slug])
 
         for entry in report["venues"]:
-            entry["schedule"] = self._seed_schedule(entry["partner"], options["staff_password"])
+            partner = entry["partner"]
+            entry["schedule"] = self._seed_schedule(partner, options["staff_password"])
+            # Made after the venue's first seed: they come to a kept venue too.
+            entry["later"] = [line for line in (self._seed_warehouse(partner),
+                                                self._seed_delivery_zones(partner),
+                                                self._seed_brand(partner)) if line]
 
         if tester is not None:
             for entry in report["venues"]:
@@ -569,6 +597,8 @@ class Command(BaseCommand):
             self._print_venue(entry, url=url, webapp_base=webapp_base, network_bot=network_bot)
             if entry.get("schedule"):
                 out(f"  {entry['schedule']}")
+            for line in entry.get("later", ()):
+                out(f"  {line}")
         if network is not None:
             out("")
             out(self.style.MIGRATE_HEADING(f"Сеть «{network.name}»"))
@@ -840,6 +870,125 @@ class Command(BaseCommand):
             mark(username, started, ended)
         return (f"графики сотрудников: {len(shifts)} смен (прошлая, эта и следующая неделя), "
                 f"{len(marks)} отметок табеля; «Официанты по столам» — выключено")
+
+    @staticmethod
+    def _seed_warehouse(partner: Partner) -> str:
+        """Warehouse and tech cards (PQ-064), once: only while the venue has
+        neither a tech card nor a stock document, so the tester's own are
+        kept. Turns «Склад» and «Техкарты» on; the receipt and the write-off
+        are posted by the warehouse service, as «Провести» in Admin."""
+
+        from apps.menu.models import (
+            StockDocument,
+            StockDocumentLine,
+            StockItem,
+            TechCard,
+            TechCardLine,
+        )
+        from apps.menu.tech_cards import check_ingredient
+        from apps.menu.warehouse import may_keep_stock, post_document
+
+        rows = demo.INGREDIENTS.get(partner.slug)
+        if (not rows or TechCard.objects.filter(partner=partner).exists()
+                or StockDocument.objects.filter(partner=partner).exists()):
+            return ""
+        keeper = get_user_model().objects.filter(partner=partner, role="owner",
+                                                 is_active=True).order_by("username").first()
+        if keeper is None or not may_keep_stock(keeper, partner.id):
+            return ""
+        PartnerBotSettings.objects.filter(partner=partner).update(
+            module_stock_enabled=True, module_tech_cards_enabled=True)
+        stock = {}
+        for name, unit, _received, _price, low_level in rows:
+            stock[name] = StockItem.objects.filter(partner=partner, name=name, unit=unit).first()
+            if stock[name] is None:
+                stock[name] = StockItem.objects.create(partner=partner, name=name, unit=unit,
+                                                       low_level=low_level)
+        cards = 0
+        for target, variant_name, parts in demo.TECH_CARDS.get(partner.slug, ()):
+            card = TechCard(partner=partner)
+            if isinstance(target, tuple):
+                card.modifier = Modifier.objects.filter(
+                    partner=partner, group__name=target[0], name=target[1]).first()
+            else:
+                card.item = MenuItem.objects.filter(partner=partner, public_id=target).first()
+                if card.item is not None and variant_name:
+                    card.variant = card.item.variants.filter(name=variant_name).first()
+                    if card.variant is None:
+                        continue
+            if card.item is None and card.modifier is None:
+                continue  # the tester removed it from the menu
+            card.full_clean()
+            card.save()
+            for order, (name, amount) in enumerate(parts, start=1):
+                check_ingredient(card, stock[name])
+                line = TechCardLine(partner=partner, card=card, stock_item=stock[name],
+                                    amount=amount, sort_order=order)
+                line.full_clean()
+                line.save()
+            cards += 1
+
+        def post(kind, lines, **fields):
+            document = StockDocument.objects.create(partner=partner, kind=kind, **fields)
+            for name, quantity, price in lines:
+                StockDocumentLine.objects.create(partner=partner, document=document,
+                                                 stock_item=stock[name], quantity=quantity,
+                                                 price=price)
+            post_document(document_id=document.id, actor=keeper)
+
+        post(StockDocument.Kind.RECEIPT,
+             [(name, received, price) for name, _unit, received, price, _low in rows],
+             supplier=demo.SUPPLIER)
+        spoiled = demo.WRITE_OFFS.get(partner.slug, ())
+        if spoiled:
+            post(StockDocument.Kind.WRITE_OFF, [(name, amount, None) for name, amount in spoiled],
+                 reason=StockDocument.WriteOffReason.SPOILED)
+        return (f"склад и техкарты: {len(stock)} ингредиентов, {cards} техкарт (кофе, сиропы, "
+                f"кальяны), приход и списание «Порча» проведены — отчёты склада сразу с цифрами")
+
+    @staticmethod
+    def _seed_delivery_zones(partner: Partner) -> str:
+        """Delivery zones (PQ-063), once: only while the venue has neither its
+        point on the map nor a zone — a tester who switched zones off keeps
+        it so after a restart."""
+
+        from apps.partners.models import DeliveryZone
+
+        plan = demo.DELIVERY_ZONES.get(partner.slug)
+        settings = PartnerBotSettings.objects.filter(partner=partner).first()
+        if (plan is None or settings is None or settings.delivery_origin_latitude is not None
+                or settings.delivery_zones.exists()):
+            return ""
+        (latitude, longitude), rings = plan
+        for radius, fee, free_from, min_order, minutes in rings:
+            zone = DeliveryZone(settings=settings, radius_km=radius, fee=fee,
+                                free_from=free_from, min_order=min_order,
+                                delivery_minutes=minutes)
+            zone.full_clean()
+            zone.save()
+        settings.delivery_origin_latitude, settings.delivery_origin_longitude = latitude, longitude
+        settings.module_delivery_enabled = settings.delivery_zones_enabled = True
+        settings.save()
+        return (f"доставка по зонам: {len(rings)} зоны вокруг заведения "
+                f"(до {rings[-1][0]} км), гость отмечает точку на карте")
+
+    @staticmethod
+    def _seed_brand(partner: Partner) -> str:
+        """The brand colour and a drawn logo (PQ-068), once: only while the
+        venue has neither — clearing the colour in a test keeps the logo,
+        so a restart does not paint it again."""
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        color = demo.BRAND_COLORS.get(partner.slug)
+        settings = PartnerBotSettings.objects.filter(partner=partner).first()
+        if not color or settings is None or settings.brand_color or settings.brand_logo:
+            return ""
+        settings.brand_color = color
+        settings.brand_logo = SimpleUploadedFile("logo.png", _leaf_logo(color),
+                                                 content_type="image/png")
+        settings.save()
+        return f"цвет бренда {color} и логотип в Mini App и на рабочем экране"
 
     @staticmethod
     def _retire_staff(partner: Partner) -> None:

@@ -47,8 +47,10 @@ paths:
   модули выключены (PQ-053), поэтому демо включает свои модули явно
   (`demo_data.py:SETTINGS`); тест, которому нужно обычное заведение со столами,
   берёт `tests/modules.py:TABLE_VENUE_MODULES`. Данные, которые должны дойти
-  и до базы с `--keep-existing` (графики, `demo_data.py:SHIFTS`), — один раз,
-  пока у заведения их нет, и только через сервисы.
+  и до базы с `--keep-existing` (графики `SHIFTS`, склад `INGREDIENTS` /
+  `TECH_CARDS`, зоны `DELIVERY_ZONES`, бренд `BRAND_COLORS`), — один раз,
+  пока у заведения их нет (признак переживает правки тестировщика), и через
+  сервисы или проверку модели.
 - CI — `.github/workflows/tests.yml` (подробно — `docs/engineering/TESTING.md`,
   «GitHub Actions»): SQLite и PostgreSQL 16 с Redis 7, Python 3.12 как в
   `infrastructure/docker/Dockerfile`; ключ Fernet создаётся на запуск, секретов
